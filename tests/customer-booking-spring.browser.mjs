@@ -5,7 +5,9 @@ import { pathToFileURL } from "node:url";
 import { setTimeout } from "node:timers/promises";
 
 const fresh = process.argv.includes("--fresh");
-const ownerRoundTrip = process.argv.includes("--owner-roundtrip");
+const stageSafety = process.argv.includes("--stage-safety");
+const ownerRoundTrip =
+  stageSafety || process.argv.includes("--owner-roundtrip");
 const base = ownerRoundTrip
   ? "http://127.0.0.1:35232"
   : fresh
@@ -17,7 +19,9 @@ const api = ownerRoundTrip
     ? "http://127.0.0.1:35141"
     : "http://127.0.0.1:35116";
 const database = ownerRoundTrip
-  ? "ilro_qa03"
+  ? stageSafety
+    ? "ilro_qa03_safety"
+    : "ilro_qa03"
   : fresh
     ? "ilro_booking_fresh_nov20"
     : "ilro";
@@ -521,6 +525,85 @@ try {
     assert.match(savedReservation(), /^CANCELED\|/);
     console.log(
       "PASS: same local Spring reservation ID through customer date/address request, owner proposal, customer acceptance, owner history and direct cancellation.",
+    );
+  }
+  if (stageSafety) {
+    for (const staleRead of [false, true]) {
+      const nextPhone = freshPhone();
+      const tab = await isolatedPage();
+      const stored = await prepareBooking(tab, nextPhone);
+      const selectedInquiry = (await stored.json()).result.inquiryId;
+      assert.ok(Number.isSafeInteger(selectedInquiry) && selectedInquiry > 0);
+      const inquiryUrl = `${api}/api/v1/customer/inquiries/${selectedInquiry}`;
+      const auth = { Authorization: stored.request().headers().authorization };
+      await click("인증번호 받기", tab);
+      await tab
+        .getByLabel("문자 인증번호")
+        .fill(await readLocalOtp(0, nextPhone));
+      await click("인증번호 확인", tab);
+      await seen("인증 완료", tab);
+
+      async function signalSafety() {
+        const response = await fetch(`${inquiryUrl}/messages`, {
+          method: "POST",
+          headers: { ...auth, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientMsgId: crypto.randomUUID(),
+            content: "가스 냄새 신고 (격리 검증) #fake-safety",
+          }),
+        });
+        assert.equal(response.status, 201);
+        const state = () =>
+          query(
+            `SELECT status || '|' || safety_flag::text FROM inquiry WHERE id=${selectedInquiry}`,
+          );
+        for (let attempt = 0; attempt < 24; attempt++) {
+          if (state() === "OWNER_CHECK|true") return;
+          await setTimeout(250);
+        }
+        assert.fail("안전 이관이 저장되지 않았어요.");
+      }
+
+      if (staleRead) {
+        await tab.route(
+          inquiryUrl,
+          async (route) => {
+            if (route.request().method() !== "GET") return route.fallback();
+            const latest = await route.fetch();
+            assert.equal(latest.status(), 200);
+            assert.equal((await latest.json()).result.status, "SCHEDULING");
+            await signalSafety();
+            await route.fulfill({ response: latest });
+          },
+          { times: 1 },
+        );
+        const rejected = await submitBooking(tab);
+        assert.equal(rejected.status(), 409);
+        assert.equal((await rejected.json()).code, "OWNER_HANDLING");
+      } else {
+        await signalSafety();
+        let writes = 0;
+        tab.on("request", (request) => {
+          if (
+            request.url() === `${inquiryUrl}/reservations` &&
+            request.method() === "POST"
+          )
+            writes++;
+        });
+        await click("이 시간으로 예약 확정", tab);
+        await seen("사장님이 직접 확인 중인 문의예요", tab);
+        assert.equal(writes, 0);
+      }
+      await seen("자동 예약은 확정되지 않았어요", tab);
+      assert.equal(
+        query(
+          `SELECT count(*) FROM reservation WHERE inquiry_id=${selectedInquiry}`,
+        ),
+        "0",
+      );
+    }
+    console.log(
+      "PASS: safety before the final read stops the frontend; safety after the read stops the backend; no booking is written in either case.",
     );
   }
   console.log(
