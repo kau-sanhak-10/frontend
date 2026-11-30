@@ -34,6 +34,7 @@ try {
   let block;
   let version = 1;
   let proposal;
+  let changeStatus = "REQUESTED";
   let dropsManualResponse = true;
   let manualKey;
   let reloaded = 0;
@@ -152,13 +153,41 @@ try {
         assert.equal(key, manualKey);
         return reply({ reservationId: 11 });
       }
+      case "GET /api/v1/owner/change-requests":
+        assert.ok(searchParams.get("status").includes("APPLIED"));
+        return reply({
+          changes: [
+            {
+              changeId: 91,
+              reservationId: 11,
+              status: changeStatus,
+              customerName: "가상 예약",
+              requestNote: "16시 이후 부탁드립니다.",
+              prevStartAt: "2026-11-26T14:00:00+09:00",
+              prevEndAt: "2026-11-26T15:00:00+09:00",
+              prevAddress: "서울시 가상로 1",
+              proposedStartAt:
+                changeStatus === "REQUESTED"
+                  ? null
+                  : "2026-11-26T16:00:00+09:00",
+              proposedAddress: null,
+              addressChangeApplied: false,
+              expiresAt:
+                changeStatus === "REQUESTED"
+                  ? null
+                  : "2026-11-27T15:00:00+09:00",
+            },
+          ],
+        });
       case "GET /api/v1/owner/reservations/11":
         return reply({ ...visit, version, activeChange: proposal ?? null });
       case "POST /api/v1/owner/reservations/11/proposals": {
         const body = request.postDataJSON();
         assert.equal(body.baseVersion, version);
+        assert.equal(body.changeId, 91);
         assert.equal(body.proposedStartAt, "2026-11-26T16:00:00+09:00");
         proposal = { changeId: 91, status: "PROPOSED", proposed: null };
+        changeStatus = "PROPOSED";
         visit.activeChange = proposal;
         version++;
         return reply(proposal);
@@ -215,12 +244,23 @@ try {
   await page.getByText("방문 예약을 저장했어요.").waitFor();
   await page.getByText("예상 이동 18분 · 2.4km", { exact: true }).waitFor();
   const savedVisit = page.getByRole("button", { name: /가상 예약.*작업/ });
-  await savedVisit.click();
-  await button("변경 시간 제안").click();
+  await button("예약 변경 요청과 이력").click();
+  await heading("가상 예약 · 고객 변경 요청").waitFor();
+  await page.getByText(/16시 이후 부탁드립니다/).waitFor();
+  await button("새 시간 제안하기").click();
+  await page.getByText(/이 요청의 상태가 바뀌었어요/).waitFor();
+  assert.equal(await button("변경 시간 제안").isDisabled(), true);
+  await button("일정으로 돌아가기").click();
+  proposal = { changeId: 91, status: "REQUESTED", proposed: null };
+  await button("예약 변경 요청과 이력").click();
+  await button("새 시간 제안하기").click();
   await page.getByLabel("시작 시간", { exact: true }).fill("16:00");
   await button("변경 시간 제안").click();
   await page.getByText("변경 제안 · 예약 유지", { exact: true }).waitFor();
   assert.match(await savedVisit.innerText(), /14:00/);
+  await button("예약 변경 요청과 이력").click();
+  await heading("가상 예약 · 고객 수락 대기").waitFor();
+  await page.getByText(/수락 기한 · 2026-11-27 15:00/).waitFor();
   // Simulate a server-confirmed customer acceptance, not an optimistic owner edit.
   visit.startAt = "2026-11-26T16:00:00+09:00";
   visit.endAt = "2026-11-26T17:00:00+09:00";
@@ -228,6 +268,7 @@ try {
   visit.travelDistanceMeters = 850;
   visit.travelStatus = "CONFLICT";
   visit.activeChange = proposal = null;
+  changeStatus = "APPLIED";
   version++;
   await page.reload();
   await savedVisit.waitFor();
@@ -240,6 +281,10 @@ try {
   await page
     .getByText("예상 이동 6분 · 이동시간 부족", { exact: true })
     .waitFor();
+  await button("예약 변경 요청과 이력").click();
+  await heading("가상 예약 · 변경 확정").waitFor();
+  await page.getByText(/새 예약 · 2026-11-26 16:00/).waitFor();
+  await button("일정으로 돌아가기").click();
   await button("일정 추가").click();
   await button("시간 비우기").click();
   await page.getByLabel("사유 (선택)", { exact: true }).fill("검증 차단");
@@ -272,7 +317,7 @@ try {
   await page.waitForURL("**/owner/login?reason=expired");
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: timezone, server save/replay, travel distance/reload, proposal preserves existing appointment, block warning/reload/delete, cancel and session expiry",
+    "PASS: timezone, server save/replay, travel distance, customer requests/history, stale request block, proposal preserves existing appointment, acceptance, cancellation and session expiry",
   );
 } finally {
   await browser.close();

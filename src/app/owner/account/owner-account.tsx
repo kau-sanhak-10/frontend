@@ -16,6 +16,7 @@ import {
 } from "@/lib/owner-auth/session";
 import { useOwnerSession } from "@/lib/owner-auth/use-owner-session";
 import type { LoadResult } from "@/lib/owner-inquiries/types";
+import { OwnerWithdrawal } from "./owner-withdrawal";
 
 const NAME_MAX = 20;
 
@@ -158,6 +159,18 @@ function LiveAccount({ token }: { token: string }) {
       >
         로그아웃
       </button>
+      {result?.ok && (
+        <OwnerWithdrawal
+          key={result.data.ownerId}
+          token={token}
+          ownerId={result.data.ownerId}
+          phone={result.data.phone}
+          onSuccess={() => {
+            clearSession();
+            router.replace("/owner/login?reason=withdrawn");
+          }}
+        />
+      )}
     </main>
   );
 }

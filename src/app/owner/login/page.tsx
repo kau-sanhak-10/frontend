@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: "사장님 로그인 | 일로" };
 const NOTICES: Record<string, LoginNotice> = {
   expired: "SESSION_EXPIRED",
   logout: "LOGGED_OUT",
+  withdrawn: "WITHDRAWN",
 };
 
 export default async function OwnerLoginPage({

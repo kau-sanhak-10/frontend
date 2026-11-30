@@ -41,8 +41,10 @@ import { emptyVisitInfo, validateVisitInfo } from "@/lib/customer-intake";
 import { createClientId } from "@/lib/customer-consultation";
 import { MINUTE, checkSchedule } from "@/lib/owner-inquiries/schedule";
 import { LiveScheduleForm } from "./live-schedule-form";
+import { OwnerChangeList } from "./owner-change-list";
 
-type Mode = "visit" | "block" | "detail" | "change" | "cancel" | "correct";
+type Mode =
+  "visit" | "block" | "detail" | "change" | "cancel" | "correct" | "requests";
 const headings: Record<Mode, string> = {
   visit: "일정 추가",
   block: "예약 불가 시간",
@@ -50,6 +52,7 @@ const headings: Record<Mode, string> = {
   change: "변경 시간 제안",
   cancel: "예약 취소 확인",
   correct: "완료 기록 정정",
+  requests: "예약 변경 요청과 이력",
 };
 const days = new Intl.DateTimeFormat("ko-KR", {
   timeZone: seoul,
@@ -158,7 +161,11 @@ function Schedule({ source }: { source: InquirySource }) {
       ? null
       : response;
   const [edits, setEdits] = useState<Record<string, Item | null>>({});
-  const [view, setView] = useState<{ mode: Mode; item?: Item } | null>(null);
+  const [view, setView] = useState<{
+    mode: Mode;
+    item?: Item;
+    expectedChangeId?: number;
+  } | null>(null);
   const [feedback, setFeedback] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const previousMode = useRef<Mode | null>(null);
@@ -288,7 +295,17 @@ function Schedule({ source }: { source: InquirySource }) {
       </header>
 
       {view ? (
-        view.mode === "detail" && view.item ? (
+        view.mode === "requests" ? (
+          token && (
+            <OwnerChangeList
+              token={token}
+              onError={handleError}
+              open={(item, expectedChangeId) =>
+                setView({ mode: "change", item, expectedChangeId })
+              }
+            />
+          )
+        ) : view.mode === "detail" && view.item ? (
           <section className={auth.section} aria-label="방문 정보">
             <h2 className={auth.title}>
               {view.item.name} · {view.item.title}
@@ -352,6 +369,7 @@ function Schedule({ source }: { source: InquirySource }) {
             token={token}
             mode={view.mode}
             item={view.item}
+            expectedChangeId={view.expectedChangeId}
             date={date}
             open={(mode) => setView({ mode })}
             onSaved={savedLive}
@@ -376,6 +394,15 @@ function Schedule({ source }: { source: InquirySource }) {
               {feedback}
             </p>
           ) : null}
+          {token && (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setView({ mode: "requests" })}
+            >
+              예약 변경 요청과 이력
+            </button>
+          )}
           {result === null ? (
             <p className={auth.info} role="status">
               일정을 불러오고 있어요.

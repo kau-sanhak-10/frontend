@@ -37,6 +37,7 @@ export function LiveScheduleForm({
   token,
   mode,
   item,
+  expectedChangeId,
   date,
   open,
   onSaved,
@@ -46,6 +47,7 @@ export function LiveScheduleForm({
   token: string;
   mode: "visit" | "block" | "change" | "cancel";
   item?: ScheduleItem;
+  expectedChangeId?: number;
   date: string;
   open: (mode: "visit" | "block") => void;
   onSaved: (date: string, message: string) => void;
@@ -114,7 +116,12 @@ export function LiveScheduleForm({
       )
     : undefined;
   const current = result?.ok ? result.data.reservation : undefined;
-  const editable = current?.status === "CONFIRMED";
+  const requestChanged =
+    !!current &&
+    expectedChangeId !== undefined &&
+    (current.activeChange?.changeId !== expectedChangeId ||
+      current.activeChange?.status !== "REQUESTED");
+  const editable = current?.status === "CONFIRMED" && !requestChanged;
   const canSubmit =
     mode === "block" || (mode === "visit" ? !!options?.length : editable);
 
@@ -369,7 +376,9 @@ export function LiveScheduleForm({
             현재 예약 · {scheduleDate(Date.parse(current.startAt))}{" "}
             {scheduleClock(Date.parse(current.startAt))}–
             {scheduleClock(Date.parse(current.endAt))}
-            {!editable && " · 변경하거나 취소할 수 없어요."}
+            {requestChanged
+              ? " · 이 요청의 상태가 바뀌었어요. 변경 이력을 다시 확인해 주세요."
+              : !editable && " · 변경하거나 취소할 수 없어요."}
           </p>
         )}
         {mode !== "cancel" && (
