@@ -36,6 +36,8 @@ const phone = number();
 let ownerPhone = number();
 while (ownerPhone === phone) ownerPhone = number();
 const address = "경기 고양시 덕양구 항공대학로 76";
+const originalAddressDetail = "기존 방문지 검증동";
+const originalAccessNote = "기존 방문지 출입 검증 문구";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE_PATH
     ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href
@@ -117,7 +119,7 @@ async function readLocalOtp(index, customerPhone = phone) {
   throw new Error("격리 서버의 테스트 문자 기록을 찾지 못했어요.");
 }
 
-async function prepareBooking(tab, customerPhone) {
+async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
   await tab.goto(`${base}/customer/${link}`);
   await tab.getByRole("checkbox", { name: /개인정보 수집/ }).check();
   await click("동의하고 문의 시작", tab);
@@ -134,6 +136,10 @@ async function prepareBooking(tab, customerPhone) {
   await tab.getByLabel("방문 주소", { exact: true }).fill("항공대학로 76");
   await click("주소 검색", tab);
   await click(address, tab);
+  if (addOriginalNotes) {
+    await tab.getByLabel(/상세 주소/).fill(originalAddressDetail);
+    await tab.getByLabel(/추가 요청/).fill(originalAccessNote);
+  }
   const [saved] = await Promise.all([
     tab.waitForResponse(
       (res) =>
@@ -341,7 +347,7 @@ try {
   const intermediate = freshPhone();
   const after = freshPhone();
   const changedTab = await isolatedPage();
-  const saved = await prepareBooking(changedTab, before);
+  const saved = await prepareBooking(changedTab, before, ownerRoundTrip);
   const request = saved.request();
   const inquiryId = (await saved.json()).result.inquiryId;
   assert.ok(Number.isSafeInteger(inquiryId));
@@ -489,6 +495,24 @@ try {
       .fill(await readLocalOtp(0, ownerPhone));
     await click("로그인", owner);
     await owner.waitForURL("**/owner");
+    const ownerReservationUrl = `${api}/api/v1/owner/reservations/${id}`;
+    const inspectOwnerVisit = async () => {
+      const [reply] = await Promise.all([
+        owner.waitForResponse(
+          (r) =>
+            r.url() === ownerReservationUrl && r.request().method() === "GET",
+        ),
+        owner.goto(`${base}/owner/visits/${id}`),
+      ]);
+      assert.equal(reply.status(), 200);
+      return (await reply.json()).result;
+    };
+    const oldVisit = await inspectOwnerVisit();
+    assert.equal(oldVisit.address, address);
+    assert.equal(oldVisit.addressDetail, originalAddressDetail);
+    assert.equal(oldVisit.accessNote, originalAccessNote);
+    await owner.getByText(originalAddressDetail, { exact: false }).waitFor();
+    await owner.getByText(originalAccessNote, { exact: true }).waitFor();
     await owner.goto(`${base}/owner/schedule`);
     await click("예약 변경 요청과 이력", owner);
     await seen("고객 변경 요청", owner);
@@ -519,12 +543,26 @@ try {
     );
     await click("변경 이력 새로고침", owner);
     await seen("변경 확정", owner);
+    const updatedVisit = await inspectOwnerVisit();
+    assert.equal(updatedVisit.reservationId, id);
+    assert.equal(updatedVisit.address, changedAddress);
+    assert.equal(updatedVisit.addressDetail, null);
+    assert.equal(updatedVisit.accessNote, null);
+    await owner.locator("dd").filter({ hasText: changedAddress }).waitFor();
+    assert.equal(
+      await owner.getByText(originalAddressDetail, { exact: false }).count(),
+      0,
+    );
+    assert.equal(
+      await owner.getByText(originalAccessNote, { exact: true }).count(),
+      0,
+    );
     await click("예약 취소", changedTab);
     await click("방문 예약 즉시 취소", changedTab);
     await changedTab.locator("dd").getByText("취소", { exact: true }).waitFor();
     assert.match(savedReservation(), /^CANCELED\|/);
     console.log(
-      "PASS: same local Spring reservation ID through customer date/address request, owner proposal, customer acceptance, owner history and direct cancellation.",
+      "PASS: same local Spring reservation across request, proposal, acceptance and cancellation; old access notes are absent from the changed address detail.",
     );
   }
   if (stageSafety) {
