@@ -5,10 +5,27 @@ import { pathToFileURL } from "node:url";
 import { setTimeout } from "node:timers/promises";
 
 const fresh = process.argv.includes("--fresh");
-const base = fresh ? "http://127.0.0.1:35142" : "http://127.0.0.1:35120";
-const api = fresh ? "http://127.0.0.1:35141" : "http://127.0.0.1:35116";
-const database = fresh ? "ilro_booking_fresh_nov20" : "ilro";
-const backend = fresh ? "ilro-booking-fresh-nov20" : "ilro-wbs-nov19-api";
+const ownerRoundTrip = process.argv.includes("--owner-roundtrip");
+const base = ownerRoundTrip
+  ? "http://127.0.0.1:35232"
+  : fresh
+    ? "http://127.0.0.1:35142"
+    : "http://127.0.0.1:35120";
+const api = ownerRoundTrip
+  ? "http://127.0.0.1:35231"
+  : fresh
+    ? "http://127.0.0.1:35141"
+    : "http://127.0.0.1:35116";
+const database = ownerRoundTrip
+  ? "ilro_qa03"
+  : fresh
+    ? "ilro_booking_fresh_nov20"
+    : "ilro";
+const backend = ownerRoundTrip
+  ? "ilro-qa03-nov30-api"
+  : fresh
+    ? "ilro-booking-fresh-nov20"
+    : "ilro-wbs-nov19-api";
 const link = randomBytes(32).toString("base64url");
 const number = () => `0100000${String(randomInt(10_000)).padStart(4, "0")}`;
 const phone = number();
@@ -25,7 +42,7 @@ const query = (sql) =>
     "docker",
     [
       "exec",
-      "ilro-wbs-nov19-db",
+      ownerRoundTrip ? "ilro-qa03-nov30-db" : "ilro-wbs-nov19-db",
       "psql",
       "-U",
       "ilro",
@@ -428,6 +445,84 @@ try {
     ),
     after,
   );
+  if (ownerRoundTrip) {
+    const details = (await newBooking.json()).result;
+    const id = Number(details.reservationId);
+    assert.ok(Number.isSafeInteger(id) && id > 0);
+    const originalStart = Date.parse(
+      newBooking.request().postDataJSON().startAt,
+    );
+    const proposedDay = new Date(originalStart + 2 * 86_400_000 + 9 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const proposedTime = Date.parse(`${proposedDay}T14:00:00+09:00`);
+    const savedReservation = () =>
+      query(
+        `SELECT status || '|' || EXTRACT(EPOCH FROM start_at)::bigint || '|' || address FROM reservation WHERE id=${id}`,
+      );
+    const beforeChange = `CONFIRMED|${originalStart / 1000}|${address}`;
+    assert.equal(savedReservation(), beforeChange);
+    await click("예약 상세·변경·취소", changedTab);
+    await changedTab.getByText(String(id), { exact: true }).waitFor();
+    await click("예약 변경 요청", changedTab);
+    await changedTab.getByLabel("희망 날짜").fill(proposedDay);
+    await changedTab.getByLabel("희망 시간대").fill("오후 2시");
+    await changedTab.getByLabel("변경 사유").fill("방문 시간 재조율");
+    await changedTab.getByLabel("변경할 방문주소 (선택)").fill("고양시청로 10");
+    await click("주소 검색", changedTab);
+    const changedAddress = "경기 고양시 덕양구 고양시청로 10";
+    await click(`${changedAddress} 선택`, changedTab);
+    await click("변경 요청 보내기", changedTab);
+    await seen("변경 요청을 보냈어요", changedTab);
+    assert.equal(savedReservation(), beforeChange);
+
+    const owner = await isolatedPage();
+    await owner.goto(`${base}/owner/login`);
+    await owner.getByLabel("휴대전화번호", { exact: true }).fill(ownerPhone);
+    await click("인증번호 받기", owner);
+    await owner
+      .getByLabel("문자 인증번호")
+      .fill(await readLocalOtp(0, ownerPhone));
+    await click("로그인", owner);
+    await owner.waitForURL("**/owner");
+    await owner.goto(`${base}/owner/schedule`);
+    await click("예약 변경 요청과 이력", owner);
+    await seen("고객 변경 요청", owner);
+    await seen("방문 시간 재조율", owner);
+    await seen(changedAddress, owner);
+    await click("새 시간 제안하기", owner);
+    await owner.getByLabel("날짜", { exact: true }).fill(proposedDay);
+    await owner.getByLabel("시작 시간", { exact: true }).fill("14:00");
+    await owner
+      .getByRole("checkbox", { name: /고객이 요청한 주소 반영/ })
+      .check();
+    await click("변경 시간 제안", owner);
+    await seen("고객이 수락하기 전까지 기존 예약은 유지돼요", owner);
+    assert.equal(savedReservation(), beforeChange);
+    await click("예약 변경 요청과 이력", owner);
+    await seen("고객 수락 대기", owner);
+    await seen("수락 기한", owner);
+    await click("최신 예약 다시 확인", changedTab);
+    await seen("수락 기한", changedTab);
+    await click("제안 수락", changedTab);
+    await changedTab
+      .locator("dd")
+      .filter({ hasText: changedAddress })
+      .waitFor();
+    assert.equal(
+      savedReservation(),
+      `CONFIRMED|${proposedTime / 1000}|${changedAddress}`,
+    );
+    await click("변경 이력 새로고침", owner);
+    await seen("변경 확정", owner);
+    await click("예약 취소", changedTab);
+    await click("방문 예약 즉시 취소", changedTab);
+    await changedTab.locator("dd").getByText("취소", { exact: true }).waitFor();
+    assert.match(savedReservation(), /^CANCELED\|/);
+    console.log(
+      "PASS: same local Spring reservation ID through customer date/address request, owner proposal, customer acceptance, owner history and direct cancellation.",
+    );
+  }
   console.log(
     "PASS: local Spring/PostgreSQL reservation replay after recorded SMS failure, expired lookup, concurrent same-slot handling, rejected old OTP/recovery after number change, and booking the same time with the new number.",
   );
