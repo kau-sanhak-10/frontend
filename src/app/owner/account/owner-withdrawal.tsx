@@ -7,6 +7,7 @@ import {
   requestOwnerVerification,
   withdrawOwner,
 } from "@/lib/owner-auth/api";
+import { authErrorMessage } from "@/lib/owner-auth/messages";
 import { maskPhone } from "@/lib/owner-auth/phone";
 import styles from "../_components/owner-auth.module.css";
 
@@ -74,7 +75,19 @@ export function OwnerWithdrawal({
     } catch (cause) {
       if (controller.signal.aborted) return;
       const code = cause instanceof ApiError ? cause.code : "";
-      if (cause instanceof ApiError && code === "WITHDRAWAL_BLOCKED") {
+      if (
+        step === "send" &&
+        cause instanceof ApiError &&
+        cause.status === 429
+      ) {
+        const result = cause.result as { retryAfterSeconds?: number } | null;
+        const seconds = result?.retryAfterSeconds;
+        setError(
+          authErrorMessage("SEND_LIMIT", {
+            retryAfterSec: Number.isFinite(seconds) ? seconds : undefined,
+          }),
+        );
+      } else if (cause instanceof ApiError && code === "WITHDRAWAL_BLOCKED") {
         const r = cause.result as {
           openInquiries?: number;
           activeReservations?: number;

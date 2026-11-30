@@ -38,6 +38,7 @@ try {
   };
   let logoutAttempts = 0;
   let withdrawalAttempts = 0;
+  let verificationSends = 0;
   let businessWrites = 0;
   let business = {
     businessName: owner.businessName,
@@ -79,6 +80,12 @@ try {
           purpose: "OWNER_LOGIN",
           phone: "01000000000",
         });
+        if (++verificationSends === 2)
+          return reply(
+            { retryAfterSeconds: 54 },
+            429,
+            "VERIFICATION_RESEND_TOO_SOON",
+          );
         return reply(
           {
             verificationId: 101,
@@ -113,7 +120,7 @@ try {
         if (++withdrawalAttempts === 1)
           return reply(
             { openInquiries: 1, activeReservations: 2 },
-            409,
+            422,
             "WITHDRAWAL_BLOCKED",
           );
         return reply({
@@ -518,6 +525,11 @@ try {
   await page.goto(`${base}/owner/account`);
   await page.getByRole("button", { name: "회원 탈퇴 안내" }).click();
   const withdrawPanel = page.getByRole("region", { name: "회원 탈퇴" });
+  await withdrawPanel.getByRole("button", { name: "인증번호 받기" }).click();
+  await withdrawPanel
+    .getByRole("alert")
+    .filter({ hasText: "1분 후에 다시 받아 주세요." })
+    .waitFor();
   await withdrawPanel.getByRole("button", { name: "인증번호 받기" }).click();
   await withdrawPanel.getByLabel("문자 인증번호").fill("123456");
   await withdrawPanel.getByRole("button", { name: "인증번호 확인" }).click();
