@@ -28,6 +28,10 @@ let version = 3;
 let ownerReview = false;
 let recoveryListChanged = false;
 let slotReads = 0;
+let currentChange = null;
+let adjustedSlot = null;
+let reservationCanceled = false;
+let sentCallback = null;
 let visit = {
   name: null,
   phone: null,
@@ -155,7 +159,55 @@ await page.route(`${api}/**`, async (route) => {
         token,
       ),
     );
-    return respond({ ...confirmed, address: "테스트 방문 주소" });
+    return respond({
+      ...confirmed,
+      ...(adjustedSlot && { ...adjustedSlot, version: 2 }),
+      ...(reservationCanceled && { status: "CANCELED", version: 3 }),
+      address: "테스트 방문 주소",
+      activeChange: currentChange,
+    });
+  }
+  if (path.startsWith("/api/v1/customer/reservations/71/")) {
+    assert.ok(
+      ["Bearer cus_lookup", "Bearer inq_test", "Bearer inq_restored"].includes(
+        token,
+      ),
+    );
+    if (path.endsWith("/addresses")) {
+      assert.equal(url.searchParams.get("query"), "변경 주소");
+      return respond({
+        addresses: [{ address: "선택한 변경 주소", lat: 37.5, lng: 126.8 }],
+      });
+    }
+    if (path.endsWith("/change-requests")) {
+      const body = req.postDataJSON();
+      assert.deepEqual(body.addressChange, {
+        address: "선택한 변경 주소",
+        addressDetail: "2층",
+        lat: 37.5,
+        lng: 126.8,
+      });
+      assert.equal(body.baseVersion, 1);
+      assert.match(body.requestNote, /오후/);
+      currentChange = {
+        changeId: 13,
+        status: "REQUESTED",
+        requestNote: body.requestNote,
+      };
+      return respond(currentChange, 201);
+    }
+    if (path.endsWith("/13/accept")) {
+      assert.equal(req.postDataJSON().baseVersion, 1);
+      assert.equal(currentChange.status, "PROPOSED");
+      adjustedSlot = currentChange.proposed;
+      currentChange = null;
+      return respond({ change: { changeId: 13, status: "APPLIED" } });
+    }
+    if (path.endsWith("/cancel")) {
+      assert.equal(req.postDataJSON().version, 2);
+      reservationCanceled = true;
+      return respond({ reservationId: 71, status: "CANCELED" });
+    }
   }
   if (path === "/api/v1/customer/inquiries") {
     assert.equal(token, "Bearer cus_recovery");
@@ -188,6 +240,13 @@ await page.route(`${api}/**`, async (route) => {
     );
   }
   assert.ok(["Bearer inq_test", "Bearer inq_restored"].includes(token));
+  if (path.endsWith("/callback-requests")) {
+    sentCallback = req.postDataJSON();
+    return respond(
+      { handoffId: 22, requestType: "CALLBACK", status: "WAITING" },
+      201,
+    );
+  }
   if (path.endsWith("/messages"))
     return method === "POST"
       ? respond({ messageId: 3, aiStatus: "NONE", deliveryStatus: "SENT" }, 201)
@@ -347,6 +406,33 @@ try {
   await click("인증번호 확인");
   await page.getByRole("button", { name: /· 확정/ }).click();
   await seen("테스트 방문 주소");
+  await click("예약 변경 요청");
+  await page.getByLabel("희망 시간대").fill("오후 2시");
+  await page.getByLabel("변경할 방문주소 (선택)").fill("변경 주소");
+  await click("주소 검색");
+  await click("선택한 변경 주소 선택");
+  await page.getByLabel("상세주소 (선택)").fill("2층");
+  await click("변경 요청 보내기");
+  await seen("기존 방문시간이 유지돼요");
+  await seen("10:00");
+  const nextDay = new Date(Date.now() + 2 * 86400_000)
+    .toISOString()
+    .slice(0, 10);
+  currentChange = {
+    ...currentChange,
+    status: "PROPOSED",
+    expiresAt: expires,
+    proposed: {
+      startAt: `${nextDay}T14:00:00+09:00`,
+      endAt: `${nextDay}T15:00:00+09:00`,
+      address: "선택한 변경 주소 2층",
+    },
+  };
+  await click("최신 예약 다시 확인");
+  await seen("제안 시간:");
+  await seen("10:00");
+  await click("제안 수락");
+  await seen("14:00");
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 850 });
     assert.ok(
@@ -376,18 +462,36 @@ try {
   assert.equal(await closed.isDisabled(), true);
   await page.getByRole("button", { name: /온수가 안 나와요/ }).click();
   await seen("복구된 테스트 대화입니다");
+  await click("전화 회신 요청");
+  const callbackPhone = page.getByLabel("회신받을 휴대전화번호");
+  await callbackPhone.and(page.locator("input:not(:disabled)")).waitFor();
+  assert.equal(await page.getByLabel("회신받을 이름").inputValue(), "테스트");
+  assert.equal(await callbackPhone.inputValue(), "01000000000");
+  await callbackPhone.fill("010-0000-1111");
+  await click("전화 회신 요청 보내기");
+  await seen("전화 회신을 요청했어요");
+  await seen("복구된 테스트 대화입니다");
+  assert.deepEqual(sentCallback, { name: "테스트", phone: "01000001111" });
+  assert.equal(visit.phone, "01000000000");
   ownerReview = true;
   const readsBeforeLookup = slotReads;
   await click("접수 내용·방문정보 확인");
   await click("방문시간·예약 확인");
-  await click("기존 예약 확인");
-  await seen("방문 예약이 확정됐어요");
+  await page.getByRole("heading", { name: "예약 상세" }).waitFor();
+  await seen("14:00");
   await page.getByText("71", { exact: true }).waitFor();
+  await click("예약 취소");
+  await click("예약 유지");
+  assert.equal(reservationCanceled, false);
+  await click("예약 취소");
+  await click("방문 예약 즉시 취소");
+  await seen("최신 예약 상태를 확인했어요");
+  await page.getByText("취소", { exact: true }).waitFor();
   assert.equal(slotReads, readsBeforeLookup);
   assert.equal(keys.length, 2);
   assert.deepEqual(issues, []);
   console.log(
-    "PASS: owner review hides new booking; existing reservation stays readable; booking, SMS errors, retry, lookup, and recovery.",
+    "PASS: booking and recovery; callback preserves the inquiry; change keeps original slot until acceptance; explicit cancellation.",
   );
 } finally {
   await browser.close();
