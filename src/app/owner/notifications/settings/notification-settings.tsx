@@ -348,6 +348,7 @@ function PrefsForm({
             <input
               type="checkbox"
               checked={draft[event]}
+              disabled={state === "saving"}
               onChange={(e) => {
                 setDraft({ ...draft, [event]: e.target.checked });
                 if (state === "saved") setState("idle");

@@ -87,9 +87,6 @@ function NotificationsBody({ source }: { source: InquirySource }) {
     readIds.has(n.id) && n.readAt === null ? { ...n, readAt: loadedAt } : n,
   );
   const { safety, general } = splitNotifications(list);
-  // 예약 상세 화면은 사장님 예약 API(BE-13)가 생기기 전까지 실제 로그인에서 열리지 않아요.
-  const reservationPending =
-    source.kind === "live" && list.some((n) => n.refType === "RESERVATION");
 
   async function open(n: OwnerNotification) {
     if (n.readAt === null) {
@@ -130,12 +127,6 @@ function NotificationsBody({ source }: { source: InquirySource }) {
           now={loadedAt}
           onOpen={open}
         />
-      ) : null}
-      {reservationPending ? (
-        <p className={auth.hint}>
-          예약 알림의 상세 화면은 예약 서버 연결 후 열려요. 지금은 접수함에서
-          해당 고객 문의를 확인해 주세요.
-        </p>
       ) : null}
       {list.length >= NOTIFICATION_PAGE_SIZE ? (
         <p className={auth.hint}>최근 {NOTIFICATION_PAGE_SIZE}건만 보여요.</p>
