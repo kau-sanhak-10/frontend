@@ -34,6 +34,7 @@ type Props = {
     signal: AbortSignal,
     reservationId?: number,
   ) => Promise<BookingResult>;
+  onManage?: (reservationId: number) => void;
 };
 
 export default function CustomerBooking({
@@ -45,6 +46,7 @@ export default function CustomerBooking({
   onVerify,
   renderVerification,
   onExisting,
+  onManage,
 }: Props) {
   const [from, setFrom] = useState(() => kstDate());
   const [attempt, setAttempt] = useState(0);
@@ -194,6 +196,15 @@ export default function CustomerBooking({
                   ? "예약은 확정됐어요. 안내 문자·알림 발송은 다시 확인 중이에요. 이 화면의 예약 내용을 확인해 주세요."
                   : "확정된 시간에 방문해요. 예약 내용은 이 화면에서 확인할 수 있어요."}
               </p>
+            )}
+            {onManage && (
+              <button
+                type="button"
+                className={base.textButton}
+                onClick={() => onManage(confirmed.reservationId)}
+              >
+                예약 상세·변경·취소
+              </button>
             )}
           </>
         ) : (
