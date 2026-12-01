@@ -17,6 +17,7 @@ import styles from "../_components/owner-inquiries.module.css";
 import work from "../_components/owner-work.module.css";
 import { DetailSkeleton } from "../inquiries/[id]/detail-states";
 import { formatReceivedAt } from "@/lib/owner-inquiries/format";
+import { getSessionSnapshot } from "@/lib/owner-auth/session";
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 import { NOTIFICATION_PAGE_SIZE } from "@/lib/owner-work/live-api";
 import {
@@ -96,6 +97,7 @@ function NotificationsBody({ source }: { source: InquirySource }) {
       setReadIds((prev) => new Set(prev).add(n.id));
       // 읽음 저장에 실패해도 이동은 막지 않습니다. 다음에 다시 열면 안 읽음으로 보여요.
       await readNotification(source, n.id);
+      if (source.kind === "live" && !getSessionSnapshot()) return;
     }
     router.push(notificationHref(n));
   }

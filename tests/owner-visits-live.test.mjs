@@ -258,18 +258,18 @@ test("완료: 화면이 본 버전을 보내고, 처리 뒤 작업정보를 다�
   assert.equal(res.data.completedAt, Date.parse("2026-11-26T15:10:00+09:00"));
 });
 
-test("완료: 다시 받기에 실패해도 처리는 성공으로 보고 응답의 상태·버전을 쓴다", async () => {
+test("완료: 재조회 실패 시 상태·버전만 반영하고 완료 시각을 추정하지 않는다", async () => {
   const before = mapReservationDetail(detail());
   fakeServer((c) =>
     c.method === "POST"
       ? { result: { status: "COMPLETED", version: 4, alreadyCompleted: true } }
       : { status: 500, code: "X" },
   );
-  const res = await completeVisitLive("tok", before, 1000);
+  const res = await completeVisitLive("tok", before);
   assert.equal(res.ok, true);
   assert.equal(res.data.status, "COMPLETED");
   assert.equal(res.data.version, 4);
-  assert.equal(res.data.completedAt, 1000);
+  assert.equal(res.data.completedAt, null);
 });
 
 test("완료·정정 오류 코드를 화면 안내로 나눈다", async () => {

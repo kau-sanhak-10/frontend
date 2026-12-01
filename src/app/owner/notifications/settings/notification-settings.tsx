@@ -180,6 +180,7 @@ function DevicePush({ token }: { token: string }) {
   const [state, setState] = useState<PushState>(() => detectPush());
   // null: 확인 중
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
+  const [registered, setRegistered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{
     tone: "ok" | "fail";
@@ -212,6 +213,7 @@ function DevicePush({ token }: { token: string }) {
       setState(detectPush());
       if (res.ok) {
         setSubscribed(true);
+        setRegistered(true);
         setMessage({ tone: "ok", text: "이 기기에서 업무 알림을 받아요." });
       } else {
         setMessage({ tone: "fail", text: ENABLE_FAIL_TEXT[res.code] });
@@ -226,7 +228,10 @@ function DevicePush({ token }: { token: string }) {
     setMessage(null);
     try {
       const result = await disablePush(token);
-      if (result !== "unconfirmed") setSubscribed(false);
+      if (result !== "unconfirmed") {
+        setSubscribed(false);
+        setRegistered(false);
+      }
       setMessage({
         tone: result === "off" ? "ok" : "fail",
         text:
@@ -256,14 +261,31 @@ function DevicePush({ token }: { token: string }) {
         )
       ) : subscribed ? (
         <>
-          <p className={work.okBox}>이 기기에서 업무 알림을 받고 있어요.</p>
+          {registered ? (
+            <p className={work.okBox}>이 기기에서 업무 알림을 받고 있어요.</p>
+          ) : (
+            <>
+              <p className={auth.info}>
+                이 기기의 구독은 남아 있어요. 알림을 받으려면 서버 등록을 확인해
+                주세요.
+              </p>
+              <button
+                type="button"
+                className={`${auth.button} ${auth.primary} ${auth.full}`}
+                disabled={busy}
+                onClick={() => void turnOn()}
+              >
+                {busy ? "처리 중…" : "이 기기 알림 다시 등록"}
+              </button>
+            </>
+          )}
           <button
             type="button"
             className={`${auth.button} ${auth.secondary} ${auth.full}`}
             disabled={busy}
             onClick={() => void turnOff()}
           >
-            {busy ? "끄는 중…" : "이 기기 알림 끄기"}
+            {busy ? "처리 중…" : "이 기기 알림 끄기"}
           </button>
         </>
       ) : (

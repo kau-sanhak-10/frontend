@@ -84,7 +84,9 @@ const TITLE: Record<string, string> = {
 
 /** 알림 제목. 모르는 유형이 와도 빈칸으로 두지 않습니다. */
 export function notificationTitle(eventType: string): string {
-  return TITLE[eventType] ?? "새 알림이 있어요";
+  return Object.hasOwn(TITLE, eventType)
+    ? TITLE[eventType]
+    : "새 알림이 있어요";
 }
 
 /** 알림 부제. 고객 정보는 서버가 보내지 않으므로 어디로 이동하는지만 알려 줍니다. */

@@ -23,6 +23,7 @@ import {
   base64UrlToBytes,
   deviceLabel,
   disablePush,
+  enablePush,
   pushStateOf,
 } from "../src/lib/owner-work/push.ts";
 import { NOTIFICATION_KIND_LABEL } from "../src/lib/owner-work/rules.ts";
@@ -78,6 +79,7 @@ test("서버 알림 한 건을 화면 알림으로 바꾸고, 문구는 비우�
   assert.match(read.body, /예약 7번/);
   assert.equal(read.readAt, Date.parse("2026-11-21T10:05:00+09:00"));
   assert.equal(notificationTitle("UNKNOWN"), "새 알림이 있어요");
+  assert.equal(notificationTitle("__proto__"), "새 알림이 있어요");
 });
 
 test("수신 설정: 서버가 빠뜨린 종류는 켜짐, 저장할 때는 4종류를 모두 보낸다", () => {
@@ -166,6 +168,43 @@ test("알림 목록 실패는 0건이 아니라 불러오기 실패로 돌려준
     ok: false,
     code: "LOAD_FAILED",
   });
+});
+
+test("알림 API 401은 요청을 보낸 현재 사장님 세션만 만료시킨다", async () => {
+  const sessionStorage = new Map([
+    [
+      "ilro.owner.session",
+      JSON.stringify({
+        accessToken: "own_current",
+        name: "테스트",
+        loginPhone: "",
+        businessName: "테스트 업체",
+        businessPhone: "",
+        expiresAt: Date.now() + 600_000,
+      }),
+    ],
+  ]);
+  const routes = [];
+  globalThis.window = {
+    sessionStorage: {
+      getItem: (key) => sessionStorage.get(key) ?? null,
+      removeItem: (key) => sessionStorage.delete(key),
+    },
+    localStorage: { getItem: () => null, removeItem: () => {} },
+    dispatchEvent: () => {},
+    location: { replace: (path) => routes.push(path) },
+  };
+  try {
+    fakeServer(() => ({ status: 401, code: "UNAUTHORIZED" }));
+    await fetchNotificationsLive("own_stale");
+    assert.equal(sessionStorage.has("ilro.owner.session"), true);
+    assert.deepEqual(routes, []);
+    await fetchNotificationPrefsLive("own_current");
+    assert.equal(sessionStorage.has("ilro.owner.session"), false);
+    assert.deepEqual(routes, ["/owner/login?reason=expired"]);
+  } finally {
+    delete globalThis.window;
+  }
 });
 
 test("읽음 처리: POST로 보내고, 다른 업체 알림(404)은 NOT_FOUND", async () => {
@@ -290,6 +329,56 @@ test("푸시 해제: 브라우저 해제 여부를 서버 실패와 구분한다
     lookupFails = true;
     assert.equal(await disablePush("tok"), "unconfirmed");
   } finally {
+    if (originalNavigator)
+      Object.defineProperty(globalThis, "navigator", originalNavigator);
+    else delete globalThis.navigator;
+  }
+});
+
+test("서버 재등록이 실패해도 기존 브라우저 구독은 유지한다", async () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "navigator",
+  );
+  let removed = false;
+  const endpoint = "https://fcm.googleapis.com/fcm/send/existing";
+  const registration = {
+    pushManager: {
+      getSubscription: async () => ({
+        toJSON: () => ({ endpoint, keys: { p256dh: "p", auth: "a" } }),
+        unsubscribe: async () => {
+          removed = true;
+        },
+      }),
+    },
+  };
+  globalThis.Notification = { permission: "granted" };
+  globalThis.window = {
+    Notification: globalThis.Notification,
+    PushManager: {},
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      userAgent: "Chrome",
+      serviceWorker: {
+        register: async () => registration,
+        ready: Promise.resolve(registration),
+      },
+    },
+  });
+  try {
+    const calls = fakeServer((call) =>
+      call.method === "POST"
+        ? { status: 502, code: "BAD_GATEWAY" }
+        : { result: { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa" } },
+    );
+    assert.equal((await enablePush("tok")).ok, false);
+    assert.equal(calls.at(-1).body.endpoint, endpoint);
+    assert.equal(removed, false);
+  } finally {
+    delete globalThis.window;
+    delete globalThis.Notification;
     if (originalNavigator)
       Object.defineProperty(globalThis, "navigator", originalNavigator);
     else delete globalThis.navigator;

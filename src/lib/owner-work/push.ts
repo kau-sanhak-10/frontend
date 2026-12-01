@@ -136,13 +136,13 @@ export async function enablePush(token: string): Promise<EnablePushResult> {
       scope: OWNER_SW_SCOPE,
     });
     await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
+    const existing = await reg.pushManager.getSubscription();
+    const sub =
+      existing ??
+      (await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: base64UrlToBytes(key.data),
-      });
-    }
+      }));
     const json = sub.toJSON();
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
       return { ok: false, code: "FAILED" };
@@ -153,8 +153,8 @@ export async function enablePush(token: string): Promise<EnablePushResult> {
       userAgent: deviceLabel(navigator.userAgent),
     });
     if (!saved.ok) {
-      // 서버에 등록하지 못한 구독은 브라우저에도 남기지 않습니다.
-      await sub.unsubscribe().catch(() => false);
+      // 이미 쓰던 구독은 서버가 잠시 응답하지 않아도 지우지 않습니다.
+      if (!existing) await sub.unsubscribe().catch(() => false);
       return {
         ok: false,
         code: saved.code === "UNAVAILABLE" ? "UNAVAILABLE" : "FAILED",
