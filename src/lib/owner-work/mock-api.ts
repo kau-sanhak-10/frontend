@@ -279,6 +279,21 @@ const visitPatches = new Map<string, Partial<Visit>>();
 const notes = new Map<string, WorkNote | null>();
 const readAts = new Map<string, number>();
 const prefsByBusiness = new Map<string, NotificationPrefs>();
+let fixtures:
+  | {
+      visits: Visit[];
+      notes: Record<string, WorkNote>;
+      notifications: OwnerNotification[];
+    }
+  | undefined;
+
+function snapshot() {
+  return (fixtures ??= {
+    visits: baseVisits(),
+    notes: baseNotes(),
+    notifications: baseNotifications(),
+  });
+}
 
 /** 테스트끼리 값이 섞이지 않게 비웁니다. */
 export function resetMockWork() {
@@ -286,10 +301,11 @@ export function resetMockWork() {
   notes.clear();
   readAts.clear();
   prefsByBusiness.clear();
+  fixtures = undefined;
 }
 
 function allVisits(): Visit[] {
-  return baseVisits().map((v) => ({ ...v, ...visitPatches.get(v.id) }));
+  return snapshot().visits.map((v) => ({ ...v, ...visitPatches.get(v.id) }));
 }
 
 function findVisit(businessId: string, visitId: string) {
@@ -333,7 +349,9 @@ export async function fetchWorkNote(
   await wait();
   if (loadFails()) return { ok: false, code: "LOAD_FAILED" };
   if (!findVisit(businessId, visitId)) return { ok: false, code: "NOT_FOUND" };
-  const saved = notes.has(visitId) ? notes.get(visitId)! : baseNotes()[visitId];
+  const saved = notes.has(visitId)
+    ? notes.get(visitId)!
+    : snapshot().notes[visitId];
   return { ok: true, data: saved ?? null };
 }
 
@@ -347,7 +365,9 @@ export async function saveWorkNote(
   if (saveFails()) return { ok: false, code: "SAVE_FAILED" };
   if (!findVisit(businessId, visitId)) return { ok: false, code: "NOT_FOUND" };
   if (noteError(content)) return { ok: false, code: "INVALID" };
-  const before = notes.has(visitId) ? notes.get(visitId) : baseNotes()[visitId];
+  const before = notes.has(visitId)
+    ? notes.get(visitId)
+    : snapshot().notes[visitId];
   const now = mockWorkConfig.now();
   const saved: WorkNote = {
     content: content.trim(),
@@ -430,11 +450,10 @@ export async function correctCompletion(
 // ── 알림 (B-26) ─────────────────────────────
 
 function allNotifications(): OwnerNotification[] {
-  return baseNotifications().map((n) =>
-    readAts.has(n.id) && n.readAt === null
-      ? { ...n, readAt: readAts.get(n.id)! }
-      : n,
-  );
+  return snapshot().notifications.map((n) => ({
+    ...n,
+    readAt: readAts.get(n.id) ?? n.readAt,
+  }));
 }
 
 export async function fetchNotifications(

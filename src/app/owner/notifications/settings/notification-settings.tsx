@@ -5,7 +5,7 @@
 // - 알림 종류별로 외부 알림을 켜고 끕니다. 중요 알림을 끄면 경고합니다.
 // - 외부 알림을 꺼도 앱 안의 확인 필요 목록과 알림 목록은 그대로 보입니다.
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { OwnerGate } from "../../_components/owner-gate";
 import { StatusPanel } from "../../_components/status-panel";
 import { useLoad } from "../../_components/use-load";
@@ -96,6 +96,16 @@ export function NotificationSettings() {
 function DevicePermission() {
   const [state, setState] = useState<PushState>(() => detectPush());
   const [asking, setAsking] = useState(false);
+
+  useEffect(() => {
+    const refresh = () => setState(detectPush());
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
   async function ask() {
     setAsking(true);
@@ -193,6 +203,7 @@ function PrefsForm({
   const warning = prefsWarning(draft);
 
   async function save() {
+    if (!changed || state === "saving") return;
     setState("saving");
     const res = await savePrefs(source, draft);
     if (!res.ok) {
@@ -223,9 +234,10 @@ function PrefsForm({
             <input
               type="checkbox"
               checked={draft[event]}
+              disabled={state === "saving"}
               onChange={(e) => {
                 setDraft({ ...draft, [event]: e.target.checked });
-                if (state === "saved") setState("idle");
+                if (state === "saved" || state === "failed") setState("idle");
               }}
             />
           </label>
