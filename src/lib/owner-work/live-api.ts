@@ -203,6 +203,7 @@ export async function unsubscribePushLive(
       method: "DELETE",
       headers: auth(token),
       body: JSON.stringify({ endpoint }),
+      signal: AbortSignal.timeout(8000),
     });
     return { ok: true, data: null };
   } catch (error) {
