@@ -140,3 +140,28 @@ export async function logoutOwner(
     signal,
   });
 }
+
+export async function withdrawOwner(
+  token: string,
+  ownerId: number,
+  verificationId: number,
+  signal: AbortSignal,
+) {
+  if (!id(ownerId) || !id(verificationId))
+    throw new Error("탈퇴 재인증을 확인해 주세요.");
+  const result = await requestApi<unknown>(
+    "/api/v1/owner/withdrawal-requests",
+    {
+      method: "POST",
+      headers: ownerHeaders(token),
+      body: JSON.stringify({ verificationId }),
+      signal,
+    },
+  );
+  if (
+    !record(result) ||
+    result.ownerId !== ownerId ||
+    result.status !== "WITHDRAWN"
+  )
+    throw new Error("탈퇴 결과를 확인하지 못했어요.");
+}

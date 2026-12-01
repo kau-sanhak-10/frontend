@@ -61,6 +61,7 @@ async function readInquiry(
     version: number;
     status?: unknown;
     handlerMode?: unknown;
+    nextAction?: unknown;
     visitInfo?: unknown;
     phoneVerified?: unknown;
     consents?: unknown;
@@ -98,6 +99,10 @@ export async function searchCustomerAddresses(
     `${path}/addresses?${new URLSearchParams({ query })}`,
     { headers, signal },
   );
+  return readCustomerAddresses(response);
+}
+
+export function readCustomerAddresses(response: { addresses?: unknown }) {
   if (!Array.isArray(response?.addresses))
     throw new Error("주소 검색 결과를 확인하지 못했어요.");
   return response.addresses.map((value) => {
@@ -153,17 +158,21 @@ export async function getCustomerVisitInfo(
     Math.abs(value.lng) <= 180
       ? { lat: value.lat, lng: value.lng }
       : null;
-  const schedulingStage =
+  const openStage =
     data.status === "COLLECTING" || data.status === "SCHEDULING";
   return {
     version: data.version,
     bookingStage:
       data.status === "OWNER_CHECK" ||
-      (schedulingStage && data.handlerMode === "OWNER")
+      (openStage && data.handlerMode === "OWNER")
         ? ("owner-review" as const)
-        : schedulingStage && data.handlerMode === "AI"
+        : data.status === "SCHEDULING" &&
+            data.handlerMode === "AI" &&
+            data.nextAction === "CHECK_SCHEDULE"
           ? ("candidate" as const)
-          : null,
+          : openStage && data.handlerMode === "AI"
+            ? ("collecting" as const)
+            : null,
     phoneVerified: data.phoneVerified === true,
     photoConsent:
       Array.isArray(data.consents) && data.consents.includes("PHOTO"),
@@ -742,6 +751,40 @@ export async function requestCustomerHandoff(inquiryId: number, token: string) {
     !["WAITING", "IN_PROGRESS"].includes(result.status)
   )
     throw new Error("Invalid handoff response");
+}
+
+export async function requestCustomerCallback(
+  inquiryId: number,
+  token: string,
+  name: string,
+  phone: string,
+  signal: AbortSignal,
+) {
+  const { path, headers } = inquiryAccess(inquiryId, token);
+  name = name.trim();
+  phone = phone.replace(/[ -]/g, "");
+  if (
+    !name ||
+    name.length > 50 ||
+    !/^(?:010\d{8}|01[16789]\d{7,8})$/.test(phone)
+  )
+    throw new Error("회신받을 이름과 휴대전화번호를 확인해 주세요.");
+  const result = await requestApi<{ requestType: string; status: string }>(
+    `${path}/callback-requests`,
+    {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ name, phone }),
+      signal,
+    },
+  );
+  if (
+    result?.requestType !== "CALLBACK" ||
+    !["WAITING", "IN_PROGRESS"].includes(result.status)
+  )
+    throw new Error(
+      "이미 사장님이 확인 중이에요. 상담에서 답변을 확인해 주세요.",
+    );
 }
 
 export async function sendCustomerMessage(

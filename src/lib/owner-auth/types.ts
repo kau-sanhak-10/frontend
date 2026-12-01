@@ -19,7 +19,7 @@ export type AccountBlockStatus =
   | "SUSPENDED";
 
 /** 로그인 화면 상단 안내 */
-export type LoginNotice = "SESSION_EXPIRED" | "LOGGED_OUT";
+export type LoginNotice = "SESSION_EXPIRED" | "LOGGED_OUT" | "WITHDRAWN";
 
 export type OwnerProfile = {
   name: string;

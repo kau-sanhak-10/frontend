@@ -75,6 +75,16 @@ function DevicePermission() {
   const [state, setState] = useState<PushState>(() => detectPush());
   const [asking, setAsking] = useState(false);
 
+  useEffect(() => {
+    const refresh = () => setState(detectPush());
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
   async function ask() {
     setAsking(true);
     try {

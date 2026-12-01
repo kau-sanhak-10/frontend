@@ -20,6 +20,7 @@ import {
 } from "@/lib/customer-verification";
 import CustomerVerificationForm from "../customer-verification-form";
 import styles from "../intake.module.css";
+import ReservationDetails from "./reservation-details";
 
 type Restored = InquiryAccess & { expiresAt: string; photoConsent: boolean };
 type Session = { accessToken: string; expiresAt: string };
@@ -252,18 +253,19 @@ export default function CustomerLookup({
             />
           </>
         ) : detail ? (
-          <dl className={styles.review}>
-            <dt>예약번호</dt>
-            <dd>{detail.reservationId}</dd>
-            <dt>방문시간</dt>
-            <dd>
-              {formatVisit(detail.startAt)} ~ {formatVisit(detail.endAt, true)}
-            </dd>
-            <dt>방문주소</dt>
-            <dd>{detail.address}</dd>
-            <dt>예약 상태</dt>
-            <dd>{reservationStatuses[detail.status]}</dd>
-          </dl>
+          <ReservationDetails
+            key={detail.reservationId}
+            detail={detail}
+            token={session.accessToken}
+            onChange={setDetail}
+            onBusy={setBusy}
+            onExpired={() => {
+              setSession(null);
+              setItems(null);
+              setDetail(null);
+              setError("조회 권한을 확인할 수 없어요. 다시 인증해 주세요.");
+            }}
+          />
         ) : (
           <>
             {busy && <p role="status">불러오고 있어요…</p>}

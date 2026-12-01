@@ -45,6 +45,20 @@ async function visitsOf(businessId = HANBIT) {
   return res.data;
 }
 
+test("같은 예시 일정과 알림의 시각은 다시 읽어도 바뀌지 않는다", async () => {
+  const visits = await visitsOf();
+  const first = await fetchNotifications(HANBIT);
+  const read = await markNotificationRead(HANBIT, "n-1");
+  assert.equal(read.ok, true);
+  mockWorkConfig.now = () => NOW + 24 * 60 * 60 * 1000;
+  assert.deepEqual(await visitsOf(), visits);
+  const second = await fetchNotifications(HANBIT);
+  const oldItem = first.data.find(({ id }) => id === "n-1");
+  const newItem = second.data.find(({ id }) => id === "n-1");
+  assert.equal(newItem.createdAt, oldItem.createdAt);
+  assert.equal(newItem.readAt, read.data.readAt);
+});
+
 // ── 방문 작업 (B-23) ──
 
 test("오늘 방문은 시간 순, 내일 확정 예약은 예정, 지난·취소는 따로 나눈다", async () => {
