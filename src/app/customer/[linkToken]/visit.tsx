@@ -23,6 +23,7 @@ import CustomerIntake from "../intake";
 import CustomerBooking from "../booking";
 import CustomerVerificationForm from "../customer-verification-form";
 import CustomerInquiryReview from "./demo-visit";
+import ReservationDetails from "./reservation-details";
 import styles from "../intake.module.css";
 
 export type VisitDraft = {
@@ -56,6 +57,12 @@ export default function CustomerVisit({
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showBooking, setShowBooking] = useState(false);
+  const [manageId, setManageId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<Awaited<
+    ReturnType<typeof getCustomerReservation>
+  > | null>(null);
+  const [manageError, setManageError] = useState("");
+  const [manageBusy, setManageBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [conflict, setConflict] = useState(false);
@@ -72,6 +79,26 @@ export default function CustomerVisit({
     [inquiryId, inquiryToken],
   );
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!manageId) return;
+    const controller = new AbortController();
+    void getCustomerReservation(
+      manageId,
+      inquiryToken,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+    ).then(
+      (result) => {
+        if (!controller.signal.aborted) setDetail(result);
+      },
+      () => {
+        if (!controller.signal.aborted)
+          setManageError(
+            "예약 내용을 불러오지 못했어요. 이전 화면에서 다시 확인해 주세요.",
+          );
+      },
+    );
+    return () => controller.abort();
+  }, [inquiryToken, manageId]);
   useEffect(() => {
     const controller = new AbortController();
     void getCustomerVisitInfo(inquiryId, inquiryToken, controller.signal).then(
@@ -208,6 +235,50 @@ export default function CustomerVisit({
       </>
     );
 
+  if (manageId)
+    return (
+      <main className={styles.shell}>
+        <header className={styles.header}>
+          <button
+            className={styles.textButton}
+            disabled={manageBusy}
+            onClick={() => {
+              setManageId(null);
+              setDetail(null);
+              setManageError("");
+              setShowBooking(false);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            이전
+          </button>
+          <h1>예약 상세</h1>
+        </header>
+        <section className={styles.content}>
+          {manageError ? (
+            <p className={styles.error} role="alert">
+              {manageError}
+            </p>
+          ) : detail ? (
+            <ReservationDetails
+              detail={detail}
+              token={inquiryToken}
+              onChange={setDetail}
+              onBusy={setManageBusy}
+              onExpired={() => {
+                setDetail(null);
+                setManageError(
+                  "조회 권한을 확인할 수 없어요. 고객 링크에서 다시 인증해 주세요.",
+                );
+              }}
+            />
+          ) : (
+            <p role="status">예약을 불러오고 있어요…</p>
+          )}
+        </section>
+      </main>
+    );
+
   if (showBooking && snapshot)
     return (
       <CustomerBooking
@@ -235,6 +306,7 @@ export default function CustomerVisit({
             signal,
           )
         }
+        onManage={setManageId}
         renderVerification={(verified) => (
           <CustomerVerificationForm
             target={{ purpose: "CUSTOMER_VERIFY", inquiryId, inquiryToken }}
@@ -299,7 +371,10 @@ export default function CustomerVisit({
             (snapshot.bookingStage === "candidate" &&
               snapshot.coordinates &&
               snapshot.visit.phone))
-            ? () => setShowBooking(true)
+            ? () =>
+                snapshot.reservationId
+                  ? setManageId(snapshot.reservationId)
+                  : setShowBooking(true)
             : undefined
         }
       />
