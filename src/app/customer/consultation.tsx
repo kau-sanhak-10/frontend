@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import {
   createClientId,
@@ -40,6 +40,7 @@ type Props = {
   onUpload?: (file: File) => Promise<{ photoId: number }>;
   onCancelUpload?: (file: File) => Promise<void>;
   onHandoff?: () => Promise<void>;
+  callback?: ReactNode;
   onContinue?: () => void;
   continueLabel?: string;
   onBack?: () => void;
@@ -61,6 +62,7 @@ export default function CustomerConsultation({
   onUpload,
   onCancelUpload,
   onHandoff,
+  callback,
   onContinue,
   continueLabel,
   onBack,
@@ -409,6 +411,7 @@ export default function CustomerConsultation({
                 사장님과 직접 상담
               </button>
             )}
+            {callback}
             {canContinue && (
               <button
                 type="button"
