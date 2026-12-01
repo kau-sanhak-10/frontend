@@ -101,6 +101,7 @@ export function LiveScheduleForm({
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [retryVisit, setRetryVisit] = useState(false);
 
   useEffect(() => () => search.current?.abort(), []);
 
@@ -179,6 +180,13 @@ export function LiveScheduleForm({
       onSaved(nextDate, success);
     } catch (error) {
       onError(error);
+      const unknown =
+        !(error instanceof ApiError) ||
+        error.status >= 500 ||
+        error.status === 408 ||
+        error.code === "INVALID_RESPONSE";
+      const retrySameVisit = unknown && mode === "visit" && !!key;
+      setRetryVisit(retrySameVisit);
       if (
         error instanceof ApiError &&
         error.code === "SLOT_UNAVAILABLE" &&
@@ -203,11 +211,11 @@ export function LiveScheduleForm({
           "확정 예약과 겹쳐요. 차단 시간을 저장해도 기존 예약은 유지돼요.",
         );
       } else {
-        const unknown =
-          !(error instanceof ApiError) ||
-          error.status >= 500 ||
-          error.code === "INVALID_RESPONSE";
-        if (unknown && !key && method === "POST") {
+        if (retrySameVisit) {
+          setMessage(
+            "저장 여부를 확인하지 못했어요. 같은 요청을 다시 확인하거나 입력한 날짜의 일정을 먼저 확인해 주세요.",
+          );
+        } else if (unknown && !key && method === "POST") {
           setUncertain(true);
           setMessage(
             "저장 여부를 확인하지 못했어요. 일정으로 돌아가 반영됐는지 먼저 확인해 주세요.",
@@ -223,12 +231,26 @@ export function LiveScheduleForm({
     }
   }
 
+  function retrySavedVisit() {
+    const previous = attempt.current;
+    if (!previous) return;
+    void mutate(
+      "reservations",
+      "POST",
+      JSON.parse(previous.body),
+      day,
+      "방문 예약을 저장했어요.",
+      previous.key,
+    );
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
       !canSubmit ||
       sending.current ||
       uncertain ||
+      retryVisit ||
       (confirmation && !confirmed)
     )
       return;
@@ -331,7 +353,7 @@ export function LiveScheduleForm({
           <button
             type="button"
             aria-pressed={mode === "visit"}
-            disabled={busy}
+            disabled={busy || retryVisit}
             onClick={() => open("visit")}
           >
             방문 예약
@@ -339,14 +361,14 @@ export function LiveScheduleForm({
           <button
             type="button"
             aria-pressed={mode === "block"}
-            disabled={busy}
+            disabled={busy || retryVisit}
             onClick={() => open("block")}
           >
             시간 비우기
           </button>
         </div>
       )}
-      <fieldset className={styles.liveFields} disabled={busy}>
+      <fieldset className={styles.liveFields} disabled={busy || retryVisit}>
         {result === null && (
           <p className={auth.info} role="status">
             예약 정보를 불러오고 있어요.
@@ -576,22 +598,24 @@ export function LiveScheduleForm({
               : "기존 예약을 유지하고 차단 시간을 추가해요."}
           </label>
         )}
-        <button
-          className={styles.primary}
-          type="submit"
-          disabled={
-            busy || uncertain || !canSubmit || (!!confirmation && !confirmed)
-          }
-        >
-          {busy
-            ? "저장 중…"
-            : {
-                visit: "예약 저장",
-                block: "차단 시간 저장",
-                change: "변경 시간 제안",
-                cancel: "예약 취소",
-              }[mode]}
-        </button>
+        {!retryVisit && (
+          <button
+            className={styles.primary}
+            type="submit"
+            disabled={
+              busy || uncertain || !canSubmit || (!!confirmation && !confirmed)
+            }
+          >
+            {busy
+              ? "저장 중…"
+              : {
+                  visit: "예약 저장",
+                  block: "차단 시간 저장",
+                  change: "변경 시간 제안",
+                  cancel: "예약 취소",
+                }[mode]}
+          </button>
+        )}
         {mode === "block" && item && (
           <button
             className={styles.secondary}
@@ -610,6 +634,16 @@ export function LiveScheduleForm({
           </button>
         )}
       </fieldset>
+      {retryVisit && (
+        <button
+          className={styles.primary}
+          type="button"
+          disabled={busy}
+          onClick={retrySavedVisit}
+        >
+          {busy ? "확인 중…" : "같은 예약 요청 다시 확인"}
+        </button>
+      )}
     </form>
   );
 }

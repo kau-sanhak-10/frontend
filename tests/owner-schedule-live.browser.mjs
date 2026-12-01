@@ -210,8 +210,13 @@ try {
     .getByRole("checkbox", { name: "영업시간 밖인 것을 확인했어요." })
     .check();
   await button("예약 저장").click();
-  await page.getByText(/요청 결과를 확인하지 못했어요/).waitFor();
-  await button("예약 저장").click();
+  await page.getByText(/저장 여부를 확인하지 못했어요/).waitFor();
+  assert.equal(
+    await page.getByLabel("시작 시간", { exact: true }).isDisabled(),
+    true,
+  );
+  assert.equal(await button("시간 비우기").isDisabled(), true);
+  await button("같은 예약 요청 다시 확인").click();
   await page.getByText("방문 예약을 저장했어요.").waitFor();
   await page.getByText("예상 이동 18분 · 2.4km", { exact: true }).waitFor();
   const savedVisit = page.getByRole("button", { name: /가상 예약.*작업/ });
