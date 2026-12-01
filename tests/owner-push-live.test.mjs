@@ -22,6 +22,7 @@ import {
 import {
   base64UrlToBytes,
   deviceLabel,
+  disablePush,
   pushStateOf,
 } from "../src/lib/owner-work/push.ts";
 import { NOTIFICATION_KIND_LABEL } from "../src/lib/owner-work/rules.ts";
@@ -255,6 +256,44 @@ test("푸시: 공개키를 받고, 구독 등록은 POST·해제는 DELETE로 en
   assert.equal(calls[2].method, "DELETE");
   assert.deepEqual(calls[2].body, { endpoint: body.endpoint });
   assert.ok(calls.every((c) => c.auth === "Bearer tok"));
+});
+
+test("푸시 해제: 브라우저 해제 여부를 서버 실패와 구분한다", async () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "navigator",
+  );
+  let browserOff = false;
+  let lookupFails = false;
+  const subscription = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/example",
+    unsubscribe: async () => browserOff,
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      serviceWorker: {
+        getRegistration: async () => {
+          if (lookupFails) throw new Error("unavailable");
+          return { pushManager: { getSubscription: async () => subscription } };
+        },
+      },
+    },
+  });
+  try {
+    fakeServer(() => ({ status: 502, code: "BAD_GATEWAY" }));
+    assert.equal(await disablePush("tok"), "unconfirmed");
+    browserOff = true;
+    assert.equal(await disablePush("tok"), "server-pending");
+    fakeServer(() => ({ result: null }));
+    assert.equal(await disablePush("tok"), "off");
+    lookupFails = true;
+    assert.equal(await disablePush("tok"), "unconfirmed");
+  } finally {
+    if (originalNavigator)
+      Object.defineProperty(globalThis, "navigator", originalNavigator);
+    else delete globalThis.navigator;
+  }
 });
 
 // ── 브라우저 지원 판단 ─────────────────────────────
