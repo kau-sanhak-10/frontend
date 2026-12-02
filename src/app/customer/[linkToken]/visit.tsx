@@ -372,7 +372,7 @@ export default function CustomerVisit({
       notices={
         <>
           {saved && (
-            <p className={styles.callout} role="status">
+            <p className={styles.srOnly} role="status">
               방문정보가 저장됐어요. 아직 방문 예약이 확정된 것은 아니에요.
             </p>
           )}
