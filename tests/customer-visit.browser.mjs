@@ -156,9 +156,7 @@ try {
     return reply({
       inquiryId: 10,
       version,
-      visitInfo: noCoordinates
-        ? { ...visit, lat: null, lng: null }
-        : visit,
+      visitInfo: noCoordinates ? { ...visit, lat: null, lng: null } : visit,
       status: "COLLECTING",
     });
   });
