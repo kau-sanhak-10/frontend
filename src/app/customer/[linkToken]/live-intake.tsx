@@ -21,6 +21,7 @@ import type { IntakeBusiness, IntakeStatus } from "@/lib/customer-intake";
 import CustomerConsultation from "../consultation";
 import CustomerIntake from "../intake";
 import CustomerDemoVisit from "./demo-visit";
+import CustomerCallback from "./callback";
 import CustomerLookup from "./lookup";
 import CustomerVisit, { type VisitDraft } from "./visit";
 
@@ -184,6 +185,7 @@ function LiveConsultation({
   const [showVisit, setShowVisit] = useState(false);
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
   const [ownerRequested, setOwnerRequested] = useState(false);
+  const [callbackRequested, setCallbackRequested] = useState(false);
   const [ownerWillReview, setOwnerWillReview] = useState(false);
   const [waitingAfter, setWaitingAfter] = useState<number | null>(null);
   const [slowAfter, setSlowAfter] = useState<number | null>(null);
@@ -349,19 +351,34 @@ function LiveConsultation({
       liveNotice={
         ended
           ? "이 상담에 더 이상 접근할 수 없어요. 업체에 문의해 주세요."
-          : ownerRequested
-            ? "사장님에게 직접 상담 요청을 전달했어요."
-            : ownerWillReview
-              ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
-              : loadFailed
-                ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
-                : waitingForReply
-                  ? slowAfter === waitingAfter
-                    ? "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
-                    : "메시지를 보냈어요. 답변을 기다리고 있어요."
-                  : undefined
+          : callbackRequested
+            ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
+            : ownerRequested
+              ? "사장님에게 직접 상담 요청을 전달했어요."
+              : ownerWillReview
+                ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
+                : loadFailed
+                  ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
+                  : waitingForReply
+                    ? slowAfter === waitingAfter
+                      ? "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
+                      : "메시지를 보냈어요. 답변을 기다리고 있어요."
+                    : undefined
       }
       onSend={ended ? undefined : send}
+      callback={
+        !ended && !callbackRequested && !visitDemo ? (
+          <CustomerCallback
+            inquiryId={inquiryId}
+            token={inquiryToken}
+            onSent={() => {
+              setWaitingAfter(null);
+              setOwnerRequested(true);
+              setCallbackRequested(true);
+            }}
+          />
+        ) : undefined
+      }
       onHandoff={
         ended || ownerWillReview
           ? undefined

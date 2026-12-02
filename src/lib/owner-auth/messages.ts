@@ -73,5 +73,7 @@ export function loginNoticeMessage(notice: LoginNotice): string {
       return "로그인이 만료됐어요. 다시 인증해 주세요.";
     case "LOGGED_OUT":
       return "로그아웃했어요.";
+    case "WITHDRAWN":
+      return "회원 탈퇴가 처리됐어요.";
   }
 }

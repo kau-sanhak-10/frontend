@@ -99,12 +99,8 @@ async function ownerRegistration(): Promise<ServiceWorkerRegistration | null> {
 
 /** 이 브라우저가 지금 푸시를 받도록 구독돼 있는지 */
 export async function currentSubscription(): Promise<PushSubscription | null> {
-  try {
-    const reg = await ownerRegistration();
-    return (await reg?.pushManager.getSubscription()) ?? null;
-  } catch {
-    return null;
-  }
+  const reg = await ownerRegistration();
+  return (await reg?.pushManager?.getSubscription()) ?? null;
 }
 
 /**
@@ -140,13 +136,13 @@ export async function enablePush(token: string): Promise<EnablePushResult> {
       scope: OWNER_SW_SCOPE,
     });
     await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
+    const existing = await reg.pushManager.getSubscription();
+    const sub =
+      existing ??
+      (await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: base64UrlToBytes(key.data),
-      });
-    }
+      }));
     const json = sub.toJSON();
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
       return { ok: false, code: "FAILED" };
@@ -157,8 +153,8 @@ export async function enablePush(token: string): Promise<EnablePushResult> {
       userAgent: deviceLabel(navigator.userAgent),
     });
     if (!saved.ok) {
-      // 서버에 등록하지 못한 구독은 브라우저에도 남기지 않습니다.
-      await sub.unsubscribe().catch(() => false);
+      // 이미 쓰던 구독은 서버가 잠시 응답하지 않아도 지우지 않습니다.
+      if (!existing) await sub.unsubscribe().catch(() => false);
       return {
         ok: false,
         code: saved.code === "UNAVAILABLE" ? "UNAVAILABLE" : "FAILED",
@@ -174,12 +170,21 @@ export async function enablePush(token: string): Promise<EnablePushResult> {
  * 이 브라우저 푸시 끄기. 서버 해제가 실패해도 브라우저 구독은 지워서
  * 더 이상 알림이 뜨지 않게 합니다. 서버에 남은 구독은 발송 실패로 정리됩니다.
  */
-export async function disablePush(token: string): Promise<{ ok: boolean }> {
-  const sub = await currentSubscription();
-  if (!sub) return { ok: true };
-  const res = await unsubscribePushLive(token, sub.endpoint);
-  await sub.unsubscribe().catch(() => false);
-  return { ok: res.ok };
+export async function disablePush(
+  token: string,
+): Promise<"off" | "server-pending" | "unconfirmed"> {
+  try {
+    const sub = await currentSubscription();
+    if (!sub) return "off";
+    const [server, browserOff] = await Promise.all([
+      unsubscribePushLive(token, sub.endpoint),
+      sub.unsubscribe().catch(() => false),
+    ]);
+    if (!browserOff && (await currentSubscription())) return "unconfirmed";
+    return server.ok ? "off" : "server-pending";
+  } catch {
+    return "unconfirmed";
+  }
 }
 
 /**

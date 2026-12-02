@@ -1,6 +1,6 @@
 // 사장님 업무 알림 서비스 워커 (FE-16 · B-26·B-27)
 // 서버 푸시는 내용 없이 옵니다(BE-14). 그래서 고정 문구로 알림을 띄우고,
-// 누르면 앱의 알림 목록으로 이동합니다. 고객 정보는 알림에 넣지 않습니다.
+// 누르면 앱에서 알림 목록을 열 수 있게 안내합니다. 고객 정보는 넣지 않습니다.
 const DEFAULT_TITLE = "일로 · 새 업무 알림";
 const DEFAULT_BODY = "확인할 업무가 있어요. 눌러서 알림 목록을 열어 주세요.";
 const TARGET_PATH = "/owner/notifications";
@@ -17,7 +17,7 @@ self.addEventListener("push", (event) => {
   // 나중에 서버가 제목·내용을 보내 주면 그걸 쓰고, 없으면 고정 문구를 씁니다.
   let data = {};
   try {
-    data = event.data ? event.data.json() : {};
+    data = event.data?.json() ?? {};
   } catch {
     data = {};
   }
@@ -42,11 +42,15 @@ self.addEventListener("notificationclick", (event) => {
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((windows) => {
-        // 이미 열린 사장님 화면이 있으면 그 창을 알림 목록으로 바꿉니다.
-        for (const client of windows) {
-          if (client.url.includes("/owner") && "focus" in client) {
-            return client.focus().then((c) => c.navigate(url));
-          }
+        const owners = windows.filter((client) => {
+          const path = new URL(client.url).pathname;
+          return path === "/owner" || path.startsWith("/owner/");
+        });
+        const active = owners.find((client) => client.url === url) ?? owners[0];
+        if (active) {
+          // 기존 창을 이동시키면 저장 전 작업 메모나 일정이 사라집니다.
+          active.postMessage("ilro:owner-push-click");
+          return active.focus();
         }
         return self.clients.openWindow(url);
       }),

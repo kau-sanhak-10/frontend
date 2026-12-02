@@ -75,6 +75,16 @@ function DevicePermission() {
   const [state, setState] = useState<PushState>(() => detectPush());
   const [asking, setAsking] = useState(false);
 
+  useEffect(() => {
+    const refresh = () => setState(detectPush());
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
   async function ask() {
     setAsking(true);
     try {
@@ -170,6 +180,7 @@ function DevicePush({ token }: { token: string }) {
   const [state, setState] = useState<PushState>(() => detectPush());
   // null: 확인 중
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
+  const [registered, setRegistered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{
     tone: "ok" | "fail";
@@ -178,9 +189,17 @@ function DevicePush({ token }: { token: string }) {
 
   useEffect(() => {
     let alive = true;
-    void currentSubscription().then((sub) => {
-      if (alive) setSubscribed(sub !== null);
-    });
+    void currentSubscription()
+      .then((sub) => {
+        if (alive) setSubscribed(sub !== null);
+      })
+      .catch(() => {
+        if (alive)
+          setMessage({
+            tone: "fail",
+            text: "이 기기 알림 상태를 확인하지 못했어요. 화면을 다시 열어 주세요.",
+          });
+      });
     return () => {
       alive = false;
     };
@@ -194,6 +213,7 @@ function DevicePush({ token }: { token: string }) {
       setState(detectPush());
       if (res.ok) {
         setSubscribed(true);
+        setRegistered(true);
         setMessage({ tone: "ok", text: "이 기기에서 업무 알림을 받아요." });
       } else {
         setMessage({ tone: "fail", text: ENABLE_FAIL_TEXT[res.code] });
@@ -207,16 +227,20 @@ function DevicePush({ token }: { token: string }) {
     setBusy(true);
     setMessage(null);
     try {
-      const res = await disablePush(token);
-      setSubscribed(false);
-      setMessage(
-        res.ok
-          ? { tone: "ok", text: "이 기기 알림을 껐어요." }
-          : {
-              tone: "fail",
-              text: "이 기기 알림은 껐지만 서버에 반영하지 못했어요. 혹시 알림이 오면 다시 꺼 주세요.",
-            },
-      );
+      const result = await disablePush(token);
+      if (result !== "unconfirmed") {
+        setSubscribed(false);
+        setRegistered(false);
+      }
+      setMessage({
+        tone: result === "off" ? "ok" : "fail",
+        text:
+          result === "off"
+            ? "이 기기 알림을 껐어요."
+            : result === "server-pending"
+              ? "이 기기 알림은 껐지만 서버에서 구독 삭제를 확인하지 못했어요."
+              : "이 기기 알림이 꺼졌는지 확인하지 못했어요. 다시 시도해 주세요.",
+      });
     } finally {
       setBusy(false);
     }
@@ -232,17 +256,36 @@ function DevicePush({ token }: { token: string }) {
       {!canUse ? (
         <PushStateNotice state={state} />
       ) : subscribed === null ? (
-        <p className={auth.info}>이 기기 알림 상태를 확인하는 중이에요…</p>
+        !message && (
+          <p className={auth.info}>이 기기 알림 상태를 확인하는 중이에요…</p>
+        )
       ) : subscribed ? (
         <>
-          <p className={work.okBox}>이 기기에서 업무 알림을 받고 있어요.</p>
+          {registered ? (
+            <p className={work.okBox}>이 기기에서 업무 알림을 받고 있어요.</p>
+          ) : (
+            <>
+              <p className={auth.info}>
+                이 기기의 구독은 남아 있어요. 알림을 받으려면 서버 등록을 확인해
+                주세요.
+              </p>
+              <button
+                type="button"
+                className={`${auth.button} ${auth.primary} ${auth.full}`}
+                disabled={busy}
+                onClick={() => void turnOn()}
+              >
+                {busy ? "처리 중…" : "이 기기 알림 다시 등록"}
+              </button>
+            </>
+          )}
           <button
             type="button"
             className={`${auth.button} ${auth.secondary} ${auth.full}`}
             disabled={busy}
             onClick={() => void turnOff()}
           >
-            {busy ? "끄는 중…" : "이 기기 알림 끄기"}
+            {busy ? "처리 중…" : "이 기기 알림 끄기"}
           </button>
         </>
       ) : (
@@ -269,8 +312,8 @@ function DevicePush({ token }: { token: string }) {
         </p>
       ) : null}
       <p className={auth.hint}>
-        푸시 알림에는 고객 정보를 넣지 않아요. 누르면 알림 목록이 열려요.
-        로그아웃하면 이 기기 알림도 함께 꺼져요.
+        푸시 알림에는 고객 정보를 넣지 않아요. 공용 기기에서는 로그아웃하기 전에
+        이 기기 알림이 꺼졌는지 확인해 주세요.
       </p>
     </section>
   );
@@ -318,6 +361,7 @@ function PrefsForm({
   const warning = prefsWarning(draft);
 
   async function save() {
+    if (!changed || state === "saving") return;
     setState("saving");
     const res = await savePrefs(source, draft);
     if (!res.ok) {
@@ -351,7 +395,7 @@ function PrefsForm({
               disabled={state === "saving"}
               onChange={(e) => {
                 setDraft({ ...draft, [event]: e.target.checked });
-                if (state === "saved") setState("idle");
+                if (state === "saved" || state === "failed") setState("idle");
               }}
             />
           </label>

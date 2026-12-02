@@ -45,6 +45,20 @@ async function visitsOf(businessId = HANBIT) {
   return res.data;
 }
 
+test("같은 예시 일정과 알림의 시각은 다시 읽어도 바뀌지 않는다", async () => {
+  const visits = await visitsOf();
+  const first = await fetchNotifications(HANBIT);
+  const read = await markNotificationRead(HANBIT, "n-1");
+  assert.equal(read.ok, true);
+  mockWorkConfig.now = () => NOW + 24 * 60 * 60 * 1000;
+  assert.deepEqual(await visitsOf(), visits);
+  const second = await fetchNotifications(HANBIT);
+  const oldItem = first.data.find(({ id }) => id === "n-1");
+  const newItem = second.data.find(({ id }) => id === "n-1");
+  assert.equal(newItem.createdAt, oldItem.createdAt);
+  assert.equal(newItem.readAt, read.data.readAt);
+});
+
 // ── 방문 작업 (B-23) ──
 
 test("오늘 방문은 시간 순, 내일 확정 예약은 예정, 지난·취소는 따로 나눈다", async () => {
@@ -113,14 +127,14 @@ test("메모 저장이 실패하면 저장된 내용이 바뀌지 않는다", as
   assert.match(note.data.content, /주차/);
 });
 
-test("빈 메모와 너무 긴 메모는 막는다", async () => {
-  assert.equal(noteError("   "), "메모 내용을 입력해 주세요.");
+test("기존 메모를 비울 수 있고 2000자를 초과한 메모는 막는다", async () => {
+  assert.equal(noteError("   "), null);
   assert.notEqual(noteError("가".repeat(2001)), null);
   assert.equal(noteError("정상 메모"), null);
-  assert.deepEqual(await saveWorkNote(HANBIT, "v-106", ""), {
-    ok: false,
-    code: "INVALID",
-  });
+  assert.match((await fetchWorkNote(HANBIT, "v-106")).data.content, /주차/);
+  const cleared = await saveWorkNote(HANBIT, "v-106", "");
+  assert.equal(cleared.ok, true);
+  assert.equal((await fetchWorkNote(HANBIT, "v-106")).data.content, "");
 });
 
 // ── 작업 완료·정정 (B-25) ──

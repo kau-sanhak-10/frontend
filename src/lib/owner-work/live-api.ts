@@ -2,6 +2,11 @@
 // 방문 작업·메모·완료(BE-13 · B-23~B-25) API도 여기 있습니다.
 import { ApiError, requestApi } from "../api.ts";
 import {
+  clearSession,
+  getSessionSnapshot,
+  snapshotToState,
+} from "../owner-auth/session.ts";
+import {
   mapNotification,
   mapReservationDetail,
   mapSchedule,
@@ -27,14 +32,36 @@ import type {
 /** 알림은 최근 것부터 이만큼만 불러옵니다. (서버 최대 100) */
 export const NOTIFICATION_PAGE_SIZE = 100;
 
-const auth = (token: string) => ({
-  Authorization: `Bearer ${token}`,
-  "Content-Type": "application/json",
-});
-
-/** 401이면 로그인이 끝난 것이라 화면이 로그인 화면으로 보내야 합니다. */
-export function isExpired(error: unknown) {
-  return error instanceof ApiError && error.status === 401;
+async function requestWork<T>(
+  token: string,
+  path: string,
+  options: RequestInit = {},
+) {
+  try {
+    return await requestApi<T>(path, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.status === 401 &&
+      typeof window !== "undefined"
+    ) {
+      const session = snapshotToState(getSessionSnapshot());
+      if (
+        session.status === "active" &&
+        session.session.accessToken === token
+      ) {
+        clearSession();
+        window.location.replace("/owner/login?reason=expired");
+      }
+    }
+    throw error;
+  }
 }
 
 function loadFailure(error: unknown): {
@@ -67,9 +94,9 @@ export async function fetchNotificationsLive(
   token: string,
 ): Promise<WorkLoadResult<OwnerNotification[]>> {
   try {
-    const res = await requestApi<ServerNotificationPage>(
+    const res = await requestWork<ServerNotificationPage>(
+      token,
       `/api/v1/owner/notifications?page=0&size=${NOTIFICATION_PAGE_SIZE}`,
-      { headers: auth(token) },
     );
     return { ok: true, data: res.content.map(mapNotification) };
   } catch (error) {
@@ -83,9 +110,10 @@ export async function markNotificationReadLive(
   notificationId: string,
 ): Promise<WorkSaveResult<OwnerNotification>> {
   try {
-    const res = await requestApi<ServerNotification>(
+    const res = await requestWork<ServerNotification>(
+      token,
       `/api/v1/owner/notifications/${encodeURIComponent(notificationId)}/read`,
-      { method: "POST", headers: auth(token) },
+      { method: "POST" },
     );
     return { ok: true, data: mapNotification(res) };
   } catch (error) {
@@ -99,9 +127,9 @@ export async function fetchNotificationPrefsLive(
   token: string,
 ): Promise<WorkLoadResult<NotificationPrefs>> {
   try {
-    const res = await requestApi<Record<string, boolean>>(
+    const res = await requestWork<Record<string, boolean>>(
+      token,
       "/api/v1/owner/notification-settings",
-      { headers: auth(token) },
     );
     return { ok: true, data: mapPrefs(res) };
   } catch (error) {
@@ -114,11 +142,11 @@ export async function saveNotificationPrefsLive(
   prefs: NotificationPrefs,
 ): Promise<WorkSaveResult<NotificationPrefs>> {
   try {
-    const res = await requestApi<Record<string, boolean>>(
+    const res = await requestWork<Record<string, boolean>>(
+      token,
       "/api/v1/owner/notification-settings",
       {
         method: "PUT",
-        headers: auth(token),
         body: JSON.stringify(prefsRequest(prefs)),
       },
     );
@@ -158,9 +186,9 @@ export async function fetchPushPublicKeyLive(
   token: string,
 ): Promise<PushApiResult<string>> {
   try {
-    const res = await requestApi<{ publicKey: string }>(
+    const res = await requestWork<{ publicKey: string }>(
+      token,
       "/api/v1/owner/push/public-key",
-      { headers: auth(token) },
     );
     if (!res?.publicKey) return { ok: false, code: "UNAVAILABLE" };
     return { ok: true, data: res.publicKey };
@@ -182,9 +210,8 @@ export async function subscribePushLive(
   body: PushSubscriptionBody,
 ): Promise<PushApiResult<null>> {
   try {
-    await requestApi<null>("/api/v1/owner/push-subscriptions", {
+    await requestWork<null>(token, "/api/v1/owner/push-subscriptions", {
       method: "POST",
-      headers: auth(token),
       body: JSON.stringify(body),
     });
     return { ok: true, data: null };
@@ -199,10 +226,10 @@ export async function unsubscribePushLive(
   endpoint: string,
 ): Promise<PushApiResult<null>> {
   try {
-    await requestApi<null>("/api/v1/owner/push-subscriptions", {
+    await requestWork<null>(token, "/api/v1/owner/push-subscriptions", {
       method: "DELETE",
-      headers: auth(token),
       body: JSON.stringify({ endpoint }),
+      signal: AbortSignal.timeout(8000),
     });
     return { ok: true, data: null };
   } catch (error) {
@@ -222,9 +249,9 @@ export async function fetchVisitsLive(
 ): Promise<WorkLoadResult<Visit[]>> {
   const { from, to } = visitRange(now);
   try {
-    const res = await requestApi<ServerSchedule>(
+    const res = await requestWork<ServerSchedule>(
+      token,
       `/api/v1/owner/schedule?from=${from}&to=${to}`,
-      { headers: auth(token) },
     );
     return { ok: true, data: mapSchedule(res) };
   } catch (error) {
@@ -238,9 +265,9 @@ export async function fetchVisitLive(
   visitId: string,
 ): Promise<WorkLoadResult<Visit>> {
   try {
-    const res = await requestApi<ServerReservationDetail>(
+    const res = await requestWork<ServerReservationDetail>(
+      token,
       reservationPath(visitId),
-      { headers: auth(token) },
     );
     return { ok: true, data: mapReservationDetail(res) };
   } catch (error) {
@@ -255,9 +282,9 @@ export async function fetchWorkNoteLive(
   visitId: string,
 ): Promise<WorkLoadResult<WorkNote | null>> {
   try {
-    const res = await requestApi<ServerWorkNote>(
+    const res = await requestWork<ServerWorkNote>(
+      token,
       reservationPath(visitId, "/work-note"),
-      { headers: auth(token) },
     );
     return { ok: true, data: mapWorkNote(res) };
   } catch (error) {
@@ -273,11 +300,11 @@ export async function saveWorkNoteLive(
   now = Date.now(),
 ): Promise<WorkSaveResult<WorkNote>> {
   try {
-    const res = await requestApi<ServerWorkNote>(
+    const res = await requestWork<ServerWorkNote>(
+      token,
       reservationPath(visitId, "/work-note"),
       {
         method: "PUT",
-        headers: auth(token),
         body: JSON.stringify({ content: content.trim() }),
       },
     );
@@ -338,23 +365,20 @@ async function afterAction(
 export async function completeVisitLive(
   token: string,
   visit: Visit,
-  now = Date.now(),
 ): Promise<WorkSaveResult<Visit>> {
   try {
-    const res = await requestApi<{
+    const res = await requestWork<{
       status: Visit["status"];
       version: number | null;
       alreadyCompleted: boolean;
-    }>(reservationPath(visit.id, "/complete"), {
+    }>(token, reservationPath(visit.id, "/complete"), {
       method: "POST",
-      headers: auth(token),
       body: JSON.stringify({ version: visit.version }),
     });
     const data = await afterAction(token, visit.id, {
       ...visit,
       status: res.status ?? "COMPLETED",
       version: res.version ?? visit.version,
-      completedAt: visit.completedAt ?? now,
     });
     return { ok: true, data };
   } catch (error) {
@@ -369,12 +393,11 @@ export async function correctCompletionLive(
   reason: string,
 ): Promise<WorkSaveResult<Visit>> {
   try {
-    const res = await requestApi<{
+    const res = await requestWork<{
       status: Visit["status"];
       version: number | null;
-    }>(reservationPath(visit.id, "/complete-correction"), {
+    }>(token, reservationPath(visit.id, "/complete-correction"), {
       method: "POST",
-      headers: auth(token),
       body: JSON.stringify({ version: visit.version, reason: reason.trim() }),
     });
     const data = await afterAction(token, visit.id, {

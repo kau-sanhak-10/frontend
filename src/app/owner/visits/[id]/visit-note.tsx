@@ -99,7 +99,7 @@ function NoteEditor({
   const invalid = changed ? noteError(draft) : null;
 
   async function save() {
-    if (!changed || invalid) return;
+    if (!changed || invalid || state.kind === "saving") return;
     setState({ kind: "saving" });
     const res = await saveNote(source, visitId, draft);
     if (!res.ok) {
@@ -126,16 +126,22 @@ function NoteEditor({
         className={work.noteInput}
         value={draft}
         placeholder="방문 전 준비할 것, 현장에서 확인한 내용 등을 적어 두세요. (선택)"
-        aria-invalid={tooLong || Boolean(state.kind === "failed")}
-        aria-describedby="work-note-help"
+        readOnly={state.kind === "saving"}
+        aria-invalid={Boolean(invalid) || state.kind === "failed"}
+        aria-describedby={
+          invalid || state.kind === "failed"
+            ? "work-note-help work-note-error"
+            : "work-note-help"
+        }
         onChange={(e) => {
           setDraft(e.target.value);
-          if (state.kind === "saved") setState({ kind: "idle" });
+          if (state.kind === "saved" || state.kind === "failed")
+            setState({ kind: "idle" });
         }}
       />
       <div id="work-note-help" className={work.metaRow}>
         <span>
-          {saved
+          {saved?.content
             ? `작성 ${formatReceivedAt(saved.createdAt, now)}${
                 saved.updatedAt !== saved.createdAt
                   ? ` · 수정 ${formatReceivedAt(saved.updatedAt, now)}`
@@ -151,17 +157,19 @@ function NoteEditor({
         고객 화면·알림·접수 요약에는 나가지 않아요. 메모는 선택이고, 작업 완료와
         따로 저장돼요.
       </p>
-      {invalid && draft.length > 0 ? (
-        <p className={auth.error}>{invalid}</p>
+      {invalid ? (
+        <p id="work-note-error" className={auth.error}>
+          {invalid}
+        </p>
       ) : null}
-      {state.kind === "failed" ? (
-        <p className={work.failBox} role="alert">
+      {state.kind === "failed" && !invalid ? (
+        <p id="work-note-error" className={work.failBox} role="alert">
           {state.message}
         </p>
       ) : null}
       {state.kind === "saved" ? (
         <p className={work.okBox} role="status">
-          메모를 저장했어요.
+          {saved?.content ? "메모를 저장했어요." : "메모를 비웠어요."}
         </p>
       ) : null}
       <button

@@ -99,7 +99,6 @@ export function visitActionsOf(visit: Visit): VisitActions {
 
 /** 메모 입력 확인. 문제가 없으면 null */
 export function noteError(content: string): string | null {
-  if (!content.trim()) return "메모 내용을 입력해 주세요.";
   if (content.length > MAX_NOTE_LENGTH) {
     return `${MAX_NOTE_LENGTH}자까지 쓸 수 있어요.`;
   }

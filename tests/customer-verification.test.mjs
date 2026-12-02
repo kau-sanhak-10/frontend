@@ -6,7 +6,12 @@ import {
   sendCustomerVerification,
   verificationIssue,
 } from "../src/lib/customer-verification.ts";
-import { getCustomerReservation } from "../src/lib/customer-booking-api.ts";
+import {
+  actOnCustomerReservation,
+  getCustomerReservation,
+  searchReservationAddresses,
+} from "../src/lib/customer-booking-api.ts";
+import { requestCustomerCallback } from "../src/lib/customer-api.ts";
 import { readBookingResult } from "../src/lib/customer-booking.ts";
 
 const signal = new AbortController().signal;
@@ -121,4 +126,129 @@ test("알림 미발송·번호 불일치·시도 제한과 예약 저장 상태�
   await assert.rejects(getCustomerReservation(11, "cus_mock", signal));
   await assert.rejects(getCustomerReservation(10, "own_mock", signal));
   assert.equal(call.mock.callCount(), 2);
+});
+
+test("변경 요청은 희망 정보만 전송하고, 제안 수락·취소는 서버 재조회 결과로 보여 준다", async () => {
+  const original = {
+    reservationId: 10,
+    status: "CONFIRMED",
+    startAt: "2026-12-03T10:00:00+09:00",
+    endAt: "2026-12-03T11:00:00+09:00",
+    version: 1,
+    address: "가상 주소",
+    activeChange: null,
+  };
+  const proposed = {
+    ...original,
+    activeChange: {
+      changeId: 12,
+      status: "PROPOSED",
+      proposed: {
+        startAt: "2026-12-03T14:00:00+09:00",
+        endAt: "2026-12-03T15:00:00+09:00",
+        address: null,
+      },
+      expiresAt: expiration,
+    },
+  };
+  const call = respond(proposed);
+  const request = await actOnCustomerReservation(
+    original,
+    "cus_mock",
+    { type: "request", note: "오후로 변경" },
+    signal,
+  );
+  assert.equal(request.startAt, original.startAt);
+  assert.equal(
+    request.activeChange.proposed.startAt,
+    proposed.activeChange.proposed.startAt,
+  );
+  const [first, ownRead] = call.mock.calls.map((v) => v.arguments);
+  assert.equal(
+    first[0].pathname,
+    "/api/v1/customer/reservations/10/change-requests",
+  );
+  assert.deepEqual(JSON.parse(first[1].body), {
+    requestNote: "오후로 변경",
+    baseVersion: 1,
+  });
+  assert.equal(ownRead[0].pathname, "/api/v1/customer/reservations/10");
+  assert.equal(ownRead[1].headers.get("Authorization"), "Bearer cus_mock");
+
+  const changed = {
+    ...original,
+    ...proposed.activeChange.proposed,
+    address: original.address,
+    version: 2,
+  };
+  const acceptCall = respond(changed);
+  const applied = await actOnCustomerReservation(
+    original,
+    "cus_mock",
+    { type: "accept", changeId: 12 },
+    signal,
+  );
+  assert.equal(applied.version, 2);
+  assert.equal(applied.startAt, proposed.activeChange.proposed.startAt);
+  assert.equal(
+    acceptCall.mock.calls[0].arguments[0].pathname,
+    "/api/v1/customer/reservations/10/changes/12/accept",
+  );
+  assert.deepEqual(JSON.parse(acceptCall.mock.calls[0].arguments[1].body), {
+    baseVersion: 1,
+  });
+  const rejectedCall = respond(original);
+  const kept = await actOnCustomerReservation(
+    original,
+    "cus_mock",
+    { type: "reject", changeId: 12 },
+    signal,
+  );
+  assert.equal(kept.startAt, original.startAt);
+  assert.equal(rejectedCall.mock.calls[0].arguments[1].body, undefined);
+  const cancelCall = respond({ ...changed, status: "CANCELED", version: 3 });
+  const canceled = await actOnCustomerReservation(
+    changed,
+    "cus_mock",
+    { type: "cancel" },
+    signal,
+  );
+  assert.equal(canceled.status, "CANCELED");
+  assert.deepEqual(JSON.parse(cancelCall.mock.calls[0].arguments[1].body), {
+    version: 2,
+  });
+});
+
+test("주소 검색과 전화 회신은 각각 인증된 예약·문의에만 요청한다", async () => {
+  const location = { address: "테스트 주소", lat: 37.6, lng: 126.8 };
+  const search = respond({ addresses: [location] });
+  assert.deepEqual(
+    await searchReservationAddresses(10, "cus_mock", "테스트", signal),
+    [location],
+  );
+  assert.equal(
+    search.mock.calls[0].arguments[0].pathname,
+    "/api/v1/customer/reservations/10/addresses",
+  );
+  await assert.rejects(
+    searchReservationAddresses(10, "own_mock", "테스트", signal),
+  );
+  assert.equal(search.mock.callCount(), 1);
+  const callback = respond({ requestType: "CALLBACK", status: "WAITING" });
+  await requestCustomerCallback(
+    5,
+    "inq_test",
+    "테스트",
+    "010-0000-0000",
+    signal,
+  );
+  const [target, req] = callback.mock.calls[0].arguments;
+  assert.equal(
+    target.pathname,
+    "/api/v1/customer/inquiries/5/callback-requests",
+  );
+  assert.deepEqual(JSON.parse(req.body), {
+    name: "테스트",
+    phone: "01000000000",
+  });
 });
