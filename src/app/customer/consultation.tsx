@@ -30,8 +30,15 @@ type Props = {
   messages: CustomerMessage[];
   fields: IntakeField[];
   photoConsent: boolean;
-  photoRequest?: PhotoRequest;
+  photoRequest?: Omit<PhotoRequest, "attempt"> & {
+    attempt?: PhotoRequest["attempt"];
+    label?: boolean;
+  };
   handler?: "AI" | "OWNER";
+  showHandoff?: boolean;
+  handoffTime?: string;
+  handoffAppointmentUnknown?: boolean;
+  onHandoffAcknowledged?: () => void;
   canContinue?: boolean;
   textOnly?: boolean;
   photosEnabled?: boolean;
@@ -39,6 +46,7 @@ type Props = {
   onSend?: (input: SendCustomerInput) => Promise<void>;
   onUpload?: (file: File) => Promise<{ photoId: number }>;
   onCancelUpload?: (file: File) => Promise<void>;
+  onPhotoUnavailable?: (id: number) => void;
   onHandoff?: () => Promise<void>;
   callback?: ReactNode;
   onContinue?: () => void;
@@ -54,6 +62,10 @@ export default function CustomerConsultation({
   photoConsent,
   photoRequest,
   handler = "AI",
+  showHandoff = true,
+  handoffTime,
+  handoffAppointmentUnknown,
+  onHandoffAcknowledged,
   canContinue = false,
   textOnly = false,
   photosEnabled = !textOnly,
@@ -61,15 +73,26 @@ export default function CustomerConsultation({
   onSend,
   onUpload,
   onCancelUpload,
+  onPhotoUnavailable,
   onHandoff,
   callback,
   onContinue,
   continueLabel,
   onBack,
 }: Props) {
-  const [view, setView] = useState<"chat" | "photo" | "fields">("chat");
+  const [view, setView] = useState<
+    "chat" | "photo" | "fields" | "photo-failure"
+  >("chat");
+  const [handoffSeen, setHandoffSeen] = useState(false);
+  const displayedView =
+    view === "chat" && handler === "OWNER" && showHandoff && !handoffSeen
+      ? "handoff"
+      : view;
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [sentPreviews, setSentPreviews] = useState<
+    Record<number, NonNullable<CustomerMessage["photos"]>[number]>
+  >({});
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -82,7 +105,7 @@ export default function CustomerConsultation({
   const uploaded = useRef(new Map<string, number>());
   const feed = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLElement>(null);
-  const previousView = useRef(view);
+  const previousView = useRef(displayedView);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -110,14 +133,14 @@ export default function CustomerConsultation({
     };
   }, []);
   useEffect(() => {
-    if (previousView.current !== view) {
+    if (previousView.current !== displayedView) {
       heading.current?.focus();
-      previousView.current = view;
+      previousView.current = displayedView;
     }
-  }, [view]);
+  }, [displayedView]);
   useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
-  }, [messages.length]);
+  }, [displayedView, messages.length]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -212,6 +235,7 @@ export default function CustomerConsultation({
                   : a,
               ),
             );
+            setView("photo-failure");
             throw failure;
           }
         }
@@ -222,9 +246,25 @@ export default function CustomerConsultation({
         content: text.trim(),
         photoIds,
       });
+      if (photoIds.length) {
+        setSentPreviews((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            photoIds.map((id, index) => [
+              id,
+              {
+                id,
+                url: attachments[index].url,
+                name: attachments[index].file.name,
+              },
+            ]),
+          ),
+        }));
+      }
       setText("");
       setAttachments([]);
       draftId.current = null;
+      setView("chat");
     } catch (failure) {
       setError(consultationError(failure));
     } finally {
@@ -248,20 +288,23 @@ export default function CustomerConsultation({
     }
   }
 
-  async function remove(id: string) {
+  async function discard(ids: string[]) {
     if (busy.current || choosing.current) return;
-    const attachment = attachments.find((a) => a.id === id);
-    if (!attachment) return;
     busy.current = true;
     setPending(true);
     setError("");
     try {
-      await onCancelUpload?.(attachment.file);
-      URL.revokeObjectURL(attachment.url);
-      urls.current.delete(attachment.url);
-      uploaded.current.delete(id);
-      setAttachments((current) => current.filter((a) => a.id !== id));
-      draftId.current = null;
+      for (const attachment of attachments.filter((a) => ids.includes(a.id))) {
+        await onCancelUpload?.(attachment.file);
+        URL.revokeObjectURL(attachment.url);
+        urls.current.delete(attachment.url);
+        uploaded.current.delete(attachment.id);
+        setAttachments((current) =>
+          current.filter((a) => a.id !== attachment.id),
+        );
+        draftId.current = null;
+      }
+      setView("chat");
     } catch (failure) {
       setError(
         failure instanceof ApiError && failure.code === "PHOTO_ALREADY_ATTACHED"
@@ -274,11 +317,28 @@ export default function CustomerConsultation({
     }
   }
 
-  const photoButtonDisabled = !photoConsent || !onUpload || pending;
+  const photoButtonDisabled = !photoConsent || !onUpload || pending || picking;
   const unsent = Boolean(text.trim() || attachments.length);
   const sendDisabled = pending || picking || !onSend || !unsent;
-  const showPhotoGuidance = Boolean(photoRequest && handler === "AI");
-  const failedUpload = attachments.some((attachment) => attachment.error);
+  const showPhotoGuidance = Boolean(
+    photoRequest &&
+    handler === "AI" &&
+    photosEnabled &&
+    photoConsent &&
+    onUpload,
+  );
+  const labelRequest = photoRequest?.label !== false;
+  const showIntake = () => (textOnly ? onContinue?.() : setView("fields"));
+  const goBack = () => {
+    if (displayedView === "handoff") {
+      setHandoffSeen(true);
+      onHandoffAcknowledged?.();
+    } else if (displayedView === "chat") onBack?.();
+    else setView("chat");
+  };
+  const reviewContent = messages.findLast(
+    (message) => message.role === "CUSTOMER" && message.content.trim(),
+  )?.content;
   const handoffButton = handler === "AI" && onHandoff && (
     <button
       type="button"
@@ -294,7 +354,7 @@ export default function CustomerConsultation({
       type="button"
       className={showPhotoGuidance ? styles.quiet : styles.secondary}
       disabled={picking || (textOnly && (pending || unsent))}
-      onClick={textOnly ? onContinue : () => setView("fields")}
+      onClick={showIntake}
     >
       {textOnly
         ? (continueLabel ?? "시연용 방문정보 입력")
@@ -309,29 +369,36 @@ export default function CustomerConsultation({
           className={base.back}
           aria-label="이전 화면"
           disabled={
-            pending || picking || (view === "chat" && (!onBack || unsent))
+            pending ||
+            picking ||
+            (displayedView === "chat" && (!onBack || unsent))
           }
-          onClick={() => (view === "chat" ? onBack?.() : setView("chat"))}
+          onClick={goBack}
         >
           <Image src="/customer/back.svg" width={22} height={22} alt="" />
         </button>
         <h1 ref={heading} tabIndex={-1}>
-          {view === "photo"
-            ? "사진 보완"
-            : view === "fields"
-              ? "접수 정보 확인"
-              : "덕구와 상담"}
+          {displayedView === "photo-failure"
+            ? "사진 전송"
+            : displayedView === "handoff"
+              ? "상담 요청 접수"
+              : view === "photo"
+                ? "사진 보완"
+                : view === "fields"
+                  ? "접수 정보 확인"
+                  : "덕구와 상담"}
         </h1>
-        {view === "chat" && (!textOnly || (canContinue && onContinue)) && (
-          <button
-            type="button"
-            className={base.textButton}
-            disabled={picking || (textOnly && (pending || unsent))}
-            onClick={textOnly ? onContinue : () => setView("fields")}
-          >
-            접수
-          </button>
-        )}
+        {displayedView === "chat" &&
+          (!textOnly || (canContinue && onContinue)) && (
+            <button
+              type="button"
+              className={base.textButton}
+              disabled={picking || (textOnly && (pending || unsent))}
+              onClick={showIntake}
+            >
+              접수
+            </button>
+          )}
       </header>
       <input
         ref={files}
@@ -342,7 +409,7 @@ export default function CustomerConsultation({
         aria-label="사진 파일 선택"
         onChange={choosePhotos}
       />
-      {view === "chat" ? (
+      {displayedView === "chat" ? (
         <>
           <div ref={feed} className={styles.feed}>
             {handler === "OWNER" ? (
@@ -382,53 +449,64 @@ export default function CustomerConsultation({
               aria-relevant="additions"
               className={styles.messages}
             >
-              {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={
-                    message.role === "CUSTOMER"
-                      ? styles.customer
-                      : styles.assistant
-                  }
-                >
-                  <span className={styles.srOnly}>
-                    {message.role === "CUSTOMER"
-                      ? "고객"
-                      : message.role === "OWNER"
-                        ? "사장님"
-                        : message.role === "SYSTEM"
-                          ? "안내"
-                          : "덕구"}
-                  </span>
-                  {message.content && (
-                    <p className={styles.bubble}>{message.content}</p>
-                  )}
-                  {!message.photos?.length &&
-                    Boolean(message.photoIds?.length) && (
+              {messages.map((message) => {
+                const previews = message.photos?.length
+                  ? message.photos
+                  : (message.photoIds ?? []).flatMap((id) =>
+                      sentPreviews[id] ? [sentPreviews[id]] : [],
+                    );
+                const unknownPhotos = (message.photoIds ?? []).filter(
+                  (id) => !previews.some((photo) => photo.id === id),
+                ).length;
+                return (
+                  <div
+                    key={message.id}
+                    className={
+                      message.role === "CUSTOMER"
+                        ? styles.customer
+                        : styles.assistant
+                    }
+                  >
+                    <span className={styles.srOnly}>
+                      {message.role === "CUSTOMER"
+                        ? "고객"
+                        : message.role === "OWNER"
+                          ? "사장님"
+                          : message.role === "SYSTEM"
+                            ? "안내"
+                            : "덕구"}
+                    </span>
+                    {message.content && (
+                      <p className={styles.bubble}>{message.content}</p>
+                    )}
+                    {unknownPhotos > 0 && (
                       <div className={styles.sentPhoto}>
                         <div className={styles.photoCaption}>
-                          <strong>사진 {message.photoIds?.length}장</strong>
+                          <strong>사진 {unknownPhotos}장</strong>
                           <span>전송 완료</span>
                         </div>
                       </div>
                     )}
-                  {message.photos?.map((photo) => (
-                    <figure key={photo.id} className={styles.sentPhoto}>
-                      {/* eslint-disable-next-line @next/next/no-img-element -- 사용자 사진·짧은 유효기간 URL은 최적화 캐시에 저장하지 않는다. */}
-                      <img
-                        src={photo.url}
-                        alt={`보낸 사진: ${photo.name}`}
-                        width={86}
-                        height={72}
-                      />
-                      <figcaption className={styles.photoCaption}>
-                        <strong>사진 1장</strong>
-                        <span>전송 완료</span>
-                      </figcaption>
-                    </figure>
-                  ))}
-                </div>
-              ))}
+                    {previews.map((photo) => (
+                      <figure key={photo.id} className={styles.sentPhoto}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- 사용자 사진·짧은 유효기간 URL은 최적화 캐시에 저장하지 않는다. */}
+                        <img
+                          src={photo.url}
+                          alt={`보낸 사진: ${photo.name}`}
+                          width={86}
+                          height={72}
+                          referrerPolicy="no-referrer"
+                          onError={() => onPhotoUnavailable?.(photo.id)}
+                        />
+                        <figcaption className={styles.photoCaption}>
+                          <strong>사진 1장</strong>
+                          <span>전송 완료</span>
+                        </figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
             {pending && (
               <p role="status" className={styles.caption}>
@@ -443,7 +521,7 @@ export default function CustomerConsultation({
                   disabled={pending || picking}
                   onClick={() => setView("photo")}
                 >
-                  모델명 사진 추가
+                  {labelRequest ? "모델명 사진 추가" : "사진 추가"}
                 </button>
                 <details className={styles.more}>
                   <summary>다른 방법 보기</summary>
@@ -451,19 +529,24 @@ export default function CustomerConsultation({
                     <button
                       type="button"
                       className={styles.secondary}
-                      disabled={pending || picking}
-                      onClick={() => setView("fields")}
+                      disabled={
+                        pending ||
+                        picking ||
+                        (textOnly && (!canContinue || unsent))
+                      }
+                      onClick={showIntake}
                     >
                       사진을 더 찍기 어려워요
                     </button>
                     {handoffButton}
+                    {callback}
                     {continueButton}
                   </div>
                 </details>
               </div>
             )}
             {!showPhotoGuidance && handoffButton}
-            {callback}
+            {!showPhotoGuidance && callback}
             {!showPhotoGuidance && continueButton}
           </div>
           <footer className={styles.composer}>
@@ -485,7 +568,7 @@ export default function CustomerConsultation({
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => remove(a.id)}
+                      onClick={() => discard([a.id])}
                       aria-label={`${a.file.name} 첨부 취소`}
                     >
                       첨부 취소
@@ -498,21 +581,6 @@ export default function CustomerConsultation({
               <p className={styles.error} role="alert">
                 {error}
               </p>
-            )}
-            {failedUpload && (
-              <div className={styles.retry}>
-                <button
-                  type="button"
-                  className={base.primary}
-                  disabled={sendDisabled}
-                  onClick={send}
-                >
-                  사진 다시 보내기
-                </button>
-                <p className={styles.caption}>
-                  글로만 계속하려면 실패한 사진을 첨부 취소해 주세요.
-                </p>
-              </div>
             )}
             {!photoConsent && photosEnabled && (
               <p className={styles.caption}>
@@ -565,61 +633,167 @@ export default function CustomerConsultation({
             </form>
           </footer>
         </>
+      ) : displayedView === "photo-failure" ? (
+        <>
+          <section className={`${base.content} ${styles.workflow}`}>
+            <div className={styles.workflowHeading}>
+              <h2>사진을 보내지 못했어요</h2>
+              <p>연결을 확인한 뒤 다시 보내 주세요.</p>
+            </div>
+            <div className={styles.failureCard} role="alert">
+              <p className={styles.failureTag}>사진 전송 실패</p>
+              <strong>사진과 메시지는 남아 있어요.</strong>
+              <p>
+                다시 찍지 않아도 돼요. 사진 없이 설명만으로 계속할 수도 있어요.
+              </p>
+            </div>
+            {error && error !== consultationError(undefined) && (
+              <p className={styles.caption}>{error}</p>
+            )}
+            <button
+              type="button"
+              className={styles.workflowLink}
+              disabled={pending}
+              onClick={() => void discard(attachments.map(({ id }) => id))}
+            >
+              사진 없이 설명으로 계속
+            </button>
+          </section>
+          <footer className={base.footer}>
+            <button
+              type="button"
+              className={base.primary}
+              disabled={sendDisabled}
+              onClick={send}
+            >
+              {pending ? "전송 중이에요…" : "사진 다시 보내기"}
+            </button>
+          </footer>
+        </>
+      ) : displayedView === "handoff" ? (
+        <>
+          <section className={`${base.content} ${styles.workflow}`}>
+            <div className={styles.workflowHeading} role="status">
+              <h2>사장님 확인을 기다리고 있어요</h2>
+              <p>지금까지 남긴 내용을 사장님께 전달했어요.</p>
+            </div>
+            <div className={styles.handoffCard}>
+              <p className={styles.handoffTag}>
+                {handoffAppointmentUnknown
+                  ? "접수 완료 · 방문시간 미정"
+                  : "접수 완료"}
+              </p>
+              {reviewContent && (
+                <div className={styles.handoffDetail}>
+                  <p>확인할 내용</p>
+                  <strong>{reviewContent}</strong>
+                </div>
+              )}
+              {handoffTime && (
+                <div className={styles.handoffDetail}>
+                  <p>접수 시간</p>
+                  <strong>
+                    {new Intl.DateTimeFormat("ko-KR", {
+                      month: "numeric",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                      timeZone: "Asia/Seoul",
+                    }).format(new Date(handoffTime))}
+                  </strong>
+                </div>
+              )}
+            </div>
+            <div className={styles.handoffHelp}>
+              <h3>답변은 어디서 보나요?</h3>
+              <p>
+                이 상담에서 확인할 수 있어요.
+                {handoffAppointmentUnknown &&
+                  " 아직 방문 예약은 잡히지 않았어요."}
+              </p>
+              {callback}
+            </div>
+          </section>
+          <footer className={base.footer}>
+            <button type="button" className={base.primary} onClick={goBack}>
+              상담으로 돌아가기
+            </button>
+          </footer>
+        </>
       ) : (
         <>
-          <section className={base.content}>
+          <section className={`${base.content} ${styles.retake}`}>
             <Progress current={1} />
             {view === "photo" ? (
               <>
                 <div>
                   <h2>
-                    모델명 라벨을
-                    <br />
-                    가까이 찍어주세요
+                    {labelRequest ? (
+                      <>
+                        모델명 라벨을
+                        <br />
+                        가까이 찍어주세요
+                      </>
+                    ) : (
+                      "사진을 더 찍어 주세요"
+                    )}
                   </h2>
                   <p className={styles.caption}>
-                    보완 촬영 {photoRequest?.attempt ?? 1}/2 ·{" "}
+                    {photoRequest?.attempt &&
+                      `보완 촬영 ${photoRequest.attempt}/2 · `}
                     {photoRequest?.reason ?? "글자가 모두 보이도록 찍어주세요."}
                   </p>
                 </div>
-                <div className={styles.photoGuide}>
-                  <Image
-                    src="/customer/label-guide.svg"
-                    width={118}
-                    height={166}
-                    alt="보일러 옆면의 제품 라벨 위치 예시"
-                  />
-                  <div>
-                    <strong>제품 라벨</strong>
-                    <div className={styles.labelExample}>
-                      <span>모델명</span>
-                      <p>글자가 모두 보이게</p>
+                {labelRequest && (
+                  <div className={styles.photoGuide}>
+                    <Image
+                      src="/customer/label-guide.svg"
+                      width={118}
+                      height={166}
+                      alt="보일러 옆면의 제품 라벨 위치 예시"
+                    />
+                    <div>
+                      <strong>제품 라벨</strong>
+                      <div className={styles.labelExample}>
+                        <span>모델명</span>
+                        <p>글자가 모두 보이게</p>
+                      </div>
+                      <p className={styles.caption}>
+                        라벨 위치는
+                        <br />
+                        제품마다 달라요.
+                      </p>
                     </div>
-                    <p className={styles.caption}>
-                      라벨 위치는
-                      <br />
-                      제품마다 달라요.
-                    </p>
                   </div>
-                </div>
-                <div>
+                )}
+                <div className={styles.photoTips}>
                   <h2>촬영할 때</h2>
                   <p className={styles.caption}>
-                    라벨 전체가 보이게 · 빛 반사 없이
+                    {labelRequest
+                      ? "라벨 전체가 보이게 · 빛 반사 없이"
+                      : "사진 전체가 선명하게 · 빛 반사 없이"}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className={styles.quiet}
-                  onClick={() => setView("fields")}
-                >
-                  모델명 없이 계속하기
-                </button>
-                <p className={styles.caption}>
-                  모델명 없이도 계속할 수 있어요.
-                  <br />
-                  JPG·PNG · 10장까지 · 장당 10MB
-                </p>
+                <div className={styles.retakeAlternative}>
+                  <button
+                    type="button"
+                    className={styles.quiet}
+                    onClick={() =>
+                      textOnly ? setView("chat") : setView("fields")
+                    }
+                  >
+                    {labelRequest
+                      ? "모델명 없이 계속하기"
+                      : "사진 없이 계속하기"}
+                  </button>
+                  <p className={styles.caption}>
+                    {labelRequest
+                      ? "모델명 없이도 계속할 수 있어요."
+                      : "사진 없이도 계속할 수 있어요."}
+                    <br />
+                    JPG·PNG · 10장까지 · 장당 10MB
+                  </p>
+                </div>
                 {!photoConsent && (
                   <p className={styles.caption}>
                     사진 전송에 동의하지 않았어요. 글로 계속 상담할 수 있어요.

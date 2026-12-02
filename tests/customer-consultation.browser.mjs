@@ -106,7 +106,6 @@ try {
     buffer: await readFile("public/customer/boiler-example.png"),
   };
   await open("?fail=visit");
-  await page.getByLabel("개인정보 수집·이용 동의").check();
   await page.getByRole("button", { name: "동의하고 문의 시작" }).click();
   await page.getByRole("heading", { name: "덕구와 상담" }).waitFor();
   assert.equal(
@@ -302,14 +301,30 @@ try {
   await page.getByText("전송 대기", { exact: true }).waitFor();
   await send();
   await page
-    .getByText("사진 전송 실패 · 다시 보내주세요", { exact: true })
+    .getByRole("heading", { name: "사진을 보내지 못했어요", exact: true })
     .waitFor();
+  await page.screenshot({
+    path: path.join(output, "mobile-photo-failure.png"),
+  });
   await page.getByRole("button", { name: "사진 다시 보내기" }).click();
   await page
     .getByRole("log")
     .getByAltText("보낸 사진: test-photo.png")
     .waitFor();
   passed.push("사진만 전송 가능·사진 실패 후 재전송");
+
+  await open("?scene=chat&fail=upload");
+  const draft = page.getByRole("textbox", { name: "메시지", exact: true });
+  await draft.fill("사진 없이 이어가도 설명은 보존돼요.");
+  await page.getByLabel("사진 파일 선택").setInputFiles(file);
+  await page.getByText("전송 대기", { exact: true }).waitFor();
+  await send();
+  await page
+    .getByRole("button", { name: "사진 없이 설명으로 계속", exact: true })
+    .click();
+  assert.equal(await draft.inputValue(), "사진 없이 이어가도 설명은 보존돼요.");
+  assert.equal(await page.getByRole("list", { name: "보낼 사진" }).count(), 0);
+  passed.push("전용 사진 실패 화면에서 사진만 제외하고 글을 보존");
 
   await open("?scene=chat&fail=send");
   await page.getByLabel("사진 파일 선택").setInputFiles(file);
@@ -354,6 +369,12 @@ try {
   passed.push("HEIC·사진 디코딩 실패 차단");
 
   await open("?scene=chat&fail=handoff");
+  await draft.fill("난방·온수 증상을 한 번 더 확인해야 해요.");
+  await send();
+  await page
+    .getByRole("log")
+    .getByText("난방·온수 증상을 한 번 더 확인해야 해요.")
+    .waitFor();
   await page
     .getByRole("button", { name: "사장님과 직접 상담", exact: true })
     .click();
@@ -364,6 +385,19 @@ try {
   );
   await page
     .getByRole("button", { name: "사장님과 직접 상담", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "사장님 확인을 기다리고 있어요" })
+    .waitFor();
+  await page.getByText("접수 완료 · 방문시간 미정", { exact: true }).waitFor();
+  await page
+    .getByText("난방·온수 증상을 한 번 더 확인해야 해요.", { exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: path.join(output, "mobile-owner-handoff.png"),
+  });
+  await page
+    .getByRole("button", { name: "상담으로 돌아가기", exact: true })
     .click();
   await page.getByText("사장님과 직접 상담 중", { exact: true }).waitFor();
   passed.push("직접 상담 실패 시 AI 상태 유지·성공 후에만 전환");

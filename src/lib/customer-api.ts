@@ -66,6 +66,8 @@ async function readInquiry(
     phoneVerified?: unknown;
     consents?: unknown;
     reservation?: { reservationId?: unknown } | null;
+    handoff?: { createdAt?: unknown } | null;
+    createdAt?: unknown;
   }>(path, options);
   if (
     value?.inquiryId !== inquiryId ||
@@ -74,6 +76,29 @@ async function readInquiry(
   )
     throw new Error("Invalid inquiry version");
   return value;
+}
+
+export async function getCustomerConsultationState(
+  inquiryId: number,
+  token: string,
+  signal: AbortSignal,
+) {
+  const { path, headers } = inquiryAccess(inquiryId, token);
+  const data = await readInquiry(path, inquiryId, { headers, signal });
+  const requestedAt = data.handoff?.createdAt ?? data.createdAt;
+  return {
+    requestsPhoto:
+      data.status === "COLLECTING" &&
+      data.handlerMode === "AI" &&
+      data.nextAction === "REQUEST_IMAGE",
+    waitingForOwner: data.status === "OWNER_CHECK",
+    requestedAt:
+      typeof requestedAt === "string" &&
+      Number.isFinite(Date.parse(requestedAt))
+        ? requestedAt
+        : undefined,
+    appointmentUnknown: data.reservation === null,
+  };
 }
 
 export async function getCustomerInquiryVersion(
@@ -522,6 +547,21 @@ export async function getCustomerIntake(
   return { business, available: value.intakeAvailable };
 }
 
+function photoStorageUrl(value: unknown) {
+  const url = typeof value === "string" ? URL.parse(value) : null;
+  return url &&
+    url.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    !url.hash &&
+    /^(?:[a-z0-9.-]+\.)?s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/.test(
+      url.hostname,
+    )
+    ? url
+    : null;
+}
+
 export function createCustomerPhotoUploader(inquiryId: number, token: string) {
   const { path, headers } = inquiryAccess(inquiryId, token);
   type Ticket = {
@@ -550,7 +590,7 @@ export function createCustomerPhotoUploader(inquiryId: number, token: string) {
         body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
         signal: AbortSignal.timeout(30_000),
       });
-      const url = URL.parse(value?.uploadUrl ?? "");
+      const url = photoStorageUrl(value?.uploadUrl);
       const expires = Date.parse(value?.expiresAt);
       const uploadHeaders = new Headers(value?.headers);
       if (
@@ -559,14 +599,6 @@ export function createCustomerPhotoUploader(inquiryId: number, token: string) {
         value.photoId <= 0 ||
         value.method !== "PUT" ||
         !url ||
-        url.protocol !== "https:" ||
-        url.username ||
-        url.password ||
-        url.port ||
-        url.hash ||
-        !/^(?:[a-z0-9.-]+\.)?s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/.test(
-          url.hostname,
-        ) ||
         !(expires > Date.now()) ||
         [...uploadHeaders.keys()].some((key) => key !== "content-type") ||
         (uploadHeaders.has("content-type") &&
@@ -636,6 +668,36 @@ export function createCustomerPhotoUploader(inquiryId: number, token: string) {
   }
 
   return { upload, cancel };
+}
+
+export async function getCustomerMessagePhotos(
+  inquiryId: number,
+  token: string,
+  photoIds: number[],
+  signal: AbortSignal,
+) {
+  const { path, headers } = inquiryAccess(inquiryId, token);
+  const ids = new Set(photoIds);
+  if (
+    !ids.size ||
+    ids.size > 10 ||
+    [...ids].some((id) => !Number.isSafeInteger(id) || id <= 0)
+  )
+    throw new Error("Invalid customer photo IDs");
+  const value = await requestApi<{
+    photos: { photoId: number; url: string; expiresAt: string }[];
+  }>(`${path}/photos?ids=${[...ids].join(",")}`, { signal, headers });
+  if (!Array.isArray(value?.photos)) throw new Error("Invalid customer photos");
+  return value.photos.flatMap((photo) => {
+    const url = photoStorageUrl(photo?.url);
+    if (
+      !ids.has(photo?.photoId) ||
+      !url ||
+      !(Date.parse(photo.expiresAt) > Date.now())
+    )
+      return [];
+    return [{ id: photo.photoId, url: url.href, name: "상담에 보낸 사진" }];
+  });
 }
 
 export async function getCustomerMessages(

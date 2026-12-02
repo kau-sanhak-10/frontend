@@ -150,9 +150,59 @@
   text-align: start;
   padding-inline: 0;
 }
+.reviewContent {
+  padding-top: 24px;
+  gap: 16px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.reviewContent :is(.panel, .subtlePanel) {
+  border-radius: 14px;
+}
+.reviewContent .sectionHeading h2 {
+  font-size: 16px;
+  line-height: 23px;
+}
+.reviewContent .sectionHeading .textButton {
+  min-height: 24px;
+  padding-block: 0;
+  color: #853600;
+  font-weight: 700;
+  font-size: 13px !important;
+}
+.reviewFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.reviewFields dt {
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+.reviewFields dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+}
+.reviewSymptom {
+  grid-column: 1 / -1;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eeeeef;
+}
+.visitSummaryFields {
+  grid-template-columns: minmax(0, 1fr);
+}
 .intro {
   display: flex;
-  gap: 16px;
+  gap: 7px;
   align-items: center;
 }
 .intro > div:first-child {
@@ -160,7 +210,7 @@
   min-width: 0;
 }
 .intro p {
-  margin-top: 8px;
+  margin-top: 7px;
   color: var(--ink);
 }
 .mascot {
@@ -228,24 +278,14 @@
 .complete {
   background: var(--ink);
 }
-.businessInfo {
-  display: grid;
-  gap: 6px;
+.entryConsent {
+  margin-top: 18px;
   font-size: 14px;
 }
-.consents {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.entryConsent p {
+  color: var(--ink);
 }
-.consents legend {
-  margin-bottom: 12px;
-  font-weight: 500;
-}
-.consents label {
+.photoConsent {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -253,23 +293,19 @@
   font-size: 14px;
   cursor: pointer;
 }
-.consents input {
+.photoConsent input {
   width: 20px;
   height: 20px;
   margin: 0;
   flex: none;
   accent-color: #b35300;
 }
-.consents strong {
-  font-weight: 500;
-}
 .termsLink {
-  align-self: flex-start;
-  padding: 4px 0;
+  display: block;
+  padding: 0;
   min-height: 44px;
   text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--secondary);
   font-size: 13px !important;
 }
 .shell .hint {
@@ -301,8 +337,34 @@
 }
 .contactRow {
   display: grid;
-  grid-template-columns: 1fr 1.35fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.visitContent {
+  gap: 18px;
+}
+.visitContent .group {
+  margin-bottom: 16px;
+  gap: 12px;
+}
+.visitContent .group:last-child {
+  margin-bottom: 0;
+}
+.visitContent .group legend {
+  margin-bottom: 10px;
+}
+.shell :is(.visitPending, .visitInvalid) {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.shell .visitPending {
+  background: #fff7eb;
+  color: #b35300;
+}
+.shell .visitInvalid {
+  background: #f7f7f8;
 }
 .field {
   display: flex;
@@ -340,6 +402,9 @@
 .field [aria-invalid="true"] {
   border-color: var(--error);
 }
+.visitContent .field [aria-invalid="true"] {
+  border-color: #b60c0c;
+}
 .field input:disabled {
   background: #f7f7f8;
 }
@@ -350,7 +415,7 @@
 .footer {
   position: sticky;
   bottom: 0;
-  padding: 12px 20px max(24px, env(safe-area-inset-bottom));
+  padding: 12px 20px max(30px, env(safe-area-inset-bottom));
   background: #fff;
   border-top: 1px solid var(--line);
 }
@@ -371,11 +436,21 @@
   background: #f7f7f8;
   color: var(--secondary);
 }
+.shell .pendingButton:disabled {
+  background: #ffbe64;
+  color: #695843;
+}
+.termsContent {
+  padding-top: 24px;
+}
 .terms {
   display: grid;
-  gap: 16px;
+  gap: 24px;
   font-size: 14px;
   line-height: 21px;
+}
+.terms :is(.panel, .subtlePanel) {
+  border-radius: 14px;
 }
 .terms dl,
 .review {

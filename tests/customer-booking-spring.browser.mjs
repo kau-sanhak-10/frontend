@@ -121,7 +121,6 @@ async function readLocalOtp(index, customerPhone = phone) {
 
 async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
   await tab.goto(`${base}/customer/${link}`);
-  await tab.getByRole("checkbox", { name: /개인정보 수집/ }).check();
   await click("동의하고 문의 시작", tab);
   await tab
     .getByRole("textbox", { name: "메시지", exact: true })
@@ -129,7 +128,6 @@ async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
   await click("메시지 보내기", tab);
   await seen("방문 가능한 시간을 골라 주세요", tab);
   await click("접수 내용·방문정보 확인", tab);
-  await click("방문정보 입력·수정", tab);
   await tab.getByLabel("이름", { exact: true }).fill("검증고객");
   await tab.getByLabel("휴대전화", { exact: true }).fill(customerPhone);
   await tab.getByRole("combobox").selectOption("REPAIR");
@@ -151,7 +149,7 @@ async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
   ]);
   assert.equal(saved.status(), 200);
   await seen("방문정보가 저장됐어요", tab);
-  await click("방문시간·예약 확인", tab);
+  await click("방문시간 선택", tab);
   await tab.getByRole("radio").first().check();
   await click("선택한 시간 확인", tab);
   return saved;
@@ -317,13 +315,13 @@ try {
   const loserTab = contenders[loser];
   assert.equal((await results[loser].json()).code, "SLOT_UNAVAILABLE");
   await seen("방문 예약이 확정됐어요", contenders[1 - loser]);
-  await seen("선택한 시간에 예약할 수 없어요", loserTab);
+  await seen("이 시간은 방금 예약됐어요", loserTab);
   const reservations = () =>
     query(`SELECT count(*) FROM reservation r JOIN owner o ON r.owner_id=o.id
     JOIN customer c ON r.customer_id=c.id WHERE o.link_token='${link}' AND r.status='CONFIRMED'
     AND c.phone IN (${[...participants].map((n) => `'${n}'`).join(",")});`);
   assert.equal(reservations(), "1");
-  await click("가능시간 다시 불러오기", loserTab);
+  await click("다른 시간 선택", loserTab);
   await loserTab.getByRole("radio").first().check();
   await click("선택한 시간 확인", loserTab);
   const rescheduled = await submitBooking(loserTab);
@@ -390,7 +388,7 @@ try {
   await click("인증번호 받기", changedTab);
   assert.equal(
     await changedTab.getByLabel("휴대전화번호").inputValue(),
-    intermediate,
+    `010-••••-${intermediate.slice(-4)}`,
   );
   await changedOtp.fill(await readLocalOtp(0, intermediate));
   await click("인증번호 확인", changedTab);
@@ -439,7 +437,10 @@ try {
     "0",
   );
   await click("인증번호 받기", changedTab);
-  assert.equal(await changedTab.getByLabel("휴대전화번호").inputValue(), after);
+  assert.equal(
+    await changedTab.getByLabel("휴대전화번호").inputValue(),
+    `010-••••-${after.slice(-4)}`,
+  );
   await changedOtp.fill(await readLocalOtp(0, after));
   await click("인증번호 확인", changedTab);
   const newBooking = await submitBooking(changedTab);
@@ -477,13 +478,16 @@ try {
     await click("예약 변경 요청", changedTab);
     await changedTab.getByLabel("희망 날짜").fill(proposedDay);
     await changedTab.getByLabel("희망 시간대").fill("오후 2시");
-    await changedTab.getByLabel("변경 사유").fill("방문 시간 재조율");
+    await changedTab.getByLabel("변경 사유 (선택)").fill("방문 시간 재조율");
+    await changedTab
+      .getByText("방문 주소도 변경할까요?", { exact: true })
+      .click();
     await changedTab.getByLabel("변경할 방문주소 (선택)").fill("고양시청로 10");
     await click("주소 검색", changedTab);
     const changedAddress = "경기 고양시 덕양구 고양시청로 10";
     await click(`${changedAddress} 선택`, changedTab);
     await click("변경 요청 보내기", changedTab);
-    await seen("변경 요청을 보냈어요", changedTab);
+    await seen("시간 변경을 요청했어요", changedTab);
     assert.equal(savedReservation(), beforeChange);
 
     const owner = await isolatedPage();
@@ -530,9 +534,9 @@ try {
     await click("예약 변경 요청과 이력", owner);
     await seen("고객 수락 대기", owner);
     await seen("수락 기한", owner);
-    await click("최신 예약 다시 확인", changedTab);
+    await click("제안 상태 다시 확인", changedTab);
     await seen("수락 기한", changedTab);
-    await click("제안 수락", changedTab);
+    await click("주소·시간 변경 수락", changedTab);
     await changedTab
       .locator("dd")
       .filter({ hasText: changedAddress })
@@ -557,9 +561,11 @@ try {
       await owner.getByText(originalAccessNote, { exact: true }).count(),
       0,
     );
+    await click("완료", changedTab);
+    await click("내 예약", changedTab);
     await click("예약 취소", changedTab);
-    await click("방문 예약 즉시 취소", changedTab);
-    await changedTab.locator("dd").getByText("취소", { exact: true }).waitFor();
+    await click("예약 취소하기", changedTab);
+    await seen("예약이 취소됐어요.", changedTab);
     assert.match(savedReservation(), /^CANCELED\|/);
     console.log(
       "PASS: same local Spring reservation across request, proposal, acceptance and cancellation; old access notes are absent from the changed address detail.",

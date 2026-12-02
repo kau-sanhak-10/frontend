@@ -18,10 +18,12 @@ export default function CustomerVerificationForm({
   target,
   readPhone,
   onVerified,
+  confirmInFooter = false,
 }: {
   target: Target;
   readPhone?: (signal: AbortSignal) => Promise<string>;
   onVerified: (result: Result) => void;
+  confirmInFooter?: boolean;
 }) {
   const [phone, setPhone] = useState<string | null>(readPhone ? null : "");
   const [loadError, setLoadError] = useState(false);
@@ -167,8 +169,10 @@ export default function CustomerVerificationForm({
       <input
         required
         type="tel"
-        autoComplete="tel"
-        value={phone}
+        autoComplete={readPhone ? "off" : "tel"}
+        value={
+          readPhone ? `${phone.slice(0, 3)}-••••-${phone.slice(-4)}` : phone
+        }
         readOnly={!!readPhone}
         disabled={busy || !!challenge}
         onChange={(event) => {
@@ -178,10 +182,30 @@ export default function CustomerVerificationForm({
       />
     </label>
   );
+  const submitButton = (
+    <button
+      type="submit"
+      className={readPhone ? booking.secondary : styles.primary}
+      disabled={
+        busy ||
+        (readPhone || challenge
+          ? !challenge || expired || code.length !== 6
+          : wait > 0 || !phone.trim())
+      }
+    >
+      {busy
+        ? "확인 중…"
+        : readPhone || challenge
+          ? "인증번호 확인"
+          : wait
+            ? `인증번호 받기 · ${wait}초 후`
+            : "인증번호 받기"}
+    </button>
+  );
 
   return (
     <form
-      className={booking.verification}
+      className={`${booking.verification} ${confirmInFooter ? booking.withFooter : ""}`}
       aria-label="휴대전화 인증"
       aria-busy={busy}
       onSubmit={(event) => {
@@ -213,7 +237,9 @@ export default function CustomerVerificationForm({
         phoneField
       )}
       {(readPhone || challenge) && (
-        <label className={styles.field}>
+        <label
+          className={`${styles.field} ${readPhone ? booking.bookingOtp : ""}`}
+        >
           문자 인증번호
           <input
             required
@@ -234,30 +260,22 @@ export default function CustomerVerificationForm({
           {error}
         </p>
       )}
-      {!error && challenge && (
+      {!readPhone && !error && challenge && (
         <p role="status" className={styles.hint}>
           {expired
             ? "인증 시간이 지났어요. 새 번호를 받아 주세요."
             : "문자로 받은 6자리 번호를 입력해 주세요."}
         </p>
       )}
-      <button
-        className={readPhone ? booking.secondary : styles.primary}
-        disabled={
-          busy ||
-          (readPhone || challenge
-            ? !challenge || expired || code.length !== 6
-            : wait > 0 || !phone.trim())
-        }
-      >
-        {busy
-          ? "확인 중…"
-          : readPhone || challenge
-            ? "인증번호 확인"
-            : wait
-              ? `인증번호 받기 · ${wait}초 후`
-              : "인증번호 받기"}
-      </button>
+      {!confirmInFooter && submitButton}
+      {readPhone && expired && !error && (
+        <p role="status" className={styles.hint}>
+          인증 시간이 지났어요. 새 번호를 받아 주세요.
+        </p>
+      )}
+      {readPhone && (
+        <p className={styles.hint}>번호를 바꾸면 새 번호를 인증해야 해요.</p>
+      )}
       {challenge && !readPhone && (
         <button
           type="button"
@@ -281,6 +299,11 @@ export default function CustomerVerificationForm({
         >
           번호 다시 입력
         </button>
+      )}
+      {confirmInFooter && (
+        <div className={`${styles.footer} ${booking.verifyFooter}`}>
+          {submitButton}
+        </div>
       )}
     </form>
   );

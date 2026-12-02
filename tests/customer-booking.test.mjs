@@ -121,7 +121,7 @@ test("고객의 시간 선택과 최종 확정은 별도 API이며 같은 요청
   );
   assert.equal(
     call.mock.calls[1].arguments[0].search,
-    "?from=2026-11-20&days=3",
+    "?from=2026-11-20&days=7",
   );
   mock.restoreAll();
   call = reply((url) => (url.pathname.endsWith("/10") ? ready : confirmed));

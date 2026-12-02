@@ -72,8 +72,7 @@ export default function ConsultationPreviewFlow({
     {
       id: "hello",
       role: "AI",
-      content:
-        "안녕하세요! 어떤 점이 불편하세요? 사진이 있으면 함께 보내주세요.",
+      content: "안녕하세요! 어떤 점이 불편하세요?",
     },
     ...(example
       ? [
@@ -93,7 +92,7 @@ export default function ConsultationPreviewFlow({
             id: "example-ai",
             role: "AI" as const,
             content:
-              "오류코드 03이 보여요. 모델명 라벨도 가까이 찍어주실 수 있나요?",
+              "표시창에 03이 보여요. 모델명 라벨을 가까이 찍어 주실 수 있나요?",
           },
         ]
       : []),
@@ -289,6 +288,7 @@ export default function ConsultationPreviewFlow({
           photoConsent={photoConsent}
           photoRequest={photoRequest}
           handler={handler}
+          handoffAppointmentUnknown
           canContinue={messages.some((m) => m.role === "CUSTOMER")}
           onSend={send}
           onUpload={async (file) => {

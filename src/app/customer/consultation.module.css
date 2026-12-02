@@ -121,6 +121,7 @@
   gap: 8px;
 }
 .more summary {
+  list-style: none;
   width: fit-content;
   min-height: 44px;
   padding-block: 11px;
@@ -128,6 +129,9 @@
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+}
+.more summary::-webkit-details-marker {
+  display: none;
 }
 .more summary:focus-visible {
   outline: 3px solid #b35300;
@@ -254,7 +258,101 @@
   border-radius: 12px;
   background: #fff1f1;
 }
-.retry {
+.shell .workflow {
+  padding-block-start: 24px;
+  gap: 24px;
+}
+.workflowHeading,
+.failureCard,
+.handoffCard,
+.handoffHelp {
+  display: grid;
+  gap: 12px;
+}
+.shell .workflowHeading h2 {
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 700;
+}
+.workflowHeading p {
+  font-size: 15px;
+  line-height: 22px;
+}
+.failureCard,
+.handoffCard {
+  padding: 16px;
+  border-radius: 12px;
+}
+.failureCard {
+  background: #fff1f1;
+}
+.handoffCard {
+  border: 1px solid var(--line);
+}
+.failureCard > p:not(.failureTag),
+.handoffHelp p {
+  font-size: 13px;
+  line-height: 19px;
+}
+.shell :is(.failureTag, .handoffTag) {
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 700;
+}
+.shell .failureTag {
+  color: #860000;
+}
+.shell .handoffTag {
+  color: #853600;
+  background: #fff6e6;
+}
+.handoffDetail {
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
+}
+.handoffDetail + .handoffDetail {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.handoffDetail p {
+  font-size: 13px;
+  font-weight: 700;
+}
+.handoffHelp h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.shell .handoffHelp > button {
+  justify-self: start;
+  padding: 0;
+  color: #853600;
+  font-weight: 700;
+}
+.shell .workflowLink {
+  width: fit-content;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #853600;
+  font-size: 14px;
+  font-weight: 700;
+}
+.shell .retake {
+  gap: 16px;
+}
+.retake h2 + p {
+  margin-top: 8px;
+}
+.shell .photoTips h2 {
+  font-size: 16px;
+  font-weight: 500;
+}
+.retakeAlternative {
   display: grid;
   gap: 4px;
 }
@@ -276,10 +374,13 @@
   display: grid;
   grid-template-columns: 118px minmax(0, 1fr);
   gap: 14px;
-  padding: 14px;
+  padding: 22px 14px;
   background: #f7f7f8;
   border-radius: 12px;
   align-items: center;
+}
+.photoGuide > img {
+  object-fit: contain;
 }
 .photoGuide > div {
   min-width: 0;

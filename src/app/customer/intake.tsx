@@ -38,7 +38,6 @@ type Props = {
   preview?: boolean;
   previewFailure?: "start" | "visit" | "address" | "region";
   addressReadOnly?: boolean;
-  addressHint?: string;
   onSearchAddresses?: (
     query: string,
     signal: AbortSignal,
@@ -63,14 +62,11 @@ export default function CustomerIntake({
   preview = false,
   previewFailure,
   addressReadOnly = false,
-  addressHint,
   onSearchAddresses,
   onSelectAddress,
 }: Props) {
   const [step, setStep] = useState<Step>(initialStep);
-  const [privacy, setPrivacy] = useState(false);
   const [photo, setPhoto] = useState(false);
-  const [consentError, setConsentError] = useState("");
   const [visit, setVisit] = useState<VisitInfo>({ ...initialVisit });
   const [addressOptions, setAddressOptions] = useState<
     CustomerAddress[] | null
@@ -109,6 +105,7 @@ export default function CustomerIntake({
   }
   const [errors, setErrors] = useState<VisitErrors>({});
   const [requestError, setRequestError] = useState("");
+  const hasFieldErrors = Object.values(errors).some(Boolean);
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -132,11 +129,6 @@ export default function CustomerIntake({
 
   async function start() {
     if (busy.current) return;
-    if (!privacy) {
-      setConsentError("개인정보 수집·이용에 동의해 주세요.");
-      document.getElementById("privacy-consent")?.focus();
-      return;
-    }
     if (!preview && !onStart) return;
     busy.current = true;
     setPending(true);
@@ -158,7 +150,7 @@ export default function CustomerIntake({
           : error instanceof ApiError &&
               error.code === "INQUIRY_START_RETRY_UNAVAILABLE"
             ? "이전 시작 요청을 그대로 이어갈 수 없어요. 한 번 더 누르면 새 문의를 시작해요."
-            : "상담 시작 결과를 확인하지 못했어요. 선택한 동의는 유지돼요. 다시 시도해 주세요.",
+            : "상담 시작 결과를 확인하지 못했어요. 동의하고 문의를 다시 시작해 주세요.",
       );
     } finally {
       busy.current = false;
@@ -235,7 +227,6 @@ export default function CustomerIntake({
       autoComplete?: string;
       type?: string;
       placeholder?: string;
-      hint?: string;
       maxLength: number;
       readOnly?: boolean;
     },
@@ -244,7 +235,7 @@ export default function CustomerIntake({
       <div className={styles.field}>
         <label htmlFor={`visit-${key}`}>
           {label}
-          {options.optional && <span> (선택)</span>}
+          {options.optional && key !== "addressDetail" && <span> (선택)</span>}
         </label>
         <input
           id={`visit-${key}`}
@@ -258,13 +249,7 @@ export default function CustomerIntake({
           value={visit[key]}
           aria-invalid={Boolean(errors[key])}
           aria-required={!options.optional}
-          aria-describedby={
-            errors[key]
-              ? `${key}-error`
-              : options.hint
-                ? `${key}-hint`
-                : undefined
-          }
+          aria-describedby={errors[key] ? `${key}-error` : undefined}
           onChange={(event) => {
             if (key === "address") {
               addressRequest.current?.abort();
@@ -281,11 +266,6 @@ export default function CustomerIntake({
         {errors[key] && (
           <p id={`${key}-error`} className={styles.error}>
             {errors[key]}
-          </p>
-        )}
-        {!errors[key] && options.hint && (
-          <p id={`${key}-hint`} className={styles.hint}>
-            {options.hint}
           </p>
         )}
       </div>
@@ -390,19 +370,21 @@ export default function CustomerIntake({
         </section>
       ) : (
         <>
-          <section className={styles.content}>
+          <section
+            className={`${styles.content}${step === "terms" ? ` ${styles.termsContent}` : ""}${step === "visit" ? ` ${styles.visitContent}` : ""}`}
+          >
             {step === "entry" && (
               <>
                 <div className={styles.intro}>
                   <div>
-                    <h2 className={styles.pageTitle}>
+                    <h2>
                       보일러가
                       <br />
                       말썽인가요?
                     </h2>
                     <p>
                       {textOnly
-                        ? "어떤 문제가 있는지 글로 남겨 주세요."
+                        ? "증상을 남겨주시면 덕구가 필요한 내용을 물어볼게요."
                         : "사진과 설명을 남겨주시면 덕구가 필요한 내용을 물어볼게요."}
                     </p>
                   </div>
@@ -423,35 +405,14 @@ export default function CustomerIntake({
                   </div>
                 </div>
                 {!textOnly && <Progress current={1} />}
-                <div className={styles.businessInfo}>
-                  <p>{business.guidance}</p>
+                <div className={styles.entryConsent}>
                   <p>
-                    대표 연락처{" "}
-                    <a href={`tel:${business.phone.replace(/[^0-9+]/g, "")}`}>
-                      {business.phone}
-                    </a>
+                    {textOnly
+                      ? "문의 시작 전, 상담에 필요한"
+                      : "문의 시작 전, 상담·예약에 필요한"}
+                    <br />
+                    개인정보 수집·이용 내용을 확인해 주세요.
                   </p>
-                </div>
-                <fieldset className={styles.consents}>
-                  <legend>상담 시작 전 확인해 주세요</legend>
-                  <label>
-                    <input
-                      id="privacy-consent"
-                      type="checkbox"
-                      checked={privacy}
-                      aria-describedby={
-                        consentError ? "consent-error" : undefined
-                      }
-                      aria-invalid={Boolean(consentError)}
-                      onChange={(e) => {
-                        setPrivacy(e.target.checked);
-                        setConsentError("");
-                      }}
-                    />
-                    <span>
-                      개인정보 수집·이용 동의 <strong>(필수)</strong>
-                    </span>
-                  </label>
                   <button
                     type="button"
                     className={styles.termsLink}
@@ -459,27 +420,7 @@ export default function CustomerIntake({
                   >
                     수집 항목·이용 목적·보관 기간 보기
                   </button>
-                  {photosEnabled && (
-                    <>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={photo}
-                          onChange={(e) => setPhoto(e.target.checked)}
-                        />
-                        <span>사진 수집·분석 동의 (선택)</span>
-                      </label>
-                      <p className={styles.hint}>
-                        사진 없이도 문의할 수 있어요.
-                      </p>
-                    </>
-                  )}
-                  {consentError && (
-                    <p id="consent-error" className={styles.error} role="alert">
-                      {consentError}
-                    </p>
-                  )}
-                </fieldset>
+                </div>
                 {!preview && !onStart && (
                   <p className={styles.hint}>
                     상담 연결을 준비하고 있어요. 아직 새 문의를 접수하지 않아요.
@@ -493,9 +434,9 @@ export default function CustomerIntake({
                 <div className={styles.headingGroup}>
                   <h2 className={styles.pageTitle}>상담 전에 확인해 주세요</h2>
                   <p>
-                    {textOnly && !photosEnabled
-                      ? "필수 동의 후에 글로 상담을 시작할 수 있어요."
-                      : "필수 동의 후에 상담이 시작돼요. 사진은 별도로 동의한 경우 수집해요."}
+                    {textOnly
+                      ? "개인정보는 문의를 받고 상담을 진행하는 데 사용해요."
+                      : "개인정보는 문의를 받고 방문 예약을 진행하는 데 사용해요."}
                   </p>
                 </div>
                 <dl className={styles.panel}>
@@ -506,7 +447,9 @@ export default function CustomerIntake({
                         ? photosEnabled
                           ? "고객이 입력한 상담 내용과 별도 동의한 첨부 사진"
                           : "고객이 입력한 상담 내용"
-                        : "상담 내용·이름·연락처·방문 주소, 별도 동의한 첨부 사진"}
+                        : photosEnabled
+                          ? "상담 내용·첨부 사진·이름·연락처·방문 주소"
+                          : "상담 내용·이름·연락처·방문 주소"}
                     </dd>
                   </div>
                   <div>
@@ -539,12 +482,20 @@ export default function CustomerIntake({
                     별도 보관 근거가 있는 정보는 제외합니다.
                   </p>
                 </div>
-                <p>
-                  고객 대화·사진은 별도 동의 없이 AI 학습에 사용하지 않아요.
-                </p>
                 <p className={styles.hint}>
-                  동의 내용 버전: {business.termsVersion}
+                  고객 대화·사진은 별도 동의 없이 AI 학습에 사용하지 않아요.
+                  필수 동의 전에는 접수를 시작하지 않습니다.
                 </p>
+                {photosEnabled && (
+                  <label className={styles.photoConsent}>
+                    <input
+                      type="checkbox"
+                      checked={photo}
+                      onChange={(e) => setPhoto(e.target.checked)}
+                    />
+                    <span>사진 수집·분석 동의 (선택)</span>
+                  </label>
+                )}
               </div>
             )}
 
@@ -563,6 +514,17 @@ export default function CustomerIntake({
               <>
                 <Progress current={2} />
                 <h2>어디로 방문하면 될까요?</h2>
+                {pending && (
+                  <p className={styles.visitPending} role="status">
+                    주소와 서비스 지역을 확인하고 있어요. 입력한 내용은 그대로
+                    남아 있어요.
+                  </p>
+                )}
+                {!pending && hasFieldErrors && (
+                  <p className={styles.visitInvalid} role="alert">
+                    입력한 내용은 그대로 남아 있어요. 표시된 항목만 고쳐 주세요.
+                  </p>
+                )}
                 <form
                   ref={form}
                   id="visit-form"
@@ -584,9 +546,6 @@ export default function CustomerIntake({
                         maxLength: 20,
                       })}
                     </div>
-                    <p className={styles.hint}>
-                      문자 인증은 예약을 확정하기 전에 진행해요.
-                    </p>
                     <div className={styles.field}>
                       <label htmlFor="visit-workTypeId">
                         작업 유형 <span>(선택)</span>
@@ -626,9 +585,6 @@ export default function CustomerIntake({
                       placeholder: "도로명과 건물번호 입력",
                       maxLength: 200,
                       readOnly: addressReadOnly,
-                      hint:
-                        addressHint ??
-                        "서비스 가능 지역은 서버 연결 후 확인해요.",
                     })}
                     {onSearchAddresses && (
                       <div className={styles.addressLookup}>
@@ -693,6 +649,9 @@ export default function CustomerIntake({
                       placeholder: "주차·출입 안내를 적어주세요.",
                       maxLength: visitAccessNoteMaxLength,
                     })}
+                    <p className={styles.hint}>
+                      주소로 서비스 가능 지역을 확인해요.
+                    </p>
                   </fieldset>
                 </form>
                 {!preview && !onSaveVisit && (
@@ -747,7 +706,7 @@ export default function CustomerIntake({
                 </p>
               </>
             )}
-            {requestError && (
+            {requestError && !hasFieldErrors && (
               <p className={styles.error} role="alert">
                 {requestError}
               </p>
@@ -784,12 +743,14 @@ export default function CustomerIntake({
             )}
             {step === "visit" && (
               <button
-                className={styles.primary}
+                className={`${styles.primary}${pending ? ` ${styles.pendingButton}` : ""}`}
                 type="submit"
                 form="visit-form"
-                disabled={pending || (!preview && !onSaveVisit)}
+                disabled={
+                  pending || hasFieldErrors || (!preview && !onSaveVisit)
+                }
               >
-                {pending ? "입력정보 확인 중…" : "접수 내용 확인"}
+                {pending ? "접수 내용 확인 중" : "접수 내용 확인"}
               </button>
             )}
             {step === "review" && (
