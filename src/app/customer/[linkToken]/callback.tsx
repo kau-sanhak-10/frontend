@@ -7,6 +7,7 @@ import {
   requestCustomerCallback,
 } from "@/lib/customer-api";
 import styles from "../intake.module.css";
+import ui from "./reservation.module.css";
 
 export default function CustomerCallback({
   inquiryId,
@@ -21,6 +22,7 @@ export default function CustomerCallback({
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [prefilled, setPrefilled] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -44,6 +46,7 @@ export default function CustomerCallback({
         if (!controller.signal.aborted) {
           setName(visit.name);
           setPhone(visit.phone);
+          setPrefilled(Boolean(visit.name && visit.phone));
         }
       }
     } catch (cause) {
@@ -68,6 +71,7 @@ export default function CustomerCallback({
         className={styles.textButton}
         onClick={() => {
           setOpen(true);
+          setPrefilled(false);
           void run(false);
         }}
       >
@@ -77,44 +81,56 @@ export default function CustomerCallback({
 
   return (
     <form
-      className={styles.reservationActions}
+      className={ui.callback}
       onSubmit={(e) => {
         e.preventDefault();
         void run(true);
       }}
       aria-busy={busy}
     >
-      <h2>전화 회신받을 연락처</h2>
-      <p>여기서 바꾼 번호는 이번 회신에만 사용해요.</p>
-      <label className={styles.field}>
-        <span>회신받을 이름</span>
-        <input
-          required
-          maxLength={50}
-          value={name}
-          disabled={busy}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      <label className={styles.field}>
-        <span>회신받을 휴대전화번호</span>
-        <input
-          required
-          type="tel"
-          maxLength={20}
-          value={phone}
-          disabled={busy}
-          onChange={(e) => setPhone(e.target.value)}
-        />
-      </label>
+      <div className={ui.heading}>
+        <h2>이 번호로 연락받을까요?</h2>
+        <p>
+          {prefilled
+            ? "방문정보에 남긴 이름과 번호를 가져왔어요."
+            : "전화 회신을 받을 이름과 번호를 확인해 주세요."}
+        </p>
+      </div>
+      <div className={ui.callbackFields}>
+        {prefilled && <small className={ui.status}>방문정보에서 가져옴</small>}
+        <label className={styles.field}>
+          <span>회신받을 이름</span>
+          <input
+            required
+            autoComplete="section-callback name"
+            maxLength={50}
+            value={name}
+            disabled={busy}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>회신받을 휴대전화번호</span>
+          <input
+            required
+            type="tel"
+            autoComplete="section-callback tel"
+            maxLength={20}
+            value={phone}
+            disabled={busy}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </label>
+      </div>
+      <p className={ui.caption}>
+        다른 번호로 받고 싶을 때만 바꿔 주세요. 바꿔도 방문·인증 번호는
+        그대로예요.
+      </p>
       {error && (
         <p className={styles.error} role="alert">
           {error}
         </p>
       )}
-      <button type="submit" className={styles.primary} disabled={busy}>
-        전화 회신 요청 보내기
-      </button>
       <button
         type="button"
         className={styles.textButton}
@@ -122,6 +138,9 @@ export default function CustomerCallback({
         onClick={() => setOpen(false)}
       >
         상담으로 돌아가기
+      </button>
+      <button type="submit" className={styles.primary} disabled={busy}>
+        전화 회신 요청 보내기
       </button>
     </form>
   );

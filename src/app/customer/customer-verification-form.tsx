@@ -8,6 +8,7 @@ import {
   verificationIssue,
 } from "@/lib/customer-verification";
 import styles from "./intake.module.css";
+import booking from "./booking.module.css";
 
 type Target = Parameters<typeof sendCustomerVerification>[0];
 type Result = Awaited<ReturnType<typeof confirmCustomerVerification>>;
@@ -158,8 +159,29 @@ export default function CustomerVerificationForm({
   if (readPhone && !phone)
     return <p role="status">방문정보에서 휴대전화번호를 입력해 주세요.</p>;
 
+  const phoneField = (
+    <label className={styles.field}>
+      <span className={readPhone ? booking.srOnly : undefined}>
+        휴대전화번호
+      </span>
+      <input
+        required
+        type="tel"
+        autoComplete="tel"
+        value={phone}
+        readOnly={!!readPhone}
+        disabled={busy || !!challenge}
+        onChange={(event) => {
+          setPhone(event.target.value);
+          setError("");
+        }}
+      />
+    </label>
+  );
+
   return (
     <form
+      className={booking.verification}
       aria-label="휴대전화 인증"
       aria-busy={busy}
       onSubmit={(event) => {
@@ -167,31 +189,40 @@ export default function CustomerVerificationForm({
         void act(!challenge);
       }}
     >
-      <label className={styles.field}>
-        휴대전화번호
-        <input
-          required
-          type="tel"
-          autoComplete="tel"
-          value={phone}
-          readOnly={!!readPhone}
-          disabled={busy || !!challenge}
-          onChange={(event) => {
-            setPhone(event.target.value);
-            setError("");
-          }}
-        />
-      </label>
-      {challenge && (
+      {readPhone ? (
+        <div className={booking.sendRow}>
+          {phoneField}
+          <button
+            type="button"
+            className={booking.secondary}
+            disabled={busy || wait > 0 || !phone.trim()}
+            onClick={() => void act(true)}
+          >
+            {busy
+              ? "확인 중…"
+              : challenge
+                ? wait
+                  ? `인증번호 다시 받기 · ${wait}초 후`
+                  : "인증번호 다시 받기"
+                : wait
+                  ? `인증번호 받기 · ${wait}초 후`
+                  : "인증번호 받기"}
+          </button>
+        </div>
+      ) : (
+        phoneField
+      )}
+      {(readPhone || challenge) && (
         <label className={styles.field}>
           문자 인증번호
           <input
             required
             ref={codeInput}
+            placeholder="6자리 입력"
             autoComplete="one-time-code"
             inputMode="numeric"
             value={code}
-            disabled={busy || expired}
+            disabled={busy || expired || !challenge}
             onChange={(event) =>
               setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
             }
@@ -211,21 +242,23 @@ export default function CustomerVerificationForm({
         </p>
       )}
       <button
-        className={styles.primary}
+        className={readPhone ? booking.secondary : styles.primary}
         disabled={
           busy ||
-          (challenge ? expired || code.length !== 6 : wait > 0 || !phone.trim())
+          (readPhone || challenge
+            ? !challenge || expired || code.length !== 6
+            : wait > 0 || !phone.trim())
         }
       >
         {busy
           ? "확인 중…"
-          : challenge
+          : readPhone || challenge
             ? "인증번호 확인"
             : wait
               ? `인증번호 받기 · ${wait}초 후`
               : "인증번호 받기"}
       </button>
-      {challenge && (
+      {challenge && !readPhone && (
         <button
           type="button"
           className={styles.textButton}

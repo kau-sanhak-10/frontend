@@ -9,7 +9,7 @@ const { chromium } = await import(
 );
 const base = process.env.PREVIEW_BASE_URL ?? "http://127.0.0.1:35115";
 assert.equal(new URL(base).hostname, "127.0.0.1");
-const api = "http://127.0.0.1:35116";
+const api = process.env.PREVIEW_API_URL ?? "http://127.0.0.1:35116";
 const link = "b".repeat(43);
 const browser = await chromium.launch({
   channel: process.env.PLAYWRIGHT_CHANNEL || "chrome",

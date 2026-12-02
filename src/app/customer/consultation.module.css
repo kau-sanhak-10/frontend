@@ -21,16 +21,48 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 20px 24px;
+  padding: 24px 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   scrollbar-color: #c9cacc #fff;
 }
+.persona,
+.sentPhoto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.persona strong {
+  display: block;
+  font-size: 15px;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fff6e6;
+}
+.avatar img {
+  object-fit: contain;
+}
 .shell .caption {
   font-size: 14px;
   line-height: 21px;
   color: var(--secondary);
+}
+.shell .notice {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  background: #fff;
 }
 .messages {
   display: flex;
@@ -48,33 +80,58 @@
   align-items: flex-end;
 }
 .shell .bubble {
-  max-width: 85%;
+  width: fit-content;
+  max-width: min(100%, 280px);
   padding: 12px;
-  border-radius: 16px;
-  background: #f7f7f8;
+  border-radius: 14px;
+  background: #f5f5f6;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 22px;
+}
+.customer .bubble {
+  background: #fff6e6;
 }
 .sentPhoto {
   margin: 0;
-  align-self: flex-start;
-  max-width: 100%;
+  align-self: stretch;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f5f5f6;
 }
 .sentPhoto img {
   display: block;
-  max-width: 100%;
+  flex: none;
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: 10px;
 }
-.sentPhoto figcaption {
-  padding-top: 6px;
+.photoCaption {
+  display: grid;
+  gap: 2px;
   color: var(--secondary);
+  font-size: 13px;
+}
+.photoCaption strong {
+  color: var(--ink);
   font-size: 14px;
 }
 .actions {
   display: grid;
   gap: 8px;
+}
+.more summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 11px;
+  color: #853600;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.more summary:focus-visible {
+  outline: 3px solid #b35300;
+  outline-offset: 2px;
 }
 .secondary,
 .quiet {
@@ -86,6 +143,7 @@
   color: var(--ink);
 }
 .secondary {
+  min-height: 52px;
   background: #fff;
   border: 1px solid var(--line);
 }
@@ -102,6 +160,7 @@
   opacity: 0.6;
 }
 .composer {
+  flex: none;
   padding: 12px 20px max(24px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: #fff;
@@ -158,7 +217,9 @@
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 6px 0;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f7f7f8;
 }
 .attachments img {
   border-radius: 8px;
@@ -187,6 +248,15 @@
   color: var(--error);
   font-size: 14px;
   line-height: 21px;
+}
+.composer .error {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff1f1;
+}
+.retry {
+  display: grid;
+  gap: 4px;
 }
 .steps {
   list-style: none;

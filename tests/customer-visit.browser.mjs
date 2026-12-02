@@ -156,9 +156,7 @@ try {
     return reply({
       inquiryId: 10,
       version,
-      visitInfo: noCoordinates
-        ? { ...visit, address: null, lat: null, lng: null }
-        : visit,
+      visitInfo: noCoordinates ? { ...visit, lat: null, lng: null } : visit,
       status: "COLLECTING",
     });
   });
@@ -281,6 +279,12 @@ try {
   await name.fill("새 테스트 이름");
   await save.click();
   await page.getByText(/방문정보가 저장됐어요/).waitFor();
+  const savedVisit = page.getByRole("region", { name: "방문 정보" });
+  await savedVisit.getByText("새 테스트 이름 · 010-••••-0000").waitFor();
+  assert.equal(
+    await savedVisit.getByText("01000000000", { exact: true }).count(),
+    0,
+  );
   assert.equal(writes, 4);
   assert.equal(visit.name, "새 테스트 이름");
   assert.equal(visit.phone, "01000000000");

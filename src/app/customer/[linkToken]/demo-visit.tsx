@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import {
   customerFieldSpecs,
@@ -14,6 +14,7 @@ import {
   demoVisitLocations,
   saveCustomerDemoVisit,
 } from "@/lib/customer-visit-demo";
+import type { VisitInfo } from "@/lib/customer-intake";
 import styles from "../intake.module.css";
 import { FieldList } from "../consultation";
 
@@ -25,6 +26,8 @@ export default function CustomerInquiryReview({
   onVisit,
   onBooking,
   waitingForOwner = false,
+  visit,
+  notices,
 }: {
   inquiryId: number;
   inquiryToken: string;
@@ -33,6 +36,8 @@ export default function CustomerInquiryReview({
   onVisit?: () => void;
   onBooking?: () => void;
   waitingForOwner?: boolean;
+  visit?: VisitInfo;
+  notices?: ReactNode;
 }) {
   const { origin, destination } = demoVisitLocations;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -217,8 +222,38 @@ export default function CustomerInquiryReview({
         </h1>
       </header>
       <section className={styles.content} aria-busy={busy}>
-        <section aria-labelledby="intake-summary">
-          <h2 id="intake-summary">정리된 접수 정보</h2>
+        {!demo && (
+          <div className={styles.headingGroup}>
+            <h2 className={styles.pageTitle}>접수 내용을 확인해 주세요</h2>
+            <p>잘못된 정보만 골라서 수정할 수 있어요.</p>
+          </div>
+        )}
+        {notices}
+        {waitingForOwner && (
+          <div className={styles.callout} role="status">
+            <strong>사장님 확인 대기</strong>
+            <p>사장님이 방문시간을 확인할 예정이에요. 아직 예약 전이에요.</p>
+          </div>
+        )}
+        <section className={styles.panel} aria-labelledby="intake-summary">
+          <div className={styles.sectionHeading}>
+            <h2 id="intake-summary">
+              {demo ? "정리된 접수 정보" : "보일러·증상"}
+            </h2>
+            {!edit && fieldsReady && (
+              <button
+                type="button"
+                className={styles.textButton}
+                disabled={busy}
+                onClick={() => {
+                  setFieldSaved(false);
+                  selectField("symptom");
+                }}
+              >
+                접수 정보 수정
+              </button>
+            )}
+          </div>
           {fields === null ? (
             <p role="status">접수 정보를 불러오고 있어요.</p>
           ) : fields === "failed" || fields.fields.length === 0 ? (
@@ -304,25 +339,51 @@ export default function CustomerInquiryReview({
                 수정 취소
               </button>
             </form>
-          ) : fieldsReady ? (
-            <button
-              type="button"
-              className={styles.textButton}
-              disabled={busy}
-              onClick={() => {
-                setFieldSaved(false);
-                selectField("symptom");
-              }}
-            >
-              접수 정보 수정
-            </button>
           ) : null}
           {fieldSaved && <p role="status">접수 정보가 저장됐어요.</p>}
         </section>
-        {waitingForOwner && (
-          <p className={styles.hint} role="status">
-            사장님이 방문시간을 확인할 예정이에요.
-          </p>
+        {!demo && (
+          <section
+            className={styles.subtlePanel}
+            aria-labelledby="visit-summary"
+          >
+            <div className={styles.sectionHeading}>
+              <h2 id="visit-summary">방문 정보</h2>
+              {onBooking && !edit && (
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  disabled={busy || !onVisit}
+                  onClick={onVisit}
+                >
+                  방문정보 입력·수정
+                </button>
+              )}
+            </div>
+            {visit?.name || visit?.phone || visit?.address ? (
+              <dl className={styles.review}>
+                <dt>연락받을 분</dt>
+                <dd>
+                  {[
+                    visit.name,
+                    visit.phone
+                      .replace(/\D/g, "")
+                      .replace(/^(\d{3})\d+(\d{4})$/, "$1-••••-$2"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "미입력"}
+                </dd>
+                <dt>방문 주소</dt>
+                <dd>
+                  {[visit.address, visit.addressDetail]
+                    .filter(Boolean)
+                    .join(" ") || "미입력"}
+                </dd>
+              </dl>
+            ) : (
+              <p className={styles.hint}>아직 입력한 방문정보가 없어요.</p>
+            )}
+          </section>
         )}
         {demo && (
           <>
@@ -368,20 +429,22 @@ export default function CustomerInquiryReview({
               방문시간·예약 확인
             </button>
           )}
-          <button
-            type="button"
-            className={onBooking && !demo ? styles.textButton : styles.primary}
-            disabled={busy || (demo ? state === "blocked" : !onVisit)}
-            onClick={!demo ? onVisit : state === "saved" ? onBack : save}
-          >
-            {!demo
-              ? "방문정보 입력·수정"
-              : state === "saved"
-                ? "상담으로 돌아가기"
-                : state === "saving"
-                  ? "방문정보 저장 중…"
-                  : "한국항공대학교로 저장"}
-          </button>
+          {(demo || !onBooking) && (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy || (demo ? state === "blocked" : !onVisit)}
+              onClick={!demo ? onVisit : state === "saved" ? onBack : save}
+            >
+              {!demo
+                ? "방문정보 입력·수정"
+                : state === "saved"
+                  ? "상담으로 돌아가기"
+                  : state === "saving"
+                    ? "방문정보 저장 중…"
+                    : "한국항공대학교로 저장"}
+            </button>
+          )}
         </footer>
       )}
     </main>
