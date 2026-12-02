@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, requestApi } from "@/lib/api";
 import { getCustomerVisitInfo } from "@/lib/customer-api";
@@ -21,6 +22,7 @@ import {
 import CustomerVerificationForm from "../customer-verification-form";
 import styles from "../intake.module.css";
 import ReservationDetails from "./reservation-details";
+import ui from "./reservation.module.css";
 
 type Restored = InquiryAccess & { expiresAt: string; photoConsent: boolean };
 type Session = { accessToken: string; expiresAt: string };
@@ -196,17 +198,23 @@ export default function CustomerLookup({
   return (
     <main className={styles.shell}>
       <header className={styles.header}>
-        <button className={styles.textButton} disabled={busy} onClick={back}>
-          이전
+        <button
+          type="button"
+          className={styles.back}
+          aria-label="이전"
+          disabled={busy}
+          onClick={back}
+        >
+          <Image src="/customer/back.svg" width={22} height={22} alt="" />
         </button>
         <h1>
           {detail
             ? "예약 상세"
-            : purpose === "INQUIRY_ACCESS"
-              ? "내 상담"
-              : purpose
-                ? "내 예약"
-                : "기존 상담·예약 조회"}
+            : !session
+              ? "상담·예약 다시 찾기"
+              : purpose === "INQUIRY_ACCESS"
+                ? "내 상담"
+                : "내 예약"}
         </h1>
       </header>
       <section className={styles.content} aria-busy={busy}>
@@ -216,27 +224,50 @@ export default function CustomerLookup({
           </p>
         )}
         {!purpose ? (
-          <>
-            <button
-              className={styles.primary}
-              onClick={() => setPurpose("INQUIRY_ACCESS")}
-            >
-              기존 상담 이어가기
-            </button>
-            <button
-              className={styles.textButton}
-              onClick={() => setPurpose("RESERVATION_LOOKUP")}
-            >
-              기존 예약 조회
-            </button>
-          </>
+          <div className={ui.lookup}>
+            <div className={ui.heading}>
+              <h2>어떤 내역을 찾을까요?</h2>
+              <p>이 업체에 남긴 내역을 휴대전화로 확인할 수 있어요.</p>
+            </div>
+            <div className={ui.list}>
+              <button
+                type="button"
+                className={ui.lookupCard}
+                aria-label="기존 상담 이어가기"
+                onClick={() => setPurpose("INQUIRY_ACCESS")}
+              >
+                <strong>기존 상담 이어가기</strong>
+                <small>전에 나눈 문답과 사진을 이어서 확인해요.</small>
+              </button>
+              <button
+                type="button"
+                className={ui.lookupCard}
+                aria-label="기존 예약 조회"
+                onClick={() => setPurpose("RESERVATION_LOOKUP")}
+              >
+                <strong>기존 예약 조회</strong>
+                <small>방문 시간과 예약 변경 내역을 확인해요.</small>
+              </button>
+            </div>
+          </div>
         ) : !session ? (
-          <>
-            <p>
-              휴대전화번호를 인증하면 이 업체에 남긴{" "}
-              {purpose === "INQUIRY_ACCESS" ? "본인 상담" : "본인 예약"}을 볼 수
-              있어요.
-            </p>
+          <div className={ui.lookup}>
+            <div className={ui.heading}>
+              <h2>휴대전화 번호를 확인해 주세요</h2>
+              <p>상담할 때 남긴 번호로 본인을 확인해요.</p>
+            </div>
+            <div className={ui.scope}>
+              <strong className={ui.status}>
+                {purpose === "INQUIRY_ACCESS"
+                  ? "기존 상담 이어가기"
+                  : "기존 예약 조회"}
+              </strong>
+              <p>
+                인증하면 이 업체에 남긴{" "}
+                {purpose === "INQUIRY_ACCESS" ? "본인 상담" : "본인 예약"}{" "}
+                내역만 보여요.
+              </p>
+            </div>
             <CustomerVerificationForm
               key={purpose}
               target={{ purpose, linkToken }}
@@ -251,13 +282,28 @@ export default function CustomerLookup({
                 void load(result);
               }}
             />
-          </>
+          </div>
         ) : detail ? (
           <ReservationDetails
             key={detail.reservationId}
             detail={detail}
             token={session.accessToken}
-            onChange={setDetail}
+            onChange={(value) => {
+              setDetail(value);
+              setItems(
+                (previous) =>
+                  previous?.map((item) =>
+                    item.id === value.reservationId
+                      ? {
+                          ...item,
+                          date: value.startAt,
+                          label: reservationStatuses[value.status],
+                        }
+                      : item,
+                  ) ?? null,
+              );
+            }}
+            onDone={back}
             onBusy={setBusy}
             onExpired={() => {
               setSession(null);
@@ -267,29 +313,53 @@ export default function CustomerLookup({
             }}
           />
         ) : (
-          <>
+          <div className={ui.lookup}>
+            <div className={ui.heading}>
+              <h2>
+                {purpose === "INQUIRY_ACCESS"
+                  ? "어떤 상담을 이어볼까요?"
+                  : "내 예약을 확인해요"}
+              </h2>
+              <p>인증한 번호로 이 업체에 남긴 내역만 보여요.</p>
+            </div>
             {busy && <p role="status">불러오고 있어요…</p>}
             {items?.length === 0 && <p>조회할 수 있는 내역이 없어요.</p>}
-            {items?.map((item) => (
-              <button
-                key={item.id}
-                className={styles.textButton}
-                disabled={busy || item.readOnly}
-                onClick={() => void load(session, item.id)}
-              >
-                {formatVisit(item.date)} · {item.label}
-              </button>
-            ))}
+            {!!items?.length && (
+              <div className={ui.list}>
+                {items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={ui.lookupCard}
+                    aria-label={formatVisit(item.date) + " · " + item.label}
+                    disabled={busy || item.readOnly}
+                    onClick={() => void load(session, item.id)}
+                  >
+                    {purpose === "INQUIRY_ACCESS" ? (
+                      <>
+                        <strong>{item.label}</strong>
+                        <small>최근 상담 · {formatVisit(item.date)}</small>
+                      </>
+                    ) : (
+                      <>
+                        <small>예약 {item.label}</small>
+                        <strong>{formatVisit(item.date)}</strong>
+                      </>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
             {items === null && error && (
               <button
-                className={styles.textButton}
+                className={ui.secondary}
                 disabled={busy}
                 onClick={() => void load(session)}
               >
                 목록 다시 불러오기
               </button>
             )}
-          </>
+          </div>
         )}
       </section>
     </main>

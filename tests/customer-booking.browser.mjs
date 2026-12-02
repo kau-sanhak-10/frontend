@@ -28,11 +28,15 @@ try {
     await page.goto(`${base}/customer/booking-preview?scene=${scene}`);
   }
   async function select() {
-    await page.getByRole("radio").first().check();
+    const slot = page.getByRole("radio").first();
+    await slot.check();
+    assert.equal(await slot.isChecked(), true);
+    await page.getByText("선택됨", { exact: true }).waitFor();
     await page
       .getByRole("button", { name: "선택한 시간 확인", exact: true })
       .click();
     await page.getByRole("heading", { name: "예약 최종 확인" }).waitFor();
+    assert.equal(await page.getByText(/예약번호/).count(), 0);
     assert.equal(
       await page.getByText("방문 예약이 확정됐어요", { exact: true }).count(),
       0,

@@ -395,7 +395,7 @@ export default function CustomerIntake({
               <>
                 <div className={styles.intro}>
                   <div>
-                    <h2>
+                    <h2 className={styles.pageTitle}>
                       보일러가
                       <br />
                       말썽인가요?
@@ -490,33 +490,37 @@ export default function CustomerIntake({
 
             {step === "terms" && (
               <div className={styles.terms}>
-                <h2>
-                  {textOnly
-                    ? "개인정보 수집·이용 동의"
-                    : "상담·예약에 필요한 정보를 확인하세요."}
-                </h2>
-                <p>
-                  {textOnly && !photosEnabled
-                    ? "필수 동의 후에 글로 상담을 시작할 수 있어요."
-                    : "필수 동의 후에 상담이 시작돼요. 사진은 별도로 동의한 경우 수집해요."}
-                </p>
-                <dl>
-                  <dt>수집 항목</dt>
-                  <dd>
-                    {textOnly
-                      ? photosEnabled
-                        ? "고객이 입력한 상담 내용과 별도 동의한 첨부 사진"
-                        : "고객이 입력한 상담 내용"
-                      : "상담 내용·이름·연락처·방문 주소, 별도 동의한 첨부 사진"}
-                  </dd>
-                  <dt>이용 목적</dt>
-                  <dd>
-                    {textOnly
-                      ? "문의 접수·상담"
-                      : "문의 접수·상담·방문 예약 및 업무 안내"}
-                  </dd>
-                  <dt>보관·삭제 기준</dt>
-                  <dd>
+                <div className={styles.headingGroup}>
+                  <h2 className={styles.pageTitle}>상담 전에 확인해 주세요</h2>
+                  <p>
+                    {textOnly && !photosEnabled
+                      ? "필수 동의 후에 글로 상담을 시작할 수 있어요."
+                      : "필수 동의 후에 상담이 시작돼요. 사진은 별도로 동의한 경우 수집해요."}
+                  </p>
+                </div>
+                <dl className={styles.panel}>
+                  <div>
+                    <dt>수집 항목</dt>
+                    <dd>
+                      {textOnly
+                        ? photosEnabled
+                          ? "고객이 입력한 상담 내용과 별도 동의한 첨부 사진"
+                          : "고객이 입력한 상담 내용"
+                        : "상담 내용·이름·연락처·방문 주소, 별도 동의한 첨부 사진"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>이용 목적</dt>
+                    <dd>
+                      {textOnly
+                        ? "문의 접수·상담"
+                        : "문의 접수·상담·방문 예약 및 업무 안내"}
+                    </dd>
+                  </div>
+                </dl>
+                <div className={styles.subtlePanel}>
+                  <strong>보관·삭제 기준</strong>
+                  <p>
                     {textOnly && !photosEnabled
                       ? "상담: 종료 후 30일"
                       : "상담·사진: 종료 후 30일"}
@@ -530,10 +534,11 @@ export default function CustomerIntake({
                     미예약 문의: 마지막 활동 후 30일
                     <br />
                     접근 기록: 365일
-                    <br />
+                  </p>
+                  <p className={styles.hint}>
                     별도 보관 근거가 있는 정보는 제외합니다.
-                  </dd>
-                </dl>
+                  </p>
+                </div>
                 <p>
                   고객 대화·사진은 별도 동의 없이 AI 학습에 사용하지 않아요.
                 </p>
@@ -626,7 +631,7 @@ export default function CustomerIntake({
                         "서비스 가능 지역은 서버 연결 후 확인해요.",
                     })}
                     {onSearchAddresses && (
-                      <div>
+                      <div className={styles.addressLookup}>
                         <button
                           type="button"
                           className={styles.textButton}
@@ -646,22 +651,35 @@ export default function CustomerIntake({
                             주세요.
                           </p>
                         )}
-                        {addressOptions?.map((option, index) => (
-                          <button
-                            type="button"
-                            className={styles.textButton}
-                            key={`${option.address}-${index}`}
-                            onClick={() => {
-                              onSelectAddress?.(option);
-                              setVisit({ ...visit, address: option.address });
-                              setErrors({ ...errors, address: undefined });
-                              setAddressOptions(null);
-                              setRequestError("");
-                            }}
+                        {Boolean(addressOptions?.length) && (
+                          <ul
+                            className={styles.addressResults}
+                            aria-label="주소 검색 결과"
                           >
-                            {option.address}
-                          </button>
-                        ))}
+                            {addressOptions?.map((option, index) => (
+                              <li key={`${option.address}-${index}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onSelectAddress?.(option);
+                                    setVisit({
+                                      ...visit,
+                                      address: option.address,
+                                    });
+                                    setErrors({
+                                      ...errors,
+                                      address: undefined,
+                                    });
+                                    setAddressOptions(null);
+                                    setRequestError("");
+                                  }}
+                                >
+                                  {option.address}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     )}
                     {field("addressDetail", "상세 주소", {
@@ -791,7 +809,7 @@ export default function CustomerIntake({
   );
 }
 
-export function Progress({ current }: { current: 1 | 2 }) {
+export function Progress({ current }: { current: 1 | 2 | 3 }) {
   return (
     <ol className={styles.progress} aria-label="접수 단계">
       {["사진·증상", "방문 정보", "방문시간"].map((label, i) => (

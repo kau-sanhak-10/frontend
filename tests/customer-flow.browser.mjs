@@ -54,7 +54,10 @@ try {
     await setTimeout(200);
   }
   assert.ok(ready, logs);
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+  });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
   });

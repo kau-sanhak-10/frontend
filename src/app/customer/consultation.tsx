@@ -276,6 +276,31 @@ export default function CustomerConsultation({
 
   const photoButtonDisabled = !photoConsent || !onUpload || pending;
   const unsent = Boolean(text.trim() || attachments.length);
+  const sendDisabled = pending || picking || !onSend || !unsent;
+  const showPhotoGuidance = Boolean(photoRequest && handler === "AI");
+  const failedUpload = attachments.some((attachment) => attachment.error);
+  const handoffButton = handler === "AI" && onHandoff && (
+    <button
+      type="button"
+      className={styles.quiet}
+      disabled={pending || picking}
+      onClick={handoff}
+    >
+      사장님과 직접 상담
+    </button>
+  );
+  const continueButton = canContinue && (
+    <button
+      type="button"
+      className={showPhotoGuidance ? styles.quiet : styles.secondary}
+      disabled={picking || (textOnly && (pending || unsent))}
+      onClick={textOnly ? onContinue : () => setView("fields")}
+    >
+      {textOnly
+        ? (continueLabel ?? "시연용 방문정보 입력")
+        : "정리된 접수 정보 확인"}
+    </button>
+  );
   return (
     <main ref={shell} className={`${base.shell} ${styles.shell}`}>
       <header className={base.header}>
@@ -297,11 +322,12 @@ export default function CustomerConsultation({
               ? "접수 정보 확인"
               : "덕구와 상담"}
         </h1>
-        {view === "chat" && !textOnly && (
+        {view === "chat" && (!textOnly || (canContinue && onContinue)) && (
           <button
             type="button"
             className={base.textButton}
-            onClick={() => setView("fields")}
+            disabled={picking || (textOnly && (pending || unsent))}
+            onClick={textOnly ? onContinue : () => setView("fields")}
           >
             접수
           </button>
@@ -319,13 +345,33 @@ export default function CustomerConsultation({
       {view === "chat" ? (
         <>
           <div ref={feed} className={styles.feed}>
-            <p className={styles.caption}>
-              {handler === "OWNER"
-                ? "사장님과 직접 상담 중"
-                : `덕구 · ${businessName} AI 접수 도우미`}
-            </p>
-            {liveNotice && (
-              <p role="status" className={styles.caption}>
+            {handler === "OWNER" ? (
+              <div className={styles.notice} role="status">
+                <strong>
+                  {liveNotice ? "사장님 확인 단계" : "사장님과 직접 상담 중"}
+                </strong>
+                <p className={styles.caption}>{liveNotice ?? businessName}</p>
+              </div>
+            ) : (
+              <div className={styles.persona}>
+                <span className={styles.avatar}>
+                  <Image
+                    src="/customer/deokgu.png"
+                    width={27}
+                    height={34}
+                    alt=""
+                  />
+                </span>
+                <div>
+                  <strong>덕구</strong>
+                  <p className={styles.caption}>
+                    {businessName} AI 접수 도우미
+                  </p>
+                </div>
+              </div>
+            )}
+            {handler === "AI" && liveNotice && (
+              <p role="status" className={styles.notice}>
                 {liveNotice}
               </p>
             )}
@@ -359,9 +405,12 @@ export default function CustomerConsultation({
                   )}
                   {!message.photos?.length &&
                     Boolean(message.photoIds?.length) && (
-                      <p className={styles.bubble}>
-                        사진 {message.photoIds?.length}장 · 전송 완료
-                      </p>
+                      <div className={styles.sentPhoto}>
+                        <div className={styles.photoCaption}>
+                          <strong>사진 {message.photoIds?.length}장</strong>
+                          <span>전송 완료</span>
+                        </div>
+                      </div>
                     )}
                   {message.photos?.map((photo) => (
                     <figure key={photo.id} className={styles.sentPhoto}>
@@ -369,10 +418,13 @@ export default function CustomerConsultation({
                       <img
                         src={photo.url}
                         alt={`보낸 사진: ${photo.name}`}
-                        width={160}
-                        height={138}
+                        width={86}
+                        height={72}
                       />
-                      <figcaption>사진 · 전송 완료</figcaption>
+                      <figcaption className={styles.photoCaption}>
+                        <strong>사진 1장</strong>
+                        <span>전송 완료</span>
+                      </figcaption>
                     </figure>
                   ))}
                 </div>
@@ -383,47 +435,36 @@ export default function CustomerConsultation({
                 전송 중이에요…
               </p>
             )}
-            {photoRequest && handler === "AI" && (
+            {showPhotoGuidance && (
               <div className={styles.actions}>
                 <button
                   type="button"
                   className={styles.secondary}
+                  disabled={pending || picking}
                   onClick={() => setView("photo")}
                 >
                   모델명 사진 추가
                 </button>
-                <button
-                  type="button"
-                  className={styles.quiet}
-                  onClick={() => setView("fields")}
-                >
-                  사진을 더 찍기 어려워요
-                </button>
+                <details className={styles.more}>
+                  <summary>다른 방법 보기</summary>
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={pending || picking}
+                      onClick={() => setView("fields")}
+                    >
+                      사진을 더 찍기 어려워요
+                    </button>
+                    {handoffButton}
+                    {continueButton}
+                  </div>
+                </details>
               </div>
             )}
-            {handler === "AI" && onHandoff && (
-              <button
-                type="button"
-                className={styles.quiet}
-                disabled={pending || !onHandoff}
-                onClick={handoff}
-              >
-                사장님과 직접 상담
-              </button>
-            )}
+            {!showPhotoGuidance && handoffButton}
             {callback}
-            {canContinue && (
-              <button
-                type="button"
-                className={styles.secondary}
-                disabled={picking || (textOnly && (pending || unsent))}
-                onClick={textOnly ? onContinue : () => setView("fields")}
-              >
-                {textOnly
-                  ? (continueLabel ?? "시연용 방문정보 입력")
-                  : "정리된 접수 정보 확인"}
-              </button>
-            )}
+            {!showPhotoGuidance && continueButton}
           </div>
           <footer className={styles.composer}>
             {attachments.length > 0 && (
@@ -457,6 +498,21 @@ export default function CustomerConsultation({
               <p className={styles.error} role="alert">
                 {error}
               </p>
+            )}
+            {failedUpload && (
+              <div className={styles.retry}>
+                <button
+                  type="button"
+                  className={base.primary}
+                  disabled={sendDisabled}
+                  onClick={send}
+                >
+                  사진 다시 보내기
+                </button>
+                <p className={styles.caption}>
+                  글로만 계속하려면 실패한 사진을 첨부 취소해 주세요.
+                </p>
+              </div>
             )}
             {!photoConsent && photosEnabled && (
               <p className={styles.caption}>
@@ -502,12 +558,7 @@ export default function CustomerConsultation({
                 type="submit"
                 className={styles.iconButton}
                 aria-label="메시지 보내기"
-                disabled={
-                  pending ||
-                  picking ||
-                  !onSend ||
-                  (!text.trim() && !attachments.length)
-                }
+                disabled={sendDisabled}
               >
                 <Image src="/customer/send.svg" width={22} height={22} alt="" />
               </button>

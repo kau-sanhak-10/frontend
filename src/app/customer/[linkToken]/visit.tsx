@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import {
@@ -240,17 +241,12 @@ export default function CustomerVisit({
       <main className={styles.shell}>
         <header className={styles.header}>
           <button
-            className={styles.textButton}
+            className={styles.back}
             disabled={manageBusy}
-            onClick={() => {
-              setManageId(null);
-              setDetail(null);
-              setManageError("");
-              setShowBooking(false);
-              setAttempt((value) => value + 1);
-            }}
+            aria-label="이전"
+            onClick={closeReservation}
           >
-            이전
+            <Image src="/customer/back.svg" width={22} height={22} alt="" />
           </button>
           <h1>예약 상세</h1>
         </header>
@@ -265,6 +261,7 @@ export default function CustomerVisit({
               token={inquiryToken}
               onChange={setDetail}
               onBusy={setManageBusy}
+              onDone={closeReservation}
               onExpired={() => {
                 setDetail(null);
                 setManageError(
@@ -283,6 +280,7 @@ export default function CustomerVisit({
     return (
       <CustomerBooking
         businessName={business.name}
+        visitAddress={snapshot.visit.address}
         phoneVerified={snapshot.phoneVerified}
         onBack={() => {
           setShowBooking(false);
@@ -317,67 +315,79 @@ export default function CustomerVisit({
       />
     );
 
+  function closeReservation() {
+    setManageId(null);
+    setDetail(null);
+    setManageError("");
+    setShowBooking(false);
+    setAttempt((value) => value + 1);
+  }
+
   return (
-    <>
-      {saved && (
-        <p className={styles.preview} role="status">
-          방문정보가 저장됐어요. 아직 방문 예약이 확정된 것은 아니에요.
-        </p>
-      )}
-      {loadError && (
-        <div className={styles.preview} role="alert">
-          방문정보를 불러오지 못했어요. 접수 정보는 아래에서 확인할 수 있어요.
-          <button
-            type="button"
-            className={styles.textButton}
-            onClick={() => {
-              setLoadError(false);
-              setAttempt((v) => v + 1);
-            }}
-          >
-            방문정보 다시 불러오기
-          </button>
-        </div>
-      )}
-      {bookingEnabled &&
-        snapshot?.bookingStage === "collecting" &&
-        !snapshot.reservationId && (
-          <div className={styles.preview} role="status">
-            접수 내용을 확인 중이에요. 상담에서 최신 안내를 확인해 주세요.
-            <button
-              type="button"
-              className={styles.textButton}
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              예약 단계 다시 확인
-            </button>
-          </div>
-        )}
-      <CustomerInquiryReview
-        inquiryId={inquiryId}
-        inquiryToken={inquiryToken}
-        demo={false}
-        onBack={() => onBack(draft)}
-        onVisit={snapshot ? () => setEditing(true) : undefined}
-        waitingForOwner={
-          bookingEnabled &&
-          snapshot?.bookingStage === "owner-review" &&
-          !snapshot.reservationId
-        }
-        onBooking={
-          bookingEnabled &&
-          snapshot &&
-          (snapshot.reservationId ||
-            (snapshot.bookingStage === "candidate" &&
-              snapshot.coordinates &&
-              snapshot.visit.phone))
-            ? () =>
-                snapshot.reservationId
-                  ? setManageId(snapshot.reservationId)
-                  : setShowBooking(true)
-            : undefined
-        }
-      />
-    </>
+    <CustomerInquiryReview
+      inquiryId={inquiryId}
+      inquiryToken={inquiryToken}
+      demo={false}
+      visit={snapshot?.visit}
+      notices={
+        <>
+          {saved && (
+            <p className={styles.callout} role="status">
+              방문정보가 저장됐어요. 아직 방문 예약이 확정된 것은 아니에요.
+            </p>
+          )}
+          {loadError && (
+            <div className={styles.callout} role="alert">
+              방문정보를 불러오지 못했어요. 접수 정보는 아래에서 확인할 수
+              있어요.
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() => {
+                  setLoadError(false);
+                  setAttempt((v) => v + 1);
+                }}
+              >
+                방문정보 다시 불러오기
+              </button>
+            </div>
+          )}
+          {bookingEnabled &&
+            snapshot?.bookingStage === "collecting" &&
+            !snapshot.reservationId && (
+              <div className={styles.callout} role="status">
+                접수 내용을 확인 중이에요. 상담에서 최신 안내를 확인해 주세요.
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  예약 단계 다시 확인
+                </button>
+              </div>
+            )}
+        </>
+      }
+      onBack={() => onBack(draft)}
+      onVisit={snapshot ? () => setEditing(true) : undefined}
+      waitingForOwner={
+        bookingEnabled &&
+        snapshot?.bookingStage === "owner-review" &&
+        !snapshot.reservationId
+      }
+      onBooking={
+        bookingEnabled &&
+        snapshot &&
+        (snapshot.reservationId ||
+          (snapshot.bookingStage === "candidate" &&
+            snapshot.coordinates &&
+            snapshot.visit.phone))
+          ? () =>
+              snapshot.reservationId
+                ? setManageId(snapshot.reservationId)
+                : setShowBooking(true)
+          : undefined
+      }
+    />
   );
 }

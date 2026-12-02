@@ -52,7 +52,10 @@ try {
     await setTimeout(200);
   }
   assert.ok(ready, logs);
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+  });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
   });
@@ -202,6 +205,16 @@ try {
   );
 
   await open("?scene=retake");
+  const otherWays = page.getByText("다른 방법 보기", { exact: true });
+  const handoffAction = page.getByRole("button", {
+    name: "사장님과 직접 상담",
+    exact: true,
+  });
+  assert.equal(await handoffAction.isVisible(), false);
+  await otherWays.press("Enter");
+  await handoffAction.waitFor();
+  await otherWays.press("Enter");
+  await handoffAction.waitFor({ state: "hidden" });
   await page.screenshot({
     path: path.join(output, "mobile.png"),
     fullPage: true,
@@ -291,7 +304,7 @@ try {
   await page
     .getByText("사진 전송 실패 · 다시 보내주세요", { exact: true })
     .waitFor();
-  await send();
+  await page.getByRole("button", { name: "사진 다시 보내기" }).click();
   await page
     .getByRole("log")
     .getByAltText("보낸 사진: test-photo.png")
