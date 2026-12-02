@@ -141,7 +141,7 @@ function NoteEditor({
       />
       <div id="work-note-help" className={work.metaRow}>
         <span>
-          {saved
+          {saved?.content
             ? `작성 ${formatReceivedAt(saved.createdAt, now)}${
                 saved.updatedAt !== saved.createdAt
                   ? ` · 수정 ${formatReceivedAt(saved.updatedAt, now)}`
@@ -169,7 +169,7 @@ function NoteEditor({
       ) : null}
       {state.kind === "saved" ? (
         <p className={work.okBox} role="status">
-          메모를 저장했어요.
+          {saved?.content ? "메모를 저장했어요." : "메모를 비웠어요."}
         </p>
       ) : null}
       <button
