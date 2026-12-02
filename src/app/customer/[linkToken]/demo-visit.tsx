@@ -14,6 +14,7 @@ import {
   demoVisitLocations,
   saveCustomerDemoVisit,
 } from "@/lib/customer-visit-demo";
+import { fieldSources, fieldText } from "@/lib/customer-consultation";
 import type { VisitInfo } from "@/lib/customer-intake";
 import styles from "../intake.module.css";
 import { FieldList } from "../consultation";
@@ -25,6 +26,7 @@ export default function CustomerInquiryReview({
   demo = true,
   onVisit,
   onBooking,
+  hasReservation = false,
   waitingForOwner = false,
   visit,
   notices,
@@ -35,6 +37,7 @@ export default function CustomerInquiryReview({
   demo?: boolean;
   onVisit?: () => void;
   onBooking?: () => void;
+  hasReservation?: boolean;
   waitingForOwner?: boolean;
   visit?: VisitInfo;
   notices?: ReactNode;
@@ -221,7 +224,12 @@ export default function CustomerInquiryReview({
           {demo ? "시연용 방문정보" : "접수 내용 확인"}
         </h1>
       </header>
-      <section className={styles.content} aria-busy={busy}>
+      <section
+        className={
+          demo ? styles.content : `${styles.content} ${styles.reviewContent}`
+        }
+        aria-busy={busy}
+      >
         {!demo && (
           <div className={styles.headingGroup}>
             <h2 className={styles.pageTitle}>접수 내용을 확인해 주세요</h2>
@@ -250,7 +258,7 @@ export default function CustomerInquiryReview({
                   selectField("symptom");
                 }}
               >
-                접수 정보 수정
+                {demo ? "접수 정보 수정" : "사진·증상 수정"}
               </button>
             )}
           </div>
@@ -271,8 +279,39 @@ export default function CustomerInquiryReview({
                 접수 정보 다시 불러오기
               </button>
             </>
-          ) : (
+          ) : demo ? (
             <FieldList fields={fields.fields} />
+          ) : (
+            <dl className={styles.reviewFields}>
+              {[
+                "symptom",
+                "manufacturer",
+                "error_code",
+                "model",
+                "controller_model",
+                "boiler_type",
+              ].map((key) => {
+                const field = fields.fields.find((value) => value.key === key);
+                return (
+                  field && (
+                    <div
+                      key={key}
+                      className={
+                        key === "symptom" ? styles.reviewSymptom : undefined
+                      }
+                    >
+                      <dt>
+                        {key === "model" ? "모델명" : field.label}
+                        {key !== "symptom" && field.source
+                          ? ` · ${fieldSources[field.source]}`
+                          : ""}
+                      </dt>
+                      <dd>{fieldText(field)}</dd>
+                    </div>
+                  )
+                );
+              })}
+            </dl>
           )}
           {edit ? (
             <form
@@ -338,6 +377,16 @@ export default function CustomerInquiryReview({
               >
                 수정 취소
               </button>
+              {!demo && (
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={onBack}
+                  disabled={busy}
+                >
+                  상담에서 사진 추가
+                </button>
+              )}
             </form>
           ) : null}
           {fieldSaved && <p role="status">접수 정보가 저장됐어요.</p>}
@@ -349,36 +398,42 @@ export default function CustomerInquiryReview({
           >
             <div className={styles.sectionHeading}>
               <h2 id="visit-summary">방문 정보</h2>
-              {onBooking && !edit && (
+              {onVisit && !edit && (
                 <button
                   type="button"
                   className={styles.textButton}
                   disabled={busy || !onVisit}
                   onClick={onVisit}
                 >
-                  방문정보 입력·수정
+                  방문 정보 수정
                 </button>
               )}
             </div>
             {visit?.name || visit?.phone || visit?.address ? (
-              <dl className={styles.review}>
-                <dt>연락받을 분</dt>
-                <dd>
-                  {[
-                    visit.name,
-                    visit.phone
-                      .replace(/\D/g, "")
-                      .replace(/^(\d{3})\d+(\d{4})$/, "$1-••••-$2"),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "미입력"}
-                </dd>
-                <dt>방문 주소</dt>
-                <dd>
-                  {[visit.address, visit.addressDetail]
-                    .filter(Boolean)
-                    .join(" ") || "미입력"}
-                </dd>
+              <dl
+                className={`${styles.reviewFields} ${styles.visitSummaryFields}`}
+              >
+                <div>
+                  <dt>연락받을 분</dt>
+                  <dd>
+                    {[
+                      visit.name,
+                      visit.phone
+                        .replace(/\D/g, "")
+                        .replace(/^(\d{3})\d+(\d{4})$/, "$1-••••-$2"),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "미입력"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>방문 주소</dt>
+                  <dd>
+                    {[visit.address, visit.addressDetail]
+                      .filter(Boolean)
+                      .join(" ") || "미입력"}
+                  </dd>
+                </div>
               </dl>
             ) : (
               <p className={styles.hint}>아직 입력한 방문정보가 없어요.</p>
@@ -419,30 +474,28 @@ export default function CustomerInquiryReview({
       </section>
       {edit === null && (
         <footer className={styles.footer}>
-          {!demo && onBooking && (
+          {!demo && (
             <button
               type="button"
               className={styles.primary}
-              disabled={busy}
+              disabled={busy || !onBooking}
               onClick={onBooking}
             >
-              방문시간·예약 확인
+              {hasReservation ? "내 예약" : "방문시간 선택"}
             </button>
           )}
-          {(demo || !onBooking) && (
+          {demo && (
             <button
               type="button"
               className={styles.primary}
-              disabled={busy || (demo ? state === "blocked" : !onVisit)}
-              onClick={!demo ? onVisit : state === "saved" ? onBack : save}
+              disabled={busy || state === "blocked"}
+              onClick={state === "saved" ? onBack : save}
             >
-              {!demo
-                ? "방문정보 입력·수정"
-                : state === "saved"
-                  ? "상담으로 돌아가기"
-                  : state === "saving"
-                    ? "방문정보 저장 중…"
-                    : "한국항공대학교로 저장"}
+              {state === "saved"
+                ? "상담으로 돌아가기"
+                : state === "saving"
+                  ? "방문정보 저장 중…"
+                  : "한국항공대학교로 저장"}
             </button>
           )}
         </footer>

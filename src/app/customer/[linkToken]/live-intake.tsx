@@ -5,7 +5,9 @@ import { ApiError } from "@/lib/api";
 import {
   createCustomerInquiry,
   createCustomerPhotoUploader,
+  getCustomerConsultationState,
   getCustomerIntake,
+  getCustomerMessagePhotos,
   getCustomerMessages,
   isIntakeLinkToken,
   isWaitingForOwner,
@@ -101,6 +103,7 @@ export default function CustomerLiveIntake({
     return (
       <CustomerLookup
         linkToken={linkToken}
+        businessName={business.name}
         bookingEnabled={bookingEnabled}
         recoveryEnabled={recoveryEnabled}
         onRestore={(value) => {
@@ -185,10 +188,44 @@ function LiveConsultation({
   const [showVisit, setShowVisit] = useState(false);
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
   const [ownerRequested, setOwnerRequested] = useState(false);
+  const [handoffAcknowledged, setHandoffAcknowledged] = useState(false);
   const [callbackRequested, setCallbackRequested] = useState(false);
   const [ownerWillReview, setOwnerWillReview] = useState(false);
   const [waitingAfter, setWaitingAfter] = useState<number | null>(null);
   const [slowAfter, setSlowAfter] = useState<number | null>(null);
+  const [consultationState, setConsultationState] = useState<{
+    key: string;
+    value: Awaited<ReturnType<typeof getCustomerConsultationState>>;
+  }>();
+  const [messagePhotos, setMessagePhotos] = useState<
+    NonNullable<CustomerMessage["photos"]>
+  >([]);
+  const [photoRetry, setPhotoRetry] = useState(0);
+  const renewedPhotoBatch = useRef("");
+  const photoIdsKey =
+    photoDemo && photoConsent
+      ? [...new Set(messages.flatMap((message) => message.photoIds ?? []))]
+          .slice(0, 10)
+          .join(",")
+      : "";
+  const lastAssistantMessage = messages.findLast(
+    (message) => message.role === "AI",
+  );
+  const lastCustomerMessage = messages.findLast(
+    (message) => message.role === "CUSTOMER",
+  );
+  const guidanceId =
+    lastAssistantMessage &&
+    Number(lastAssistantMessage.id) > Number(lastCustomerMessage?.id ?? 0)
+      ? lastAssistantMessage.id
+      : "";
+  const detailKey =
+    ownerRequested || ownerWillReview
+      ? `owner-${callbackRequested}`
+      : guidanceId;
+  const currentDetail =
+    consultationState?.key === detailKey ? consultationState.value : undefined;
+  const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
   const waitingForReply =
     waitingAfter !== null &&
     !ownerWillReview &&
@@ -197,6 +234,42 @@ function LiveConsultation({
         (message.role === "AI" || message.role === "OWNER") &&
         Number(message.id) > waitingAfter,
     );
+
+  useEffect(() => {
+    if (!detailKey || ended) return;
+    const controller = new AbortController();
+    void getCustomerConsultationState(
+      inquiryId,
+      inquiryToken,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+    )
+      .then((value) => {
+        if (!controller.signal.aborted)
+          setConsultationState({ key: detailKey, value });
+      })
+      .catch(() => {
+        // The chat remains usable if optional presentation data is unavailable.
+      });
+    return () => controller.abort();
+  }, [detailKey, ended, inquiryId, inquiryToken]);
+
+  useEffect(() => {
+    if (!photoIdsKey || ended) return;
+    const controller = new AbortController();
+    void getCustomerMessagePhotos(
+      inquiryId,
+      inquiryToken,
+      photoIdsKey.split(",").map(Number),
+      AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+    )
+      .then((photos) => {
+        if (!controller.signal.aborted) setMessagePhotos(photos);
+      })
+      .catch(() => {
+        // Keep the message and photo count; only the optional thumbnail failed.
+      });
+    return () => controller.abort();
+  }, [ended, inquiryId, inquiryToken, photoIdsKey, photoRetry]);
 
   useEffect(() => {
     if (!waitingForReply || ended) return;
@@ -335,11 +408,45 @@ function LiveConsultation({
   return (
     <CustomerConsultation
       businessName={business.name}
-      messages={messages}
+      messages={
+        !ended && photoDemo && photoConsent
+          ? messages.map((message) => ({
+              ...message,
+              photos: messagePhotos.filter((photo) =>
+                message.photoIds?.includes(photo.id),
+              ),
+            }))
+          : messages
+      }
       fields={[]}
-      handler={ownerRequested || ownerWillReview ? "OWNER" : "AI"}
+      handler={ownerRequested || needsOwnerReview ? "OWNER" : "AI"}
       photoConsent={photoConsent}
       photosEnabled={photoDemo}
+      photoRequest={
+        !ended &&
+        photoDemo &&
+        photoConsent &&
+        lastAssistantMessage &&
+        currentDetail?.requestsPhoto
+          ? {
+              reason: lastAssistantMessage.content,
+              label: /모델명|라벨/.test(lastAssistantMessage.content),
+            }
+          : undefined
+      }
+      handoffTime={currentDetail?.requestedAt}
+      handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
+      showHandoff={!ended && !handoffAcknowledged}
+      onHandoffAcknowledged={() => setHandoffAcknowledged(true)}
+      onPhotoUnavailable={(id) => {
+        setMessagePhotos((current) =>
+          current.filter((photo) => photo.id !== id),
+        );
+        if (renewedPhotoBatch.current !== photoIdsKey) {
+          renewedPhotoBatch.current = photoIdsKey;
+          setPhotoRetry((current) => current + 1);
+        }
+      }}
       textOnly
       canContinue={
         !ended && messages.some((message) => message.role === "CUSTOMER")
@@ -355,7 +462,7 @@ function LiveConsultation({
             ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
             : ownerRequested
               ? "사장님에게 직접 상담 요청을 전달했어요."
-              : ownerWillReview
+              : needsOwnerReview
                 ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
                 : loadFailed
                   ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
@@ -371,16 +478,22 @@ function LiveConsultation({
           <CustomerCallback
             inquiryId={inquiryId}
             token={inquiryToken}
+            triggerLabel={
+              needsOwnerReview && !handoffAcknowledged
+                ? "전화 회신 요청하기"
+                : undefined
+            }
             onSent={() => {
               setWaitingAfter(null);
               setOwnerRequested(true);
+              setHandoffAcknowledged(true);
               setCallbackRequested(true);
             }}
           />
         ) : undefined
       }
       onHandoff={
-        ended || ownerWillReview
+        ended || needsOwnerReview
           ? undefined
           : async () => {
               await requestCustomerHandoff(inquiryId, inquiryToken);

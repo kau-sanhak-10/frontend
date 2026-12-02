@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
+import { ApiError } from "@/lib/api";
 import { createClientId } from "@/lib/customer-consultation";
 import {
   bookingIssue,
-  emptySlotReasons,
   formatVisit,
   kstDate,
   readAvailableVisits,
@@ -23,6 +23,14 @@ type Props = {
   businessName: string;
   visitAddress?: string;
   onBack: () => void;
+  onConsultation?: () => void;
+  onEditVisit?: () => void;
+  onRequestVisitTime?: (
+    date: string,
+    period: string,
+    key: string,
+    signal: AbortSignal,
+  ) => Promise<"handoff-only" | void>;
   onLoad: (from: string, signal: AbortSignal) => Promise<AvailableVisits>;
   onConfirm: (
     slot: VisitSlot,
@@ -51,6 +59,23 @@ const visitWeekday = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
 });
 const asVisitDay = (date: string) => new Date(`${date}T00:00:00+09:00`);
+const visitMeridiem = new Intl.DateTimeFormat("ko-KR", {
+  hour: "numeric",
+  timeZone: "Asia/Seoul",
+  hour12: true,
+});
+const visitPeriods = ["오전", "오후", "시간 무관"];
+
+function visitRange({ startAt, endAt }: VisitSlot) {
+  const time = (value: string) => {
+    const [period, hours] = visitMeridiem.format(new Date(value)).split(" ");
+    const minutes = formatVisit(value, true).slice(-2);
+    return [period, `${hours}${minutes === "00" ? "" : ` ${minutes}분`}`];
+  };
+  const [startPeriod, startTime] = time(startAt);
+  const [endPeriod, endTime] = time(endAt);
+  return `${visitDayLabel.format(new Date(startAt))} ${startPeriod} ${startTime}–${endPeriod === startPeriod ? "" : `${endPeriod} `}${endTime}`;
+}
 
 function BookingSummary({
   slot,
@@ -68,9 +93,7 @@ function BookingSummary({
   return (
     <section className={styles.summary} aria-label="방문 예약 요약">
       <p className={styles.summaryLabel}>{status}</p>
-      <strong className={styles.summaryTime}>
-        {formatVisit(slot.startAt)}–{formatVisit(slot.endAt, true)}
-      </strong>
+      <strong className={styles.summaryTime}>{visitRange(slot)}</strong>
       {address && (
         <p className={styles.summaryAddress}>
           <span className={styles.summaryLabel}>방문 주소</span>
@@ -89,6 +112,9 @@ export default function CustomerBooking({
   businessName,
   visitAddress,
   onBack,
+  onConsultation = onBack,
+  onEditVisit,
+  onRequestVisitTime,
   onLoad,
   onConfirm,
   phoneVerified,
@@ -97,13 +123,18 @@ export default function CustomerBooking({
   onExisting,
   onManage,
 }: Props) {
-  const [from, setFrom] = useState(() => kstDate());
+  const [from] = useState(() => kstDate());
   const [now, setNow] = useState(() => Date.now());
   const [attempt, setAttempt] = useState(0);
   const [available, setAvailable] = useState<AvailableVisits | null>(null);
   const [activeDate, setActiveDate] = useState("");
   const [selected, setSelected] = useState<VisitSlot | null>(null);
   const [review, setReview] = useState(false);
+  const [request, setRequest] = useState<"edit" | "sent" | null>(null);
+  const [requestedDate, setRequestedDate] = useState("");
+  const [requestedPeriod, setRequestedPeriod] = useState("");
+  const [requestError, setRequestError] = useState("");
+  const preferenceKey = useRef<string | null>(null);
   const [verified, setVerified] = useState(phoneVerified);
   const [confirmed, setConfirmed] = useState<
     (BookingResult & { address?: string }) | null
@@ -113,6 +144,7 @@ export default function CustomerBooking({
     message: string;
     reservationId?: number;
     slot?: VisitSlot;
+    overlap?: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -128,7 +160,7 @@ export default function CustomerBooking({
   }, [review, confirmed]);
   useEffect(() => {
     heading.current?.focus();
-  }, [review, confirmed]);
+  }, [review, confirmed, request, issue?.slot]);
   useEffect(() => {
     const controller = new AbortController();
     void onLoad(from, controller.signal)
@@ -176,9 +208,18 @@ export default function CustomerBooking({
             : {
                 ...problem,
                 slot:
-                  confirming && problem.kind === "conflict"
+                  confirming &&
+                  error instanceof ApiError &&
+                  error.code === "SLOT_UNAVAILABLE"
                     ? (selected ?? undefined)
                     : undefined,
+                overlap:
+                  error instanceof ApiError &&
+                  error.code === "SLOT_UNAVAILABLE" &&
+                  !!error.result &&
+                  typeof error.result === "object" &&
+                  "reason" in error.result &&
+                  error.result.reason === "OVERLAP",
               },
         );
         setUncertain(confirming && problem.kind === "retry");
@@ -210,6 +251,33 @@ export default function CustomerBooking({
       }
     }, true);
   }
+  function requestVisitTime() {
+    if (!onRequestVisitTime || requestedDate < kstDate() || !requestedPeriod)
+      return;
+    const key = (preferenceKey.current ??= createClientId());
+    setRequestError("");
+    void act(async (signal) => {
+      try {
+        const outcome = await onRequestVisitTime(
+          requestedDate,
+          requestedPeriod,
+          key,
+          signal,
+        );
+        if (signal.aborted) return;
+        if (outcome === "handoff-only")
+          setRequestError(
+            "사장님 상담은 요청됐지만 희망 시간 전달 여부를 확인하지 못했어요. 다시 시도하거나 상담에서 시간을 알려주세요.",
+          );
+        else setRequest("sent");
+      } catch {
+        if (!signal.aborted)
+          setRequestError(
+            "희망 시간 전달 여부를 확인하지 못했어요. 다시 시도해 주세요.",
+          );
+      }
+    });
+  }
   const blocked =
     issue &&
     ["owner", "expired", "existing", "collecting"].includes(issue.kind);
@@ -222,9 +290,19 @@ export default function CustomerBooking({
       item.slots.some((slot) => Date.parse(slot.startAt) > now),
     ) ??
     available?.days[0];
+  const hasTimes = day?.slots.some((slot) => Date.parse(slot.startAt) > now);
   const canGoBack = !busy && !uncertain;
   const canRetry =
     issue?.kind === "conflict" || (issue?.kind === "retry" && !uncertain);
+  const loadFailure = !review && issue?.kind === "retry";
+  const conflict = issue?.slot;
+  function goBack() {
+    if (request === "sent") onConsultation();
+    else if (request) setRequest(null);
+    else if (conflict) refresh();
+    else if (review) setReview(false);
+    else onBack();
+  }
   return (
     <main className={base.shell}>
       <header className={base.header}>
@@ -234,16 +312,29 @@ export default function CustomerBooking({
             className={base.back}
             aria-label="이전 화면"
             disabled={!canGoBack}
-            onClick={() => (review ? setReview(false) : onBack())}
+            onClick={goBack}
           >
             <Image src="/customer/back.svg" alt="" width={22} height={22} />
           </button>
         )}
         <h1 ref={heading} tabIndex={-1}>
-          {confirmed ? "내 예약" : review ? "예약 최종 확인" : "방문시간 선택"}
+          {confirmed
+            ? "내 예약"
+            : request === "sent"
+              ? "상담 요청 접수"
+              : request
+                ? "방문시간 상담"
+                : conflict
+                  ? "방문시간 확인"
+                  : review
+                    ? "예약 전 마지막 확인"
+                    : "방문시간 선택"}
         </h1>
       </header>
-      <section className={`${base.content} ${styles.content}`} aria-busy={busy}>
+      <section
+        className={`${base.content} ${styles.content} ${confirmed || request === "sent" ? styles.resultContent : review ? styles.reviewContent : ""}`}
+        aria-busy={busy}
+      >
         {confirmed ? (
           <>
             <div className={styles.title}>
@@ -265,31 +356,133 @@ export default function CustomerBooking({
               business={businessName}
               reservationId={confirmed.reservationId}
             />
-            {confirmed.status === "CONFIRMED" && (
+            {confirmed.status === "CONFIRMED" && failedNotifications && (
               <p role="status">
-                {failedNotifications
-                  ? "예약은 확정됐어요. 안내 문자·알림 발송은 다시 확인 중이에요. 이 화면의 예약 내용을 확인해 주세요."
-                  : "확정된 시간에 방문해요. 예약 내용은 이 화면에서 확인할 수 있어요."}
+                예약은 확정됐어요. 안내 문자·알림 발송은 다시 확인 중이에요. 이
+                화면의 예약 내용을 확인해 주세요.
               </p>
             )}
             {onManage && (
-              <div className={styles.group}>
+              <div className={styles.manageGroup}>
                 <h3>예약 관리</h3>
-                <button type="button" className={styles.quiet} onClick={onBack}>
-                  상담으로 돌아가기
+                <button
+                  type="button"
+                  className={styles.quiet}
+                  onClick={onConsultation}
+                >
+                  상담 내용 다시 보기
                 </button>
+                <p className={base.hint}>
+                  같은 업체 링크의 ‘내 문의’에서도 다시 확인할 수 있어요.
+                </p>
               </div>
             )}
+          </>
+        ) : request === "edit" ? (
+          <>
+            <div className={`${styles.title} ${styles.requestTitle}`}>
+              <h2>맞는 시간을 상의해보세요</h2>
+              <p>사진과 접수 내용은 그대로 전달합니다.</p>
+            </div>
+            <div className={styles.group}>
+              <h3>방문을 원하는 시간</h3>
+              <div className={styles.requestFields}>
+                <label className={base.field}>
+                  방문 가능한 날짜
+                  <input
+                    type="date"
+                    required
+                    min={kstDate(new Date(now))}
+                    disabled={busy}
+                    value={requestedDate}
+                    onChange={(event) => {
+                      setRequestedDate(event.target.value);
+                      preferenceKey.current = null;
+                    }}
+                  />
+                </label>
+                <label className={base.field}>
+                  원하는 시간대
+                  <select
+                    required
+                    disabled={busy}
+                    value={requestedPeriod}
+                    onChange={(event) => {
+                      setRequestedPeriod(event.target.value);
+                      preferenceKey.current = null;
+                    }}
+                  >
+                    <option value="">시간대 선택</option>
+                    {visitPeriods.map((period) => (
+                      <option key={period} value={period}>
+                        {period === "시간 무관" ? period : `${period} 시간대`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div className={styles.infoNotice}>
+              <span aria-hidden="true">ⓘ</span>
+              <div>
+                <p>
+                  사장님이 가능한 시간을 확인한 뒤 안내합니다. 아직 예약은
+                  확정되지 않았어요.
+                </p>
+              </div>
+            </div>
+            {requestError && (
+              <p className={base.error} role="alert">
+                {requestError}
+              </p>
+            )}
+          </>
+        ) : request === "sent" ? (
+          <>
+            <div className={styles.title}>
+              <h2>희망 시간을 전달했어요</h2>
+              <p>사장님이 방문 가능한 시간을 확인할 거예요.</p>
+            </div>
+            <section className={styles.summary} aria-label="희망 방문시간">
+              <p className={styles.requestBadge}>시간 상담 접수</p>
+              <dl className={styles.requestValues}>
+                <dt>희망 날짜</dt>
+                <dd>{visitDayLabel.format(asVisitDay(requestedDate))}</dd>
+                <dt>희망 시간대</dt>
+                <dd>{requestedPeriod}</dd>
+              </dl>
+            </section>
+            <div className={`${styles.notice} ${styles.warn}`}>
+              <strong>아직 방문 예약은 확정되지 않았어요.</strong>
+              <p>사장님 답변은 이 상담에서 확인할 수 있어요.</p>
+            </div>
+          </>
+        ) : conflict ? (
+          <>
+            <Progress current={3} />
+            <h2>
+              {issue?.overlap
+                ? "이 시간은 방금 예약됐어요"
+                : "이 시간은 예약할 수 없어요"}
+            </h2>
+            <div className={styles.notice}>
+              <p>다시 선택할 시간</p>
+              <strong>{formatVisit(conflict.startAt)}</strong>
+            </div>
+            <div className={styles.infoNotice}>
+              <span aria-hidden="true">ⓘ</span>
+              <div>
+                <p>
+                  사진과 접수 내용은 남아 있어요. 가능한 시간만 다시 골라주세요.
+                </p>
+              </div>
+            </div>
           </>
         ) : (
           <>
             {!review && <Progress current={3} />}
             <h2>
-              {review
-                ? "방문 예약을 확인해 주세요"
-                : issue?.slot
-                  ? "다른 방문시간을 선택해 주세요"
-                  : "방문 가능한 시간을 골라 주세요"}
+              {review ? "방문 예약을 확인해 주세요" : "방문시간을 골라 주세요"}
             </h2>
             {review && selected ? (
               <>
@@ -300,42 +493,36 @@ export default function CustomerBooking({
                   business={businessName}
                 />
                 {verified && <p role="status">휴대전화 인증 완료</p>}
-                {!verified && !blocked && (
-                  <>
-                    <p className={base.hint}>
-                      예약을 확정하기 전에 방문정보에 입력한 번호를 인증해
-                      주세요.
-                    </p>
-                    {renderVerification ? (
-                      renderVerification(() => {
-                        setVerified(true);
-                        setIssue(null);
-                      })
-                    ) : (
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        disabled={busy || !onVerify || !!blocked}
-                        onClick={() =>
-                          void act(async (signal) => {
-                            const ok = await onVerify!();
-                            if (!signal.aborted) setVerified(ok);
-                          })
-                        }
-                      >
-                        {onVerify ? "휴대전화 인증" : "문자 인증 연결 준비 중"}
-                      </button>
-                    )}
-                  </>
-                )}
+                {!verified &&
+                  !blocked &&
+                  (renderVerification ? (
+                    renderVerification(() => {
+                      setVerified(true);
+                      setIssue(null);
+                    })
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={busy || !onVerify || !!blocked}
+                      onClick={() =>
+                        void act(async (signal) => {
+                          const ok = await onVerify!();
+                          if (!signal.aborted) setVerified(ok);
+                        })
+                      }
+                    >
+                      {onVerify ? "휴대전화 인증" : "문자 인증 연결 준비 중"}
+                    </button>
+                  ))}
                 {!blocked && (
                   <button
                     type="button"
                     className={`${base.textButton} ${styles.textLink}`}
                     disabled={!canGoBack}
-                    onClick={() => setReview(false)}
+                    onClick={onEditVisit ?? (() => setReview(false))}
                   >
-                    시간 다시 선택
+                    시간·방문정보 수정
                   </button>
                 )}
               </>
@@ -344,18 +531,29 @@ export default function CustomerBooking({
               !issue && (
                 <>
                   {!available ? (
-                    <div role="status" className={styles.group}>
+                    <div
+                      role="status"
+                      className={`${styles.group} ${styles.loading}`}
+                    >
                       <div className={styles.dateSkeleton} aria-hidden="true">
                         {Array.from({ length: 7 }, (_, i) => (
                           <span key={i} />
                         ))}
                       </div>
+                      <div
+                        className={styles.headingSkeleton}
+                        aria-hidden="true"
+                      />
                       <div className={styles.slotSkeleton} aria-hidden="true">
                         <span />
                         <span />
                         <span />
                       </div>
-                      <p>방문 가능한 시간을 불러오고 있어요…</p>
+                      <p>
+                        업체 일정과 이동시간을 확인하고 있어요.
+                        <br />
+                        시간을 고르기 전까지는 예약이 잡히지 않아요.
+                      </p>
                     </div>
                   ) : (
                     <>
@@ -385,47 +583,43 @@ export default function CustomerBooking({
                           ))}
                         </div>
                       )}
-                      {day ? (
+                      {day && hasTimes ? (
                         <fieldset className={styles.day} disabled={busy}>
                           <legend>
                             {visitDayLabel.format(asVisitDay(day.date))} ·
                             가능한 시간
                           </legend>
-                          {day.slots.length ? (
-                            <div className={styles.slots}>
-                              {day.slots.map((slot) => (
-                                <label key={slot.startAt}>
-                                  <input
-                                    type="radio"
-                                    name="visit-time"
-                                    disabled={Date.parse(slot.startAt) <= now}
-                                    checked={selected?.startAt === slot.startAt}
-                                    onChange={() => {
-                                      setSelected(slot);
-                                      requestKey.current = null;
-                                    }}
-                                  />
-                                  <span>
-                                    {formatVisit(slot.startAt, true)}
-                                    {selected?.startAt === slot.startAt && (
-                                      <small aria-hidden="true">선택됨</small>
-                                    )}
-                                  </span>
-                                </label>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className={styles.notice}>
-                              {emptySlotReasons[day.emptyReason ?? ""] ??
-                                "방문 가능한 시간이 없어요."}
-                            </p>
-                          )}
+                          <div className={styles.slots}>
+                            {day.slots.map((slot) => (
+                              <label key={slot.startAt}>
+                                <input
+                                  type="radio"
+                                  name="visit-time"
+                                  disabled={Date.parse(slot.startAt) <= now}
+                                  checked={selected?.startAt === slot.startAt}
+                                  onChange={() => {
+                                    setSelected(slot);
+                                    requestKey.current = null;
+                                  }}
+                                />
+                                <span>
+                                  {formatVisit(slot.startAt, true)}
+                                  {selected?.startAt === slot.startAt && (
+                                    <small aria-hidden="true">선택됨</small>
+                                  )}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
                         </fieldset>
                       ) : (
-                        <p className={styles.notice}>
-                          조회한 기간에 방문 가능한 시간이 없어요. 다른 날짜를
-                          선택해 주세요.
-                        </p>
+                        <div className={styles.notice}>
+                          <strong>이날은 가능한 시간이 없어요.</strong>
+                          <p>
+                            위에서 다른 날짜를 고르면 가능한 시간을 바로 볼 수
+                            있어요.
+                          </p>
+                        </div>
                       )}
                       {selected && (
                         <div className={styles.selection}>
@@ -440,34 +634,24 @@ export default function CustomerBooking({
                         </div>
                       )}
                       <div className={styles.options}>
-                        <details>
-                          <summary>다른 날짜로 조회하기</summary>
-                          <label className={base.field}>
-                            조회 시작일
-                            <input
-                              type="date"
-                              value={from}
-                              min={kstDate(new Date(now))}
-                              disabled={!canGoBack}
-                              onChange={(event) => {
-                                if (!event.target.value) return;
-                                setFrom(event.target.value);
-                                setActiveDate("");
-                                setAvailable(null);
-                                setSelected(null);
-                                setIssue(null);
-                                requestKey.current = null;
-                              }}
-                            />
-                          </label>
-                        </details>
+                        <button
+                          type="button"
+                          className={`${base.textButton} ${styles.textLink}`}
+                          disabled={!canGoBack}
+                          onClick={
+                            !hasTimes && onRequestVisitTime
+                              ? () => setRequest("edit")
+                              : onConsultation
+                          }
+                        >
+                          {hasTimes
+                            ? "시간이 안 맞아요 · 상담으로 돌아가기"
+                            : "상담에서 사장님께 문의하기"}
+                        </button>
                         <p className={base.hint}>
-                          예상 작업시간 {available.workMinutes}분 · 한국 시간
-                          기준
-                        </p>
-                        <p className={base.hint}>
-                          시간이 맞지 않으면 이전 화면에서 상담을 이어갈 수
-                          있어요.
+                          {hasTimes
+                            ? "다른 날짜를 고르거나 상담에서 사장님에게 문의할 수 있어요."
+                            : "상담 요청으로 방문시간이 확정되지는 않아요."}
                         </p>
                       </div>
                     </>
@@ -477,14 +661,10 @@ export default function CustomerBooking({
             )}
             {issue && (
               <div
-                className={
-                  !review && issue.kind === "retry"
-                    ? styles.loadError
-                    : styles.notice
-                }
+                className={loadFailure ? styles.loadError : styles.notice}
                 role="alert"
               >
-                {!review && issue.kind === "retry" && (
+                {loadFailure && (
                   <Image
                     src="/owner/schedule/info.svg"
                     alt=""
@@ -492,17 +672,16 @@ export default function CustomerBooking({
                     height={36}
                   />
                 )}
-                {issue.slot && (
-                  <p>다시 선택할 시간: {formatVisit(issue.slot.startAt)}</p>
-                )}
                 <p>
-                  {!review && issue.kind === "retry"
+                  {loadFailure
                     ? "방문 가능 시간을 불러오지 못했어요."
                     : issue.message}
                 </p>
-                {!review && issue.kind === "retry" && (
+                {loadFailure && (
                   <p className={base.hint}>
                     입력한 증상과 주소는 그대로 있어요.
+                    <br />
+                    아래 버튼으로 가능한 시간을 다시 불러와 주세요.
                   </p>
                 )}
                 {issue.kind === "owner" && (
@@ -543,7 +722,7 @@ export default function CustomerBooking({
                     className={styles.secondary}
                     onClick={refresh}
                   >
-                    가능시간 다시 불러오기
+                    {loadFailure ? "다시 불러오기" : "가능시간 다시 불러오기"}
                   </button>
                 )}
               </div>
@@ -560,9 +739,31 @@ export default function CustomerBooking({
           >
             예약 상세·변경·취소
           </button>
-        ) : confirmed || blocked ? (
-          <button type="button" className={base.primary} onClick={onBack}>
+        ) : confirmed || blocked || request === "sent" ? (
+          <button
+            type="button"
+            className={base.primary}
+            onClick={onConsultation}
+          >
             상담으로 돌아가기
+          </button>
+        ) : request === "edit" ? (
+          <button
+            type="button"
+            className={base.primary}
+            disabled={
+              busy ||
+              !requestedDate ||
+              requestedDate < kstDate(new Date(now)) ||
+              !requestedPeriod
+            }
+            onClick={requestVisitTime}
+          >
+            {busy ? "전달 중…" : "희망 시간 전달"}
+          </button>
+        ) : conflict ? (
+          <button type="button" className={base.primary} onClick={refresh}>
+            다른 시간 선택
           </button>
         ) : review ? (
           <button

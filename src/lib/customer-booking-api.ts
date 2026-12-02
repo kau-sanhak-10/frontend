@@ -63,7 +63,7 @@ export async function getAvailableVisits(
     throw new Error("조회할 날짜를 확인해 주세요.");
   await checkBookingStage(id, token, signal);
   return readAvailableVisits(
-    await requestApi(`${path}/available-slots?from=${from}&days=3`, {
+    await requestApi(`${path}/available-slots?from=${from}&days=7`, {
       headers,
       signal,
     }),

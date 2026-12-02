@@ -10,8 +10,10 @@ import {
 } from "@/lib/customer-booking-api";
 import {
   getCustomerVisitInfo,
+  requestCustomerHandoff,
   saveCustomerVisitInfo,
   searchCustomerAddresses,
+  sendCustomerMessage,
   visitSaveError,
   type CustomerAddress,
 } from "@/lib/customer-api";
@@ -55,7 +57,7 @@ export default function CustomerVisit({
   const [addressMatch, setAddressMatch] = useState(
     initialDraft?.addressMatch ?? null,
   );
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<boolean | null>(null);
   const [saved, setSaved] = useState(false);
   const [showBooking, setShowBooking] = useState(false);
   const [manageId, setManageId] = useState<number | null>(null);
@@ -117,7 +119,11 @@ export default function CustomerVisit({
     return () => controller.abort();
   }, [inquiryId, inquiryToken, attempt, initialDraft]);
 
-  if (editing && snapshot)
+  const hasVisit = Boolean(
+    snapshot?.visit.name && snapshot.visit.phone && snapshot.visit.address,
+  );
+
+  if ((editing ?? !hasVisit) && snapshot)
     return (
       <>
         {conflict && (
@@ -152,14 +158,17 @@ export default function CustomerVisit({
             searchCustomerAddresses(inquiryId, inquiryToken, query, signal)
           }
           onSelectAddress={setAddressMatch}
-          addressHint="새 주소는 검색 결과에서 선택해 주세요."
           onBackToChat={(value) => {
-            setDraft({
+            const nextDraft = {
               visit: value,
               version: draft?.version ?? snapshot.version,
               addressMatch,
-            });
-            setEditing(false);
+            };
+            if (!hasVisit) onBack(nextDraft);
+            else {
+              setDraft(nextDraft);
+              setEditing(false);
+            }
           }}
           onSaveVisit={async (value) => {
             setDraft({
@@ -180,7 +189,7 @@ export default function CustomerVisit({
             if (!coordinates)
               throw new VisitInputError(
                 "주소 검색 결과가 있어야 방문정보를 저장할 수 있어요. 입력은 남겨 뒀어요.",
-                { address: "확인된 주소와 위치가 필요해요." },
+                { address: "주소 검색 결과에서 방문 주소를 선택해 주세요." },
               );
             const controller = new AbortController();
             request.current = controller;
@@ -236,6 +245,26 @@ export default function CustomerVisit({
       </>
     );
 
+  if (manageId && detail)
+    return (
+      <ReservationDetails
+        detail={detail}
+        token={inquiryToken}
+        businessName={business.name}
+        onBack={closeReservation}
+        onConsultation={() => onBack(draft)}
+        onChange={setDetail}
+        onBusy={setManageBusy}
+        onDone={closeReservation}
+        onExpired={() => {
+          setDetail(null);
+          setManageError(
+            "조회 권한을 확인할 수 없어요. 고객 링크에서 다시 인증해 주세요.",
+          );
+        }}
+      />
+    );
+
   if (manageId)
     return (
       <main className={styles.shell}>
@@ -255,20 +284,6 @@ export default function CustomerVisit({
             <p className={styles.error} role="alert">
               {manageError}
             </p>
-          ) : detail ? (
-            <ReservationDetails
-              detail={detail}
-              token={inquiryToken}
-              onChange={setDetail}
-              onBusy={setManageBusy}
-              onDone={closeReservation}
-              onExpired={() => {
-                setDetail(null);
-                setManageError(
-                  "조회 권한을 확인할 수 없어요. 고객 링크에서 다시 인증해 주세요.",
-                );
-              }}
-            />
           ) : (
             <p role="status">예약을 불러오고 있어요…</p>
           )}
@@ -285,6 +300,30 @@ export default function CustomerVisit({
         onBack={() => {
           setShowBooking(false);
           setAttempt((value) => value + 1);
+        }}
+        onConsultation={() => onBack(draft)}
+        onEditVisit={() => {
+          setShowBooking(false);
+          setEditing(true);
+        }}
+        onRequestVisitTime={async (date, period, key, signal) => {
+          await requestCustomerHandoff(inquiryId, inquiryToken);
+          signal.throwIfAborted();
+          try {
+            await sendCustomerMessage(
+              inquiryId,
+              inquiryToken,
+              {
+                clientMsgId: key,
+                content: `방문시간 상담 요청: ${date}${period ? ` · ${period}` : ""}`,
+                photoIds: [],
+              },
+              signal,
+            );
+          } catch {
+            signal.throwIfAborted();
+            return "handoff-only";
+          }
         }}
         onLoad={loadBooking}
         onConfirm={(slot, key, signal, rechecking) =>
@@ -329,6 +368,7 @@ export default function CustomerVisit({
       inquiryToken={inquiryToken}
       demo={false}
       visit={snapshot?.visit}
+      hasReservation={Boolean(snapshot?.reservationId)}
       notices={
         <>
           {saved && (

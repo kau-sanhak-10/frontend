@@ -9,9 +9,11 @@ import {
 import {
   createCustomerInquiry,
   createCustomerPhotoUploader,
+  getCustomerConsultationState,
   getCustomerFields,
   getCustomerIntake,
   getCustomerInquiryVersion,
+  getCustomerMessagePhotos,
   getCustomerMessages,
   isCustomerFieldEditable,
   isWaitingForOwner,
@@ -61,6 +63,83 @@ test("사장님 확인은 동일 문의의 서버 상태로만 판정한다", as
   await assert.rejects(
     isWaitingForOwner(10, "inq_test", signal),
     /Invalid inquiry status/,
+  );
+});
+
+test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접수 시각만 사용한다", async () => {
+  const createdAt = "2026-10-20T09:46:00+09:00";
+  const requestedAt = "2026-10-20T10:03:00+09:00";
+  const input = [10, "inq_test", AbortSignal.timeout(1000)];
+  respond({
+    inquiryId: 10,
+    version: 3,
+    status: "COLLECTING",
+    handlerMode: "AI",
+    nextAction: "REQUEST_IMAGE",
+    createdAt,
+    reservation: null,
+  });
+  assert.deepEqual(await getCustomerConsultationState(...input), {
+    requestsPhoto: true,
+    waitingForOwner: false,
+    requestedAt: createdAt,
+    appointmentUnknown: true,
+  });
+  respond({
+    inquiryId: 10,
+    version: 3,
+    status: "OWNER_CHECK",
+    handlerMode: "OWNER",
+    nextAction: "REQUEST_IMAGE",
+    createdAt,
+    handoff: { createdAt: requestedAt },
+    reservation: { reservationId: 30 },
+  });
+  assert.deepEqual(await getCustomerConsultationState(...input), {
+    requestsPhoto: false,
+    waitingForOwner: true,
+    requestedAt,
+    appointmentUnknown: false,
+  });
+});
+
+test("같은 문의의 요청된 사진만 유효한 임시 S3 주소로 표시한다", async () => {
+  process.env.NEXT_PUBLIC_API_BASE_URL = "https://dev-api.illo.ai.kr";
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const url = "https://demo.s3.ap-northeast-2.amazonaws.com/test.png";
+  mock.method(globalThis, "fetch", async (input, options) => {
+    assert.equal(input.pathname, "/api/v1/customer/inquiries/10/photos");
+    assert.equal(input.searchParams.get("ids"), "12,13,14");
+    assert.equal(
+      new Headers(options.headers).get("Authorization"),
+      "Bearer inq_test",
+    );
+    return Response.json({
+      success: true,
+      code: "OK",
+      message: "",
+      result: {
+        photos: [
+          { photoId: 12, url, expiresAt },
+          {
+            photoId: 13,
+            url: "https://example.invalid/private.jpg",
+            expiresAt,
+          },
+          { photoId: 14, url, expiresAt: "2020-10-20T09:46:00+09:00" },
+          { photoId: 99, url, expiresAt },
+        ],
+      },
+    });
+  });
+  assert.deepEqual(
+    await getCustomerMessagePhotos(
+      10,
+      "inq_test",
+      [12, 13, 14],
+      AbortSignal.timeout(1000),
+    ),
+    [{ id: 12, url, name: "상담에 보낸 사진" }],
   );
 });
 

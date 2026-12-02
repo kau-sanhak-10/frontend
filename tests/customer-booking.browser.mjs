@@ -35,7 +35,7 @@ try {
     await page
       .getByRole("button", { name: "선택한 시간 확인", exact: true })
       .click();
-    await page.getByRole("heading", { name: "예약 최종 확인" }).waitFor();
+    await page.getByRole("heading", { name: "예약 전 마지막 확인" }).waitFor();
     assert.equal(await page.getByText(/예약번호/).count(), 0);
     assert.equal(
       await page.getByText("방문 예약이 확정됐어요", { exact: true }).count(),
@@ -45,6 +45,15 @@ try {
   async function finish() {
     await page
       .getByRole("button", { name: "이 시간으로 예약 확정", exact: true })
+      .click();
+  }
+  async function verify() {
+    await page
+      .getByRole("button", { name: "인증번호 받기", exact: true })
+      .click();
+    await page.getByLabel("문자 인증번호").fill("123456");
+    await page
+      .getByRole("button", { name: "인증번호 확인", exact: true })
       .click();
   }
   await open();
@@ -78,6 +87,13 @@ try {
   await finish();
   await page.getByRole("heading", { name: "방문 예약이 확정됐어요" }).waitFor();
   await page.getByText(/확정 요청 1회 · 요청 식별자 1개/).waitFor();
+  await page.getByRole("button", { name: "예약 상세·변경·취소" }).click();
+  await page.getByRole("heading", { name: "예약 상세" }).waitFor();
+  await open();
+  await page
+    .getByRole("button", { name: "시간이 안 맞아요 · 상담으로 돌아가기" })
+    .click();
+  await page.getByRole("heading", { name: "상담으로 돌아왔어요" }).waitFor();
   await open("unverified");
   await select();
   assert.equal(
@@ -86,9 +102,12 @@ try {
       .isDisabled(),
     true,
   );
-  await page
-    .getByRole("button", { name: "휴대전화 인증", exact: true })
-    .click();
+  await page.getByText("010-••••-4321", { exact: true }).waitFor();
+  await page.screenshot({
+    path: `${shots}/booking-review-otp.png`,
+    fullPage: true,
+  });
+  await verify();
   await finish();
   await page.getByRole("heading", { name: "방문 예약이 확정됐어요" }).waitFor();
   await open("network");
@@ -126,16 +145,14 @@ try {
   await select();
   await finish();
   await page.getByText(/예약을 확정하려면 휴대전화 인증이 필요해요/).waitFor();
-  await page.getByRole("heading", { name: "예약 최종 확인" }).waitFor();
+  await page.getByRole("heading", { name: "예약 전 마지막 확인" }).waitFor();
   assert.equal(
     await page
       .getByRole("button", { name: "이 시간으로 예약 확정", exact: true })
       .isDisabled(),
     true,
   );
-  await page
-    .getByRole("button", { name: "휴대전화 인증", exact: true })
-    .click();
+  await verify();
   await finish();
   await page.getByRole("heading", { name: "방문 예약이 확정됐어요" }).waitFor();
   await page
@@ -144,15 +161,15 @@ try {
   await open("conflict");
   await select();
   await finish();
-  await page.getByText(/선택한 시간에 예약할 수 없어요/).waitFor();
-  assert.equal(
-    await page
-      .getByRole("button", { name: "선택한 시간 확인", exact: true })
-      .isDisabled(),
-    true,
-  );
   await page
-    .getByRole("button", { name: "가능시간 다시 불러오기", exact: true })
+    .getByRole("heading", { name: "이 시간은 방금 예약됐어요" })
+    .waitFor();
+  await page.screenshot({
+    path: `${shots}/booking-conflict.png`,
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "다른 시간 선택", exact: true })
     .click();
   await select();
   await finish();
@@ -163,7 +180,7 @@ try {
     await page
       .getByText(
         scene === "empty"
-          ? "이날 예약이 마감됐어요."
+          ? "이날은 가능한 시간이 없어요."
           : scene === "owner"
             ? "이 업체는 사장님이 방문시간을 확인해 드려요."
             : scene === "safety"
@@ -174,9 +191,58 @@ try {
       .waitFor();
     assert.equal(await page.getByRole("radio").count(), 0);
   }
+  await open("handoff-error");
+  await page
+    .getByRole("button", { name: "상담에서 사장님께 문의하기", exact: true })
+    .click();
+  await page.getByRole("heading", { name: "방문시간 상담" }).waitFor();
+  const handoff = page.getByRole("button", {
+    name: "희망 시간 전달",
+    exact: true,
+  });
+  assert.equal(await handoff.isDisabled(), true);
+  await page
+    .getByLabel("방문 가능한 날짜")
+    .fill(new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10));
+  await page.getByLabel("원하는 시간대").selectOption("오후");
+  await page.screenshot({
+    path: `${shots}/booking-handoff.png`,
+    fullPage: true,
+  });
+  await handoff.click();
+  await page
+    .getByRole("alert")
+    .getByText(/사장님 상담은 요청됐지만/)
+    .waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: "희망 시간을 전달했어요" }).count(),
+    0,
+  );
+  await handoff.click();
+  await page.getByRole("heading", { name: "희망 시간을 전달했어요" }).waitFor();
+  await page
+    .getByText("아직 방문 예약은 확정되지 않았어요.", { exact: true })
+    .waitFor();
+  await page.getByText(/희망 시간 전달 1회/).waitFor();
+  await page.screenshot({
+    path: `${shots}/booking-handoff-sent.png`,
+    fullPage: true,
+  });
+  await open("loading");
+  await page.getByText(/업체 일정과 이동시간을 확인하고 있어요/).waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "선택한 시간 확인", exact: true })
+      .isDisabled(),
+    true,
+  );
+  await page.screenshot({
+    path: `${shots}/booking-loading.png`,
+    fullPage: true,
+  });
   await open("load-error");
   await page
-    .getByRole("button", { name: "가능시간 다시 불러오기", exact: true })
+    .getByRole("button", { name: "다시 불러오기", exact: true })
     .click();
   await page.getByRole("radio").first().waitFor();
   await open("notification");

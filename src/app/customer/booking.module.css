@@ -1,5 +1,13 @@
 .content {
   gap: 16px;
+  padding-bottom: 24px;
+}
+.reviewContent,
+.resultContent {
+  padding-top: 24px;
+}
+.resultContent {
+  gap: 24px;
 }
 .content h2 {
   color: var(--ink);
@@ -7,8 +15,12 @@
   line-height: 1.4;
   text-wrap: balance;
 }
+.requestTitle h2 {
+  font-size: 18px;
+}
 .title,
 .group,
+.manageGroup,
 .verification {
   display: grid;
   gap: 8px;
@@ -16,7 +28,7 @@
 .group {
   gap: 16px;
 }
-.group h3 {
+:is(.group, .manageGroup) h3 {
   margin: 0;
   font-size: 16px;
 }
@@ -27,7 +39,7 @@
   display: grid;
   gap: 8px;
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid #eeeeef;
   border-radius: 12px;
   padding: 16px;
 }
@@ -49,13 +61,17 @@
 }
 .summaryAddress span {
   display: block;
+  margin-bottom: 2px;
+}
+.summaryAddress .summaryLabel {
+  font-size: 12px;
 }
 .summaryMeta {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid #eeeeef;
   padding-top: 8px;
   font-size: 13px;
 }
@@ -68,12 +84,13 @@
 .dates button {
   display: grid;
   place-content: center;
+  gap: 2px;
   border: 1px solid transparent;
   border-radius: 10px;
   min-width: 0;
   min-height: 57px;
   padding: 4px 1px;
-  background: #f4f4f5;
+  background: #f7f7f8;
   color: var(--ink);
 }
 .dates button small {
@@ -149,12 +166,74 @@
 .selection {
   display: grid;
   gap: 8px;
-  background: #f4f4f5;
+  background: #f7f7f8;
   padding: 16px;
   border-radius: 12px;
 }
+.notice :is(strong, p),
+.infoNotice {
+  font-size: 14px;
+}
+.notice.warn {
+  background: var(--selection-surface);
+  border-radius: 14px;
+}
+.summary .requestBadge {
+  justify-self: start;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--selection-surface);
+  color: #853600;
+  font-size: 12px;
+  font-weight: 700;
+}
+.requestFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 13px;
+}
+.requestFields :is(input, select) {
+  padding-inline: 8px;
+}
+.requestValues {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 14px;
+}
+.requestValues dt {
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+.requestValues dd {
+  margin: 0;
+  font-weight: 500;
+}
+.requestValues dd + dt {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #eeeeef;
+}
+.infoNotice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7f7f8;
+}
+.infoNotice > span {
+  flex: none;
+  color: var(--secondary);
+  font-size: 18px;
+  line-height: 1.2;
+}
 .selection {
   background: #fff6e6;
+  gap: 12px;
+  border-radius: 14px;
   font-size: 14px;
 }
 .selection > div {
@@ -163,35 +242,45 @@
   justify-content: space-between;
   gap: 4px 12px;
 }
+.selection > div strong:first-child {
+  font-size: 13px;
+}
+.selection > div strong:last-child {
+  font-size: 16px;
+}
 .selection p {
   color: var(--ink);
+  font-size: 13px;
 }
 .options {
   display: grid;
-  gap: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+  gap: 4px;
+  border-top: 1px solid #eeeeef;
   font-size: 14px;
 }
-.options summary {
-  display: list-item;
-  min-height: 44px;
-  align-content: center;
-  cursor: pointer;
-  color: #853600;
-  font-weight: 700;
+.options .textLink {
+  justify-self: start;
 }
-.options label {
-  margin-bottom: 8px;
+.textLink:not(:disabled) {
+  color: #853600;
 }
 .dateSkeleton span,
-.slotSkeleton span {
-  height: 60px;
+.slotSkeleton span,
+.headingSkeleton {
+  height: 62px;
   border-radius: 10px;
-  background: #eceded;
+  background: #eeeff0;
 }
 .slotSkeleton span {
   height: 44px;
+}
+.headingSkeleton {
+  width: 140px;
+  height: 20px;
+  border-radius: 8px;
+}
+.loading p {
+  font-size: 13px;
 }
 .loadError {
   display: grid;
@@ -203,6 +292,13 @@
 .loadError p:first-of-type {
   color: var(--ink);
   font-weight: 700;
+  font-size: 20px;
+}
+.loadError p:not(:first-of-type) {
+  font-size: 14px;
+}
+.loadError .secondary {
+  margin-top: 6px;
 }
 .secondary,
 .quiet {
@@ -215,8 +311,7 @@
   color: var(--ink);
   font-weight: 500 !important;
 }
-.secondary:hover:not(:disabled),
-.quiet {
+.secondary:hover:not(:disabled) {
   background: #f4f4f5;
 }
 .secondary:disabled {
@@ -225,6 +320,7 @@
 }
 .quiet {
   border-color: transparent;
+  background: #f7f7f8;
 }
 .textLink {
   align-self: start;
@@ -234,15 +330,32 @@
 .verification {
   gap: 12px;
 }
-.verificationButtons {
-  display: grid;
-  gap: 8px;
+.verification.withFooter {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.verifyFooter {
+  margin: auto -20px -28px;
+  z-index: 1;
 }
 .sendRow {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 142px);
+  gap: 8px;
+}
+.bookingOtp {
+  font-size: 13px;
+  gap: 8px;
+}
+.bookingOtp input:disabled,
+.verification .secondary:disabled {
+  background: #fff;
+}
+.bookingOtp input {
+  font-size: 16px;
 }
 .sendRow label {
   min-width: 0;
@@ -252,6 +365,7 @@
   padding: 0;
   background: transparent;
   border: 0;
+  font-size: 17px;
   font-weight: 700;
   color: var(--ink);
 }

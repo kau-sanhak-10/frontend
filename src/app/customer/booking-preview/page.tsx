@@ -13,7 +13,9 @@ export default async function Page({
     [
       "normal",
       "empty",
+      "loading",
       "load-error",
+      "handoff-error",
       "owner",
       "safety",
       "expired",
