@@ -168,6 +168,8 @@ function PushStateNotice({ state }: { state: PushState }) {
 const ENABLE_FAIL_TEXT = {
   DENIED:
     "알림을 허용하지 않아 켜지 못했어요. 브라우저 사이트 설정에서 알림을 허용해 주세요.",
+  PERMISSION_PENDING:
+    "알림 허용을 확인하지 못했어요. 브라우저에서 이 사이트의 알림을 허용한 뒤 다시 시도해 주세요.",
   UNSUPPORTED:
     "이 브라우저는 외부 알림을 지원하지 않아요. 앱 안 알림 목록으로 확인해 주세요.",
   UNAVAILABLE:

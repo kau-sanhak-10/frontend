@@ -103,35 +103,60 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
   return (await reg?.pushManager?.getSubscription()) ?? null;
 }
 
+async function requestNotificationPermission(): Promise<NotificationPermission> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Notification.requestPermission(),
+      new Promise<NotificationPermission>((resolve) => {
+        timer = setTimeout(() => resolve("default"), 12_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * 푸시 켜기 결과
  * - DENIED: 사장님이 브라우저 알림을 거부함
+ * - PERMISSION_PENDING: 브라우저에서 알림 허용을 확인하지 못함
  * - UNSUPPORTED: 이 브라우저는 Web Push를 못 씀
  * - UNAVAILABLE: 서버에 푸시 키가 없어 지금은 켤 수 없음
  * - FAILED: 그 밖의 문제 (다시 시도)
  */
 export type EnablePushResult =
   | { ok: true }
-  | { ok: false; code: "DENIED" | "UNSUPPORTED" | "UNAVAILABLE" | "FAILED" };
+  | {
+      ok: false;
+      code:
+        | "DENIED"
+        | "PERMISSION_PENDING"
+        | "UNSUPPORTED"
+        | "UNAVAILABLE"
+        | "FAILED";
+    };
 
 export async function enablePush(token: string): Promise<EnablePushResult> {
   if (detectPush() === "UNSUPPORTED" || detectPush() === "NEEDS_INSTALL") {
     return { ok: false, code: "UNSUPPORTED" };
   }
-  const permission =
-    Notification.permission === "granted"
-      ? "granted"
-      : await Notification.requestPermission();
-  if (permission !== "granted") return { ok: false, code: "DENIED" };
-
-  const key = await fetchPushPublicKeyLive(token);
-  if (!key.ok) {
-    return {
-      ok: false,
-      code: key.code === "UNAVAILABLE" ? "UNAVAILABLE" : "FAILED",
-    };
-  }
   try {
+    const permission =
+      Notification.permission === "default"
+        ? await requestNotificationPermission()
+        : Notification.permission;
+    if (permission === "default")
+      return { ok: false, code: "PERMISSION_PENDING" };
+    if (permission !== "granted") return { ok: false, code: "DENIED" };
+
+    const key = await fetchPushPublicKeyLive(token);
+    if (!key.ok) {
+      return {
+        ok: false,
+        code: key.code === "UNAVAILABLE" ? "UNAVAILABLE" : "FAILED",
+      };
+    }
     const reg = await navigator.serviceWorker.register(OWNER_SW_PATH, {
       scope: OWNER_SW_SCOPE,
     });
