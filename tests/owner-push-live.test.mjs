@@ -350,6 +350,72 @@ test("푸시 해제: 브라우저 해제 여부를 서버 실패와 구분한다
   }
 });
 
+test("알림 권한 응답이 멈추면 재시도할 수 있고 늦은 허용만으로는 등록하지 않는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const originalNavigator = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "navigator",
+  );
+  const pending = Promise.withResolvers();
+  globalThis.Notification = {
+    permission: "default",
+    requestPermission: () => pending.promise,
+  };
+  globalThis.window = {
+    Notification: globalThis.Notification,
+    PushManager: {},
+  };
+  const registration = {
+    pushManager: {
+      getSubscription: async () => null,
+      subscribe: async () => ({
+        toJSON: () => ({
+          endpoint: "https://fcm.googleapis.com/fcm/send/test",
+          keys: { p256dh: "p", auth: "a" },
+        }),
+      }),
+    },
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      userAgent: "Chrome Android",
+      serviceWorker: {
+        register: async () => registration,
+        ready: Promise.resolve(registration),
+      },
+    },
+  });
+  try {
+    const calls = fakeServer((call) =>
+      call.method === "GET" ? { result: { publicKey: "AQID" } } : {},
+    );
+    globalThis.Notification.permission = "denied";
+    assert.deepEqual(await enablePush("tok"), { ok: false, code: "DENIED" });
+    globalThis.Notification.permission = "default";
+    let initial;
+    void enablePush("tok").then((result) => (initial = result));
+    t.mock.timers.tick(12_000);
+    await new Promise(setImmediate);
+    assert.deepEqual(initial, { ok: false, code: "PERMISSION_PENDING" });
+    globalThis.Notification.permission = "granted";
+    pending.resolve("granted");
+    await pending.promise;
+    assert.equal(calls.length, 0);
+    assert.deepEqual(await enablePush("tok"), { ok: true });
+    assert.deepEqual(
+      calls.map(({ method }) => method),
+      ["GET", "POST"],
+    );
+  } finally {
+    delete globalThis.window;
+    delete globalThis.Notification;
+    if (originalNavigator)
+      Object.defineProperty(globalThis, "navigator", originalNavigator);
+    else delete globalThis.navigator;
+  }
+});
+
 test("서버 재등록이 실패해도 기존 브라우저 구독은 유지한다", async () => {
   const originalNavigator = Object.getOwnPropertyDescriptor(
     globalThis,
