@@ -19,6 +19,12 @@ const prefs = {
   CHANGE: true,
   CANCEL: true,
 };
+const baseNotification = {
+  eventType: "NEEDS_CHECK",
+  refType: "INQUIRY",
+  createdAt: new Date().toISOString(),
+  readAt: null,
+};
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.addInitScript(() =>
@@ -56,6 +62,26 @@ try {
         approvalStatus: "APPROVED",
         autoBookingEnabled: false,
         intakePaused: false,
+      };
+    } else if (pathname.endsWith("/owner/notifications")) {
+      result = {
+        content: [
+          { ...baseNotification, notificationId: 1, refId: 11, safety: false },
+          { ...baseNotification, notificationId: 2, refId: 12, safety: true },
+          {
+            ...baseNotification,
+            notificationId: 3,
+            refId: 13,
+            refType: "RESERVATION",
+            eventType: "RESERVATION_CONFIRMED",
+            safety: true,
+          },
+        ],
+        page: 0,
+        size: 100,
+        totalElements: 3,
+        totalPages: 1,
+        isLast: true,
       };
     } else if (pathname.endsWith("/notification-settings")) {
       if (route.request().method() === "PUT") {
@@ -95,8 +121,22 @@ try {
   assert.equal(await change.isEnabled(), true);
   assert.equal(await change.isChecked(), true);
   assert.equal(await safety.isChecked(), false);
+  await page.getByRole("link", { name: "알림으로 돌아가기" }).click();
+  const urgent = page.getByRole("region", { name: "안전 확인 요청" });
+  const ordinary = page.getByRole("region", { name: "업무 알림" });
+  await urgent.getByRole("button", { name: /문의 12번/ }).waitFor();
+  await ordinary.getByRole("button", { name: /예약 13번/ }).waitFor();
+  assert.equal(await urgent.getByRole("button").count(), 1);
+  assert.equal(
+    await ordinary.getByRole("button", { name: /문의 11번/ }).count(),
+    1,
+  );
+  assert.deepEqual(
+    await page.getByRole("heading", { level: 2 }).allTextContents(),
+    ["안전 확인 요청", "업무 알림"],
+  );
   console.log(
-    "PASS: pending save locks notification preferences and restores editing after the server acknowledgment",
+    "PASS: pending save locks edits; in-app safety alerts stay separate and first when external alerts are off",
   );
 } finally {
   finish();
