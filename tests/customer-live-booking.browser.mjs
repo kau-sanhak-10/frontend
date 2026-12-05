@@ -9,7 +9,7 @@ const { chromium } = await import(
 );
 const base = process.env.PREVIEW_BASE_URL ?? "http://127.0.0.1:35115";
 assert.equal(new URL(base).hostname, "127.0.0.1");
-const api = "http://127.0.0.1:35116";
+const api = process.env.PREVIEW_API_URL ?? "http://127.0.0.1:35116";
 const link = "b".repeat(43);
 const browser = await chromium.launch({
   channel: process.env.PLAYWRIGHT_CHANNEL || "chrome",
@@ -26,8 +26,17 @@ let purpose,
   mismatch = true;
 let version = 3;
 let ownerReview = false;
+let collecting = false;
+let emptySlots = false;
+const handoffCalls = [];
+const preferenceCalls = [];
 let recoveryListChanged = false;
 let slotReads = 0;
+let currentChange = null;
+let expireProposal = false;
+let adjustedSlot = null;
+let reservationCanceled = false;
+let sentCallback = null;
 let visit = {
   name: null,
   phone: null,
@@ -155,7 +164,64 @@ await page.route(`${api}/**`, async (route) => {
         token,
       ),
     );
-    return respond({ ...confirmed, address: "테스트 방문 주소" });
+    return respond({
+      ...confirmed,
+      address: "테스트 방문 주소",
+      ...(adjustedSlot && { ...adjustedSlot, version: 2 }),
+      ...(reservationCanceled && { status: "CANCELED", version: 3 }),
+      activeChange: currentChange,
+    });
+  }
+  if (path.startsWith("/api/v1/customer/reservations/71/")) {
+    assert.ok(
+      ["Bearer cus_lookup", "Bearer inq_test", "Bearer inq_restored"].includes(
+        token,
+      ),
+    );
+    if (path.endsWith("/addresses")) {
+      assert.equal(url.searchParams.get("query"), "변경 주소");
+      return respond({
+        addresses: [{ address: "선택한 변경 주소", lat: 37.5, lng: 126.8 }],
+      });
+    }
+    if (path.endsWith("/change-requests")) {
+      const body = req.postDataJSON();
+      assert.deepEqual(
+        body.addressChange,
+        expireProposal
+          ? undefined
+          : {
+              address: "선택한 변경 주소",
+              addressDetail: "2층",
+              lat: 37.5,
+              lng: 126.8,
+            },
+      );
+      assert.equal(body.baseVersion, 1);
+      assert.match(body.requestNote, /오후/);
+      currentChange = {
+        changeId: 13,
+        status: "REQUESTED",
+        requestNote: body.requestNote,
+      };
+      return respond(currentChange, 201);
+    }
+    if (path.endsWith("/13/accept")) {
+      assert.equal(req.postDataJSON().baseVersion, 1);
+      assert.equal(currentChange.status, "PROPOSED");
+      if (expireProposal) {
+        currentChange = null;
+        return respond(null, 409, "CHANGE_EXPIRED");
+      }
+      adjustedSlot = currentChange.proposed;
+      currentChange = null;
+      return respond({ change: { changeId: 13, status: "APPLIED" } });
+    }
+    if (path.endsWith("/cancel")) {
+      assert.equal(req.postDataJSON().version, 2);
+      reservationCanceled = true;
+      return respond({ reservationId: 71, status: "CANCELED" });
+    }
   }
   if (path === "/api/v1/customer/inquiries") {
     assert.equal(token, "Bearer cus_recovery");
@@ -188,6 +254,33 @@ await page.route(`${api}/**`, async (route) => {
     );
   }
   assert.ok(["Bearer inq_test", "Bearer inq_restored"].includes(token));
+  if (path.endsWith("/callback-requests")) {
+    sentCallback = req.postDataJSON();
+    return respond(
+      { handoffId: 22, requestType: "CALLBACK", status: "WAITING" },
+      201,
+    );
+  }
+  if (path.endsWith("/handoff-requests")) {
+    assert.equal(method, "POST");
+    assert.equal(token, "Bearer inq_test");
+    handoffCalls.push(req.postData());
+    ownerReview = true;
+    return respond({ handoffId: 43, status: "WAITING" }, 200);
+  }
+  if (
+    method === "POST" &&
+    path.endsWith("/messages") &&
+    req.postDataJSON().content?.startsWith("방문시간 상담 요청:")
+  ) {
+    assert.ok(ownerReview);
+    preferenceCalls.push(req.postDataJSON());
+    if (preferenceCalls.length === 1) return route.abort();
+    return respond(
+      { messageId: 16, aiStatus: "NONE", deliveryStatus: "SENT" },
+      201,
+    );
+  }
   if (path.endsWith("/messages"))
     return method === "POST"
       ? respond({ messageId: 3, aiStatus: "NONE", deliveryStatus: "SENT" }, 201)
@@ -234,12 +327,19 @@ await page.route(`${api}/**`, async (route) => {
   }
   if (path.endsWith("/available-slots")) {
     slotReads++;
+    assert.equal(url.searchParams.get("days"), "7");
     const next = new Date(Date.parse(url.searchParams.get("from")) + 86400_000)
       .toISOString()
       .slice(0, 10);
     return respond({
       workMinutes: 60,
-      days: [{ date: next, emptyReason: null, slots: [slot(next)] }],
+      days: [
+        {
+          date: next,
+          emptyReason: emptySlots ? "DAILY_LIMIT_REACHED" : null,
+          slots: emptySlots ? [] : [slot(next)],
+        },
+      ],
     });
   }
   if (path.endsWith("/reservations")) {
@@ -253,8 +353,20 @@ await page.route(`${api}/**`, async (route) => {
     return respond({
       inquiryId: 10,
       version,
-      status: ownerReview ? "OWNER_CHECK" : booked ? "BOOKED" : "SCHEDULING",
+      status: ownerReview
+        ? "OWNER_CHECK"
+        : booked
+          ? "BOOKED"
+          : collecting
+            ? "COLLECTING"
+            : "SCHEDULING",
       handlerMode: ownerReview ? "OWNER" : "AI",
+      nextAction:
+        ownerReview || booked
+          ? null
+          : collecting
+            ? "ASK_MORE_INFO"
+            : "CHECK_SCHEDULE",
       phoneVerified: verified,
       visitInfo: visit,
       consents: [],
@@ -266,11 +378,12 @@ await page.route(`${api}/**`, async (route) => {
 try {
   const open = () => page.goto(`${base}/customer/${link}`);
   await open();
-  await page.getByRole("checkbox", { name: /개인정보 수집/ }).check();
   await click("동의하고 문의 시작");
   await seen("상담 시작 결과를 확인하지 못했어요");
   assert.equal(
-    await page.getByRole("checkbox", { name: /개인정보 수집/ }).isChecked(),
+    await page
+      .getByRole("button", { name: "동의하고 문의 시작", exact: true })
+      .isEnabled(),
     true,
   );
   await click("동의하고 문의 시작");
@@ -281,7 +394,6 @@ try {
   assert.deepEqual(startKeys, [startKeys[0], startKeys[0]]);
   await click("메시지 보내기");
   await click("접수 내용·방문정보 확인");
-  await click("방문정보 입력·수정");
   await page.getByLabel("이름", { exact: true }).fill("테스트");
   await page.getByLabel("휴대전화", { exact: true }).fill("01000000000");
   await page.getByLabel("방문 주소", { exact: true }).fill("테스트로 10");
@@ -289,19 +401,71 @@ try {
   await click("테스트 방문 주소");
   await click("접수 내용 확인");
   await seen("방문정보가 저장됐어요");
+  collecting = true;
+  await click("상담으로 돌아가기");
+  await click("접수 내용·방문정보 확인");
+  await seen("접수 내용을 확인 중이에요");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "방문시간 선택", exact: true })
+      .isDisabled(),
+    true,
+  );
+  assert.equal(slotReads, 0);
+  collecting = false;
+  await click("예약 단계 다시 확인");
+  await page
+    .getByRole("button", { name: "방문시간 선택", exact: true })
+    .and(page.locator("button:enabled"))
+    .waitFor();
   ownerReview = true;
   await click("상담으로 돌아가기");
   await click("접수 내용·방문정보 확인");
   await page
-    .getByRole("button", { name: "방문정보 입력·수정" })
+    .getByRole("button", { name: "방문 정보 수정", exact: true })
     .and(page.locator("button:not(:disabled)"))
     .waitFor();
   assert.equal(
-    await page.getByRole("button", { name: "방문시간·예약 확인" }).count(),
-    0,
+    await page
+      .getByRole("button", { name: "방문시간 선택", exact: true })
+      .isDisabled(),
+    true,
   );
   await seen("사장님이 방문시간을 확인할 예정이에요.");
   assert.equal(slotReads, 0);
+  await click("상담으로 돌아가기");
+  ownerReview = false;
+  emptySlots = true;
+  await click("접수 내용·방문정보 확인");
+  await click("방문시간 선택");
+  await click("상담에서 사장님께 문의하기");
+  const preferredDate = new Date(Date.now() + 3 * 86400_000)
+    .toISOString()
+    .slice(0, 10);
+  await page.getByLabel("방문 가능한 날짜").fill(preferredDate);
+  await page.getByLabel("원하는 시간대").selectOption("오후");
+  await click("희망 시간 전달");
+  await seen("사장님 상담은 요청됐지만");
+  assert.equal(
+    await page.getByText("희망 시간을 전달했어요", { exact: true }).count(),
+    0,
+  );
+  await click("희망 시간 전달");
+  await seen("희망 시간을 전달했어요");
+  assert.deepEqual(handoffCalls, [null, null]);
+  assert.deepEqual(preferenceCalls, [
+    {
+      clientMsgId: preferenceCalls[0].clientMsgId,
+      content: `방문시간 상담 요청: ${preferredDate} · 오후`,
+      photoIds: [],
+    },
+    preferenceCalls[0],
+  ]);
+  assert.equal(keys.length, 0);
+  await click("상담으로 돌아가기");
+  await click("접수 내용·방문정보 확인");
+  await seen("사장님이 방문시간을 확인할 예정이에요.");
+  emptySlots = false;
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 850 });
     assert.ok(
@@ -318,9 +482,13 @@ try {
   await click("상담으로 돌아가기");
   ownerReview = false;
   await click("접수 내용·방문정보 확인");
-  await click("방문시간·예약 확인");
+  await click("방문시간 선택");
   await page.getByRole("radio").first().check();
   await click("선택한 시간 확인");
+  assert.equal(
+    await page.getByLabel("휴대전화번호").inputValue(),
+    "010-••••-0000",
+  );
   await click("인증번호 받기");
   await seen("문자를 보내지 못했어요");
   await click("인증번호 받기");
@@ -332,6 +500,20 @@ try {
     fullPage: true,
   });
   await click("인증번호 확인");
+  await seen("인증 완료");
+  ownerReview = true;
+  await click("이 시간으로 예약 확정");
+  await seen("사장님이 직접 확인 중인 문의예요");
+  assert.equal(keys.length, 0);
+  await click("상담으로 돌아가기");
+  await click("접수 내용·방문정보 확인");
+  await seen("사장님이 방문시간을 확인할 예정이에요.");
+  await click("상담으로 돌아가기");
+  ownerReview = false;
+  await click("접수 내용·방문정보 확인");
+  await click("방문시간 선택");
+  await page.getByRole("radio").first().check();
+  await click("선택한 시간 확인");
   await click("이 시간으로 예약 확정");
   await click("예약 결과 다시 확인");
   await seen("방문 예약이 확정됐어요");
@@ -341,12 +523,82 @@ try {
   await open();
   await click("내 문의");
   await click("기존 예약 조회");
+  await page
+    .getByRole("heading", { name: "휴대전화 번호를 확인해 주세요" })
+    .waitFor();
   await page.getByLabel("휴대전화번호").fill("010-0000-0000");
   await click("인증번호 받기");
   await otp();
   await click("인증번호 확인");
+  await page.getByRole("heading", { name: "내 예약을 확인해요" }).waitFor();
+  await page.screenshot({
+    path: `${shots}/figma-c21-lookup.png`,
+    fullPage: true,
+  });
   await page.getByRole("button", { name: /· 확정/ }).click();
   await seen("테스트 방문 주소");
+  await click("예약 변경 요청");
+  await page.getByRole("heading", { name: "예약을 변경할까요?" }).waitFor();
+  await page.screenshot({
+    path: `${shots}/figma-c10-change-request.png`,
+    fullPage: true,
+  });
+  await page.getByLabel("희망 시간대").fill("오후 2시");
+  await page.getByText("방문 주소도 변경할까요?", { exact: true }).click();
+  await page.getByLabel("변경할 방문주소 (선택)").fill("변경 주소");
+  await click("주소 검색");
+  await click("선택한 변경 주소 선택");
+  await page.getByLabel("상세주소 (선택)").fill("2층");
+  await click("변경 요청 보내기");
+  await seen("기존 방문시간이 유지돼요");
+  await seen("10:00");
+  await page.screenshot({
+    path: `${shots}/figma-c12-change-pending.png`,
+    fullPage: true,
+  });
+  const nextDay = new Date(Date.now() + 2 * 86400_000)
+    .toISOString()
+    .slice(0, 10);
+  currentChange = {
+    ...currentChange,
+    status: "PROPOSED",
+    expiresAt: expires,
+    proposed: {
+      startAt: `${nextDay}T14:00:00+09:00`,
+      endAt: `${nextDay}T15:00:00+09:00`,
+      address: "선택한 변경 주소 2층",
+    },
+  };
+  await click("제안 상태 다시 확인");
+  await seen("제안 시간:");
+  await seen("10:00");
+  const proposal = currentChange;
+  await page.screenshot({
+    path: `${shots}/figma-c24-address-proposal.png`,
+    fullPage: true,
+  });
+  expireProposal = true;
+  await click("주소·시간 변경 수락");
+  await seen("최신 예약을 확인한 뒤");
+  assert.equal(adjustedSlot, null);
+  await click("최신 예약 다시 확인");
+  await seen("새 희망 시간을 골라 주세요");
+  await page.getByRole("button", { name: "다시 변경 요청 보내기" }).waitFor();
+  await page.screenshot({
+    path: `${shots}/figma-c20-expired.png`,
+    fullPage: true,
+  });
+  await page.getByLabel("희망 시간대").fill("오후 3시");
+  await click("다시 변경 요청 보내기");
+  await seen("기존 방문시간이 유지돼요");
+  expireProposal = false;
+  currentChange = proposal;
+  await click("제안 상태 다시 확인");
+  await click("주소·시간 변경 수락");
+  await seen("14:00");
+  await seen("주소와 시간이 변경됐어요");
+  await seen("이전 방문주소: 테스트 방문 주소");
+  await page.getByText("선택한 변경 주소 2층", { exact: true }).waitFor();
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 850 });
     assert.ok(
@@ -376,18 +628,53 @@ try {
   assert.equal(await closed.isDisabled(), true);
   await page.getByRole("button", { name: /온수가 안 나와요/ }).click();
   await seen("복구된 테스트 대화입니다");
+  await click("전화 회신 요청");
+  await page.getByRole("dialog", { name: "사장님 연락받기" }).waitFor();
+  const callbackPhone = page.getByLabel("회신받을 휴대전화번호");
+  await callbackPhone.and(page.locator("input:not(:disabled)")).waitFor();
+  assert.equal(await page.getByLabel("회신받을 이름").inputValue(), "테스트");
+  assert.equal(await callbackPhone.inputValue(), "01000000000");
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.screenshot({
+    path: `${shots}/figma-c16-callback.png`,
+    fullPage: true,
+  });
+  await callbackPhone.fill("010-0000-1111");
+  await click("전화 회신 요청 보내기");
+  await seen("전화 회신을 요청했어요");
+  await seen("복구된 테스트 대화입니다");
+  assert.deepEqual(sentCallback, { name: "테스트", phone: "01000001111" });
+  assert.equal(visit.phone, "01000000000");
   ownerReview = true;
   const readsBeforeLookup = slotReads;
   await click("접수 내용·방문정보 확인");
-  await click("방문시간·예약 확인");
-  await click("기존 예약 확인");
-  await seen("방문 예약이 확정됐어요");
+  await click("내 예약");
+  await page.getByRole("heading", { name: "예약 상세" }).waitFor();
+  await seen("14:00");
   await page.getByText("71", { exact: true }).waitFor();
+  await click("예약 취소");
+  await click("예약 유지");
+  assert.equal(reservationCanceled, false);
+  await click("예약 취소");
+  await page
+    .getByRole("heading", { name: "이 방문 예약을 취소할까요?" })
+    .waitFor();
+  await page.screenshot({
+    path: `${shots}/figma-c22-cancel.png`,
+    fullPage: true,
+  });
+  await click("예약 취소하기");
+  await seen("예약이 취소됐어요.");
+  await page.getByText("취소된 예약", { exact: true }).waitFor();
+  await page.screenshot({
+    path: `${shots}/figma-c23-canceled.png`,
+    fullPage: true,
+  });
   assert.equal(slotReads, readsBeforeLookup);
   assert.equal(keys.length, 2);
   assert.deepEqual(issues, []);
   console.log(
-    "PASS: owner review hides new booking; existing reservation stays readable; booking, SMS errors, retry, lookup, and recovery.",
+    "PASS: AI stage gates, owner handoff, booking, SMS retry, recovery, callback, reservation change and cancellation.",
   );
 } finally {
   await browser.close();

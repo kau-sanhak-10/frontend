@@ -54,7 +54,10 @@ try {
     await setTimeout(200);
   }
   assert.ok(ready, logs);
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+  });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
   });
@@ -75,7 +78,6 @@ try {
   }
   async function goVisit(query = "") {
     await open(query);
-    await page.getByLabel("개인정보 수집·이용 동의").check();
     await page.getByRole("button", { name: "동의하고 문의 시작" }).click();
     await page.getByRole("button", { name: "방문정보 화면 확인" }).click();
     await page.getByLabel("이름", { exact: true }).waitFor();
@@ -96,21 +98,15 @@ try {
     );
   }
   await open();
-  assert.equal(await page.locator("input:not([type=checkbox])").count(), 0);
+  assert.equal(await page.locator("input").count(), 0);
   assert.equal(
     await page
       .getByText("화면 확인용 · 실제 접수·저장·문자 인증은 하지 않아요.")
       .count(),
     1,
   );
-  await page.getByRole("button", { name: "동의하고 문의 시작" }).click();
-  await page.locator('main [role="alert"]').waitFor();
-  assert.match(
-    await page.locator('main [role="alert"]').innerText(),
-    /동의해 주세요/,
-  );
-  results.push("필수 동의 전 개인정보 입력·상담 시작 차단");
-  await page.getByLabel("개인정보 수집·이용 동의").check();
+  assert.equal(await page.getByText("방문정보 화면 확인").count(), 0);
+  results.push("첫 화면에서 별도 입력 없이 동의 CTA 전까지 접수하지 않음");
   await page
     .getByRole("button", { name: "수집 항목·이용 목적·보관 기간 보기" })
     .click();
@@ -121,12 +117,17 @@ try {
     path: path.join(output, "mobile-terms.png"),
     fullPage: true,
   });
+  const photoConsent = page.getByLabel("사진 수집·분석 동의 (선택)");
+  assert.equal(await photoConsent.isChecked(), false);
+  await photoConsent.check();
   await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
-  assert.equal(
-    await page.getByLabel("개인정보 수집·이용 동의").isChecked(),
-    true,
-  );
-  results.push("동의 상세·복귀 후 선택 유지");
+  await page
+    .getByRole("button", { name: "수집 항목·이용 목적·보관 기간 보기" })
+    .click();
+  assert.equal(await photoConsent.isChecked(), true);
+  await photoConsent.uncheck();
+  await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
+  results.push("동의 상세·선택적 사진 동의 복귀 후에도 유지");
   await page.screenshot({
     path: path.join(output, "mobile-entry.png"),
     fullPage: true,
@@ -165,6 +166,13 @@ try {
     fullPage: false,
   });
   await page.getByRole("button", { name: "접수 내용 확인" }).click();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "접수 내용 확인 중", exact: true })
+      .isDisabled(),
+    true,
+  );
+  await page.getByText(/주소와 서비스 지역을 확인하고 있어요/).waitFor();
   await page
     .getByRole("heading", { name: "입력한 방문정보", exact: true })
     .waitFor();
@@ -232,14 +240,13 @@ try {
   }
   results.push("통신 실패·주소 확인 실패·서비스 지역 밖에서 입력 유지");
   await open("?fail=start");
-  await page.getByLabel("개인정보 수집·이용 동의").check();
   await page.getByRole("button", { name: "동의하고 문의 시작" }).click();
   await page.locator('main [role="alert"]').waitFor();
   assert.equal(
-    await page.getByLabel("개인정보 수집·이용 동의").isChecked(),
+    await page.getByRole("button", { name: "동의하고 문의 시작" }).isEnabled(),
     true,
   );
-  results.push("상담 시작 실패 시 동의 유지·재시도 가능");
+  results.push("상담 시작 실패 시 다시 시작 가능");
   for (const [state, expected] of [
     ["invalid", "사용할 수 없는 접수 링크예요"],
     ["paused", "지금은 새 문의를 받고 있지 않아요"],

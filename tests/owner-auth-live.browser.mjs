@@ -37,6 +37,8 @@ try {
     createdAt,
   };
   let logoutAttempts = 0;
+  let withdrawalAttempts = 0;
+  let verificationSends = 0;
   let businessWrites = 0;
   let business = {
     businessName: owner.businessName,
@@ -78,6 +80,12 @@ try {
           purpose: "OWNER_LOGIN",
           phone: "01000000000",
         });
+        if (++verificationSends === 2)
+          return reply(
+            { retryAfterSeconds: 54 },
+            429,
+            "VERIFICATION_RESEND_TOO_SOON",
+          );
         return reply(
           {
             verificationId: 101,
@@ -105,6 +113,20 @@ try {
           phone: "01000000000",
           autoBookingEnabled,
           intakePaused,
+        });
+      case "POST /api/v1/owner/withdrawal-requests":
+        assert.equal(request.headers().authorization, "Bearer own_test");
+        assert.deepEqual(request.postDataJSON(), { verificationId: 101 });
+        if (++withdrawalAttempts === 1)
+          return reply(
+            { openInquiries: 1, activeReservations: 2 },
+            422,
+            "WITHDRAWAL_BLOCKED",
+          );
+        return reply({
+          ownerId: 42,
+          status: "WITHDRAWN",
+          withdrawnAt: createdAt,
         });
       case "GET /api/v1/owner/business":
         assert.equal(request.headers().authorization, "Bearer own_test");
@@ -487,6 +509,51 @@ try {
     await page.evaluate(() => sessionStorage.getItem("ilro.owner.session")),
     null,
   );
+  await page.evaluate(
+    (session) => {
+      sessionStorage.setItem("ilro.owner.session", JSON.stringify(session));
+    },
+    {
+      accessToken: "own_test",
+      expiresAt: Date.now() + 600_000,
+      name: "테스트",
+      loginPhone: "01000000000",
+      businessName: owner.businessName,
+      businessPhone: "01000000000",
+    },
+  );
+  await page.goto(`${base}/owner/account`);
+  await page.getByRole("button", { name: "회원 탈퇴 안내" }).click();
+  const withdrawPanel = page.getByRole("region", { name: "회원 탈퇴" });
+  await withdrawPanel.getByRole("button", { name: "인증번호 받기" }).click();
+  await withdrawPanel
+    .getByRole("alert")
+    .filter({ hasText: "1분 후에 다시 받아 주세요." })
+    .waitFor();
+  await withdrawPanel.getByRole("button", { name: "인증번호 받기" }).click();
+  await withdrawPanel.getByLabel("문자 인증번호").fill("123456");
+  await withdrawPanel.getByRole("button", { name: "인증번호 확인" }).click();
+  const confirmWithdrawal = withdrawPanel.getByRole("button", {
+    name: "회원 탈퇴 확정",
+  });
+  await confirmWithdrawal.waitFor();
+  assert.equal(withdrawalAttempts, 0);
+  await confirmWithdrawal.click();
+  await withdrawPanel
+    .getByRole("alert")
+    .filter({ hasText: "미처리 문의 1건, 진행 중 방문 2건" })
+    .waitFor();
+  assert.notEqual(
+    await page.evaluate(() => sessionStorage.getItem("ilro.owner.session")),
+    null,
+  );
+  await confirmWithdrawal.click();
+  await page.waitForURL("**/owner/login?reason=withdrawn");
+  await page.getByText("회원 탈퇴가 처리됐어요.").waitFor();
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("ilro.owner.session")),
+    null,
+  );
   await page.evaluate(() => {
     sessionStorage.setItem(
       "ilro.owner.session",
@@ -505,7 +572,7 @@ try {
   await page.getByRole("button", { name: "인증번호 받기" }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: owner verification/details, PWA guide and expired launch, settings save/retry/reload, lost-response reconciliation, conflict-safe edits and logout",
+    "PASS: owner verification/details, PWA guide, conflict-safe settings, logout, withdrawal reauthentication, open-work block and confirmed withdrawal",
   );
 } finally {
   await browser.close();

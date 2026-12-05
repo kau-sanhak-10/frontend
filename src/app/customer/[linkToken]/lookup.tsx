@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, requestApi } from "@/lib/api";
 import { getCustomerVisitInfo } from "@/lib/customer-api";
+import { workCategories } from "@/lib/owner-settings";
 import { getCustomerReservation } from "@/lib/customer-booking-api";
 import {
   formatVisit,
@@ -20,21 +22,32 @@ import {
 } from "@/lib/customer-verification";
 import CustomerVerificationForm from "../customer-verification-form";
 import styles from "../intake.module.css";
+import ReservationDetails from "./reservation-details";
+import ui from "./reservation.module.css";
 
 type Restored = InquiryAccess & { expiresAt: string; photoConsent: boolean };
 type Session = { accessToken: string; expiresAt: string };
-type Item = { id: number; label: string; date: string; readOnly?: boolean };
+type Item = {
+  id: number;
+  label: string;
+  date: string;
+  endAt?: string;
+  work?: string;
+  readOnly?: boolean;
+};
 
 export default function CustomerLookup({
   linkToken,
   bookingEnabled,
   recoveryEnabled,
+  businessName,
   onBack,
   onRestore,
 }: {
   linkToken: string;
   bookingEnabled: boolean;
   recoveryEnabled: boolean;
+  businessName?: string;
   onBack: () => void;
   onRestore: (value: Restored) => void;
 }) {
@@ -152,7 +165,15 @@ export default function CustomerLookup({
             return {
               id: row.reservationId,
               date: row.startAt,
+              endAt: row.endAt,
               label: reservationStatuses[row.status],
+              work:
+                typeof row.workCategory === "string" &&
+                Object.hasOwn(workCategories, row.workCategory)
+                  ? workCategories[
+                      row.workCategory as keyof typeof workCategories
+                    ]
+                  : undefined,
             };
           throw new Error("목록을 확인하지 못했어요.");
         });
@@ -192,53 +213,122 @@ export default function CustomerLookup({
     setItems(null);
     setError("");
   }
+  function recoverInquiry() {
+    setDetail(null);
+    setSession(null);
+    setItems(null);
+    setError("");
+    setPurpose("INQUIRY_ACCESS");
+  }
+
+  if (session && detail)
+    return (
+      <ReservationDetails
+        key={detail.reservationId}
+        detail={detail}
+        token={session.accessToken}
+        businessName={businessName}
+        onBack={back}
+        onDone={back}
+        onConsultation={recoveryEnabled ? recoverInquiry : undefined}
+        onChange={(value) => {
+          setDetail(value);
+          setItems(
+            (previous) =>
+              previous?.map((item) =>
+                item.id === value.reservationId
+                  ? {
+                      ...item,
+                      date: value.startAt,
+                      endAt: value.endAt,
+                      label: reservationStatuses[value.status],
+                    }
+                  : item,
+              ) ?? null,
+          );
+        }}
+        onBusy={setBusy}
+        onExpired={() => {
+          setSession(null);
+          setItems(null);
+          setDetail(null);
+          setError("조회 권한을 확인할 수 없어요. 다시 인증해 주세요.");
+        }}
+      />
+    );
+
   return (
     <main className={styles.shell}>
       <header className={styles.header}>
-        <button className={styles.textButton} disabled={busy} onClick={back}>
-          이전
+        <button
+          type="button"
+          className={styles.back}
+          aria-label="이전"
+          disabled={busy}
+          onClick={back}
+        >
+          <Image src="/customer/back.svg" width={22} height={22} alt="" />
         </button>
-        <h1>
-          {detail
-            ? "예약 상세"
-            : purpose === "INQUIRY_ACCESS"
-              ? "내 상담"
-              : purpose
-                ? "내 예약"
-                : "기존 상담·예약 조회"}
-        </h1>
+        <h1>{session ? "내 상담·예약" : "상담·예약 다시 찾기"}</h1>
       </header>
-      <section className={styles.content} aria-busy={busy}>
+      <section
+        className={`${styles.content} ${ui.pageContent}`}
+        aria-busy={busy}
+      >
         {error && (
           <p role="alert" className={styles.error}>
             {error}
           </p>
         )}
         {!purpose ? (
-          <>
-            <button
-              className={styles.primary}
-              onClick={() => setPurpose("INQUIRY_ACCESS")}
-            >
-              기존 상담 이어가기
-            </button>
-            <button
-              className={styles.textButton}
-              onClick={() => setPurpose("RESERVATION_LOOKUP")}
-            >
-              기존 예약 조회
-            </button>
-          </>
+          <div className={ui.lookup}>
+            <div className={ui.heading}>
+              <h2>어떤 내역을 찾을까요?</h2>
+              <p>이 업체에 남긴 내역을 휴대전화로 확인할 수 있어요.</p>
+            </div>
+            <div className={ui.list}>
+              <button
+                type="button"
+                className={ui.lookupCard}
+                aria-label="기존 상담 이어가기"
+                onClick={() => setPurpose("INQUIRY_ACCESS")}
+              >
+                <strong>기존 상담 이어가기</strong>
+                <small>전에 나눈 문답과 사진을 이어서 확인해요.</small>
+              </button>
+              <button
+                type="button"
+                className={ui.lookupCard}
+                aria-label="기존 예약 조회"
+                onClick={() => setPurpose("RESERVATION_LOOKUP")}
+              >
+                <strong>기존 예약 조회</strong>
+                <small>방문 시간과 예약 변경 내역을 확인해요.</small>
+              </button>
+            </div>
+          </div>
         ) : !session ? (
-          <>
-            <p>
-              휴대전화번호를 인증하면 이 업체에 남긴{" "}
-              {purpose === "INQUIRY_ACCESS" ? "본인 상담" : "본인 예약"}을 볼 수
-              있어요.
-            </p>
+          <div className={ui.lookup}>
+            <div className={ui.heading}>
+              <h2>휴대전화 번호를 확인해 주세요</h2>
+              <p>상담할 때 남긴 번호로 본인을 확인해요.</p>
+            </div>
+            <div className={ui.scope}>
+              <strong className={ui.status}>
+                {purpose === "INQUIRY_ACCESS"
+                  ? "기존 상담 이어가기"
+                  : "기존 예약 조회"}
+              </strong>
+              <p>
+                {purpose === "INQUIRY_ACCESS" && bookingEnabled
+                  ? "예약을 찾는 경우에는 ‘기존 예약 조회’에서 인증해요."
+                  : `인증하면 이 업체에 남긴 본인 ${purpose === "INQUIRY_ACCESS" ? "상담" : "예약"} 내역만 보여요.`}
+              </p>
+            </div>
             <CustomerVerificationForm
               key={purpose}
               target={{ purpose, linkToken }}
+              confirmInFooter
               onVerified={(result) => {
                 if (
                   !("accessToken" in result) ||
@@ -250,44 +340,105 @@ export default function CustomerLookup({
                 void load(result);
               }}
             />
-          </>
-        ) : detail ? (
-          <dl className={styles.review}>
-            <dt>예약번호</dt>
-            <dd>{detail.reservationId}</dd>
-            <dt>방문시간</dt>
-            <dd>
-              {formatVisit(detail.startAt)} ~ {formatVisit(detail.endAt, true)}
-            </dd>
-            <dt>방문주소</dt>
-            <dd>{detail.address}</dd>
-            <dt>예약 상태</dt>
-            <dd>{reservationStatuses[detail.status]}</dd>
-          </dl>
+          </div>
         ) : (
-          <>
+          <div className={ui.lookup}>
+            <div className={ui.heading}>
+              <h2>
+                {purpose === "INQUIRY_ACCESS"
+                  ? "어떤 상담을 이어볼까요?"
+                  : "내 예약을 확인해요"}
+              </h2>
+              <p>
+                {businessName ?? "이 업체"}에 남긴 본인{" "}
+                {purpose === "INQUIRY_ACCESS" ? "상담" : "예약"}만 보여요.
+              </p>
+            </div>
             {busy && <p role="status">불러오고 있어요…</p>}
             {items?.length === 0 && <p>조회할 수 있는 내역이 없어요.</p>}
-            {items?.map((item) => (
-              <button
-                key={item.id}
-                className={styles.textButton}
-                disabled={busy || item.readOnly}
-                onClick={() => void load(session, item.id)}
-              >
-                {formatVisit(item.date)} · {item.label}
-              </button>
-            ))}
+            {!!items?.length && (
+              <div className={ui.list}>
+                {items.map((item) =>
+                  purpose === "RESERVATION_LOOKUP" ? (
+                    <article key={item.id} className={ui.listReservation}>
+                      <span
+                        className={ui.badge}
+                        data-confirmed={item.label === "확정" || undefined}
+                      >
+                        예약 {item.label}
+                      </span>
+                      <strong className={ui.time}>
+                        {formatVisit(item.date)}
+                        {item.endAt && `–${formatVisit(item.endAt, true)}`}
+                      </strong>
+                      {(item.work || businessName) && (
+                        <p>
+                          {[item.work, businessName]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      )}
+                      <div className={ui.cardAction}>
+                        <button
+                          className={ui.secondary}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void load(session, item.id)}
+                          aria-label={`예약 상세 보기 · ${formatVisit(item.date)} · ${item.label}`}
+                        >
+                          예약 상세 보기
+                        </button>
+                      </div>
+                    </article>
+                  ) : (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={ui.lookupCard}
+                      aria-label={formatVisit(item.date) + " · " + item.label}
+                      disabled={busy || item.readOnly}
+                      onClick={() => void load(session, item.id)}
+                    >
+                      <strong>{item.label}</strong>
+                      <small>최근 상담 · {formatVisit(item.date)}</small>
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
             {items === null && error && (
               <button
-                className={styles.textButton}
+                className={ui.secondary}
                 disabled={busy}
                 onClick={() => void load(session)}
               >
                 목록 다시 불러오기
               </button>
             )}
-          </>
+            {purpose === "RESERVATION_LOOKUP" && recoveryEnabled && (
+              <div className={ui.recoverySwitch}>
+                <p>상담을 이어서 하고 싶나요?</p>
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  disabled={busy}
+                  onClick={recoverInquiry}
+                >
+                  기존 상담 이어가기
+                </button>
+              </div>
+            )}
+            <div className={ui.sticky}>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={busy}
+                onClick={back}
+              >
+                돌아가기
+              </button>
+            </div>
+          </div>
         )}
       </section>
     </main>

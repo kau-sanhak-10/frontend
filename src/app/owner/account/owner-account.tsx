@@ -8,6 +8,7 @@ import { useLoad } from "../_components/use-load";
 import styles from "../_components/owner-auth.module.css";
 import { ApiError } from "@/lib/api";
 import { getOwnerMe, logoutOwner, type OwnerMe } from "@/lib/owner-auth/api";
+import { unsubscribeBeforeLogout } from "@/lib/owner-work/push";
 import { formatPhone, maskPhone } from "@/lib/owner-auth/phone";
 import {
   clearSession,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/owner-auth/session";
 import { useOwnerSession } from "@/lib/owner-auth/use-owner-session";
 import type { LoadResult } from "@/lib/owner-inquiries/types";
+import { OwnerWithdrawal } from "./owner-withdrawal";
 
 const NAME_MAX = 20;
 
@@ -95,6 +97,8 @@ function LiveAccount({ token }: { token: string }) {
     setBusy(true);
     setError("");
     try {
+      // 같은 기기로 다른 사람이 로그인해도 이전 사장님 알림이 오지 않게 먼저 구독을 지웁니다. (B-27)
+      await unsubscribeBeforeLogout(token);
       await logoutOwner(token);
       clearSession();
       router.replace("/owner/login?reason=logout");
@@ -158,6 +162,18 @@ function LiveAccount({ token }: { token: string }) {
       >
         로그아웃
       </button>
+      {result?.ok && (
+        <OwnerWithdrawal
+          key={result.data.ownerId}
+          token={token}
+          ownerId={result.data.ownerId}
+          phone={result.data.phone}
+          onSuccess={() => {
+            clearSession();
+            router.replace("/owner/login?reason=withdrawn");
+          }}
+        />
+      )}
     </main>
   );
 }

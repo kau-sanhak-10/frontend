@@ -61,10 +61,13 @@ async function readInquiry(
     version: number;
     status?: unknown;
     handlerMode?: unknown;
+    nextAction?: unknown;
     visitInfo?: unknown;
     phoneVerified?: unknown;
     consents?: unknown;
     reservation?: { reservationId?: unknown } | null;
+    handoff?: { createdAt?: unknown } | null;
+    createdAt?: unknown;
   }>(path, options);
   if (
     value?.inquiryId !== inquiryId ||
@@ -73,6 +76,29 @@ async function readInquiry(
   )
     throw new Error("Invalid inquiry version");
   return value;
+}
+
+export async function getCustomerConsultationState(
+  inquiryId: number,
+  token: string,
+  signal: AbortSignal,
+) {
+  const { path, headers } = inquiryAccess(inquiryId, token);
+  const data = await readInquiry(path, inquiryId, { headers, signal });
+  const requestedAt = data.handoff?.createdAt ?? data.createdAt;
+  return {
+    requestsPhoto:
+      data.status === "COLLECTING" &&
+      data.handlerMode === "AI" &&
+      data.nextAction === "REQUEST_IMAGE",
+    waitingForOwner: data.status === "OWNER_CHECK",
+    requestedAt:
+      typeof requestedAt === "string" &&
+      Number.isFinite(Date.parse(requestedAt))
+        ? requestedAt
+        : undefined,
+    appointmentUnknown: data.reservation === null,
+  };
 }
 
 export async function getCustomerInquiryVersion(
@@ -98,6 +124,10 @@ export async function searchCustomerAddresses(
     `${path}/addresses?${new URLSearchParams({ query })}`,
     { headers, signal },
   );
+  return readCustomerAddresses(response);
+}
+
+export function readCustomerAddresses(response: { addresses?: unknown }) {
   if (!Array.isArray(response?.addresses))
     throw new Error("주소 검색 결과를 확인하지 못했어요.");
   return response.addresses.map((value) => {
@@ -153,17 +183,21 @@ export async function getCustomerVisitInfo(
     Math.abs(value.lng) <= 180
       ? { lat: value.lat, lng: value.lng }
       : null;
-  const schedulingStage =
+  const openStage =
     data.status === "COLLECTING" || data.status === "SCHEDULING";
   return {
     version: data.version,
     bookingStage:
       data.status === "OWNER_CHECK" ||
-      (schedulingStage && data.handlerMode === "OWNER")
+      (openStage && data.handlerMode === "OWNER")
         ? ("owner-review" as const)
-        : schedulingStage && data.handlerMode === "AI"
+        : data.status === "SCHEDULING" &&
+            data.handlerMode === "AI" &&
+            data.nextAction === "CHECK_SCHEDULE"
           ? ("candidate" as const)
-          : null,
+          : openStage && data.handlerMode === "AI"
+            ? ("collecting" as const)
+            : null,
     phoneVerified: data.phoneVerified === true,
     photoConsent:
       Array.isArray(data.consents) && data.consents.includes("PHOTO"),
@@ -513,6 +547,21 @@ export async function getCustomerIntake(
   return { business, available: value.intakeAvailable };
 }
 
+function photoStorageUrl(value: unknown) {
+  const url = typeof value === "string" ? URL.parse(value) : null;
+  return url &&
+    url.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    !url.hash &&
+    /^(?:[a-z0-9.-]+\.)?s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/.test(
+      url.hostname,
+    )
+    ? url
+    : null;
+}
+
 export function createCustomerPhotoUploader(inquiryId: number, token: string) {
   const { path, headers } = inquiryAccess(inquiryId, token);
   type Ticket = {
@@ -541,7 +590,7 @@ export function createCustomerPhotoUploader(inquiryId: number, token: string) {
         body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
         signal: AbortSignal.timeout(30_000),
       });
-      const url = URL.parse(value?.uploadUrl ?? "");
+      const url = photoStorageUrl(value?.uploadUrl);
       const expires = Date.parse(value?.expiresAt);
       const uploadHeaders = new Headers(value?.headers);
       if (
@@ -550,14 +599,6 @@ export function createCustomerPhotoUploader(inquiryId: number, token: string) {
         value.photoId <= 0 ||
         value.method !== "PUT" ||
         !url ||
-        url.protocol !== "https:" ||
-        url.username ||
-        url.password ||
-        url.port ||
-        url.hash ||
-        !/^(?:[a-z0-9.-]+\.)?s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/.test(
-          url.hostname,
-        ) ||
         !(expires > Date.now()) ||
         [...uploadHeaders.keys()].some((key) => key !== "content-type") ||
         (uploadHeaders.has("content-type") &&
@@ -627,6 +668,36 @@ export function createCustomerPhotoUploader(inquiryId: number, token: string) {
   }
 
   return { upload, cancel };
+}
+
+export async function getCustomerMessagePhotos(
+  inquiryId: number,
+  token: string,
+  photoIds: number[],
+  signal: AbortSignal,
+) {
+  const { path, headers } = inquiryAccess(inquiryId, token);
+  const ids = new Set(photoIds);
+  if (
+    !ids.size ||
+    ids.size > 10 ||
+    [...ids].some((id) => !Number.isSafeInteger(id) || id <= 0)
+  )
+    throw new Error("Invalid customer photo IDs");
+  const value = await requestApi<{
+    photos: { photoId: number; url: string; expiresAt: string }[];
+  }>(`${path}/photos?ids=${[...ids].join(",")}`, { signal, headers });
+  if (!Array.isArray(value?.photos)) throw new Error("Invalid customer photos");
+  return value.photos.flatMap((photo) => {
+    const url = photoStorageUrl(photo?.url);
+    if (
+      !ids.has(photo?.photoId) ||
+      !url ||
+      !(Date.parse(photo.expiresAt) > Date.now())
+    )
+      return [];
+    return [{ id: photo.photoId, url: url.href, name: "상담에 보낸 사진" }];
+  });
 }
 
 export async function getCustomerMessages(
@@ -742,6 +813,40 @@ export async function requestCustomerHandoff(inquiryId: number, token: string) {
     !["WAITING", "IN_PROGRESS"].includes(result.status)
   )
     throw new Error("Invalid handoff response");
+}
+
+export async function requestCustomerCallback(
+  inquiryId: number,
+  token: string,
+  name: string,
+  phone: string,
+  signal: AbortSignal,
+) {
+  const { path, headers } = inquiryAccess(inquiryId, token);
+  name = name.trim();
+  phone = phone.replace(/[ -]/g, "");
+  if (
+    !name ||
+    name.length > 50 ||
+    !/^(?:010\d{8}|01[16789]\d{7,8})$/.test(phone)
+  )
+    throw new Error("회신받을 이름과 휴대전화번호를 확인해 주세요.");
+  const result = await requestApi<{ requestType: string; status: string }>(
+    `${path}/callback-requests`,
+    {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ name, phone }),
+      signal,
+    },
+  );
+  if (
+    result?.requestType !== "CALLBACK" ||
+    !["WAITING", "IN_PROGRESS"].includes(result.status)
+  )
+    throw new Error(
+      "이미 사장님이 확인 중이에요. 상담에서 답변을 확인해 주세요.",
+    );
 }
 
 export async function sendCustomerMessage(

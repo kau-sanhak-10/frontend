@@ -5,16 +5,39 @@ import { pathToFileURL } from "node:url";
 import { setTimeout } from "node:timers/promises";
 
 const fresh = process.argv.includes("--fresh");
-const base = fresh ? "http://127.0.0.1:35142" : "http://127.0.0.1:35120";
-const api = fresh ? "http://127.0.0.1:35141" : "http://127.0.0.1:35116";
-const database = fresh ? "ilro_booking_fresh_nov20" : "ilro";
-const backend = fresh ? "ilro-booking-fresh-nov20" : "ilro-wbs-nov19-api";
+const stageSafety = process.argv.includes("--stage-safety");
+const ownerRoundTrip =
+  stageSafety || process.argv.includes("--owner-roundtrip");
+const base = ownerRoundTrip
+  ? "http://127.0.0.1:35232"
+  : fresh
+    ? "http://127.0.0.1:35142"
+    : "http://127.0.0.1:35120";
+const api = ownerRoundTrip
+  ? "http://127.0.0.1:35231"
+  : fresh
+    ? "http://127.0.0.1:35141"
+    : "http://127.0.0.1:35116";
+const database = ownerRoundTrip
+  ? stageSafety
+    ? "ilro_qa03_safety"
+    : "ilro_qa03"
+  : fresh
+    ? "ilro_booking_fresh_nov20"
+    : "ilro";
+const backend = ownerRoundTrip
+  ? "ilro-qa03-nov30-api"
+  : fresh
+    ? "ilro-booking-fresh-nov20"
+    : "ilro-wbs-nov19-api";
 const link = randomBytes(32).toString("base64url");
 const number = () => `0100000${String(randomInt(10_000)).padStart(4, "0")}`;
 const phone = number();
 let ownerPhone = number();
 while (ownerPhone === phone) ownerPhone = number();
 const address = "경기 고양시 덕양구 항공대학로 76";
+const originalAddressDetail = "기존 방문지 검증동";
+const originalAccessNote = "기존 방문지 출입 검증 문구";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE_PATH
     ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href
@@ -25,7 +48,7 @@ const query = (sql) =>
     "docker",
     [
       "exec",
-      "ilro-wbs-nov19-db",
+      ownerRoundTrip ? "ilro-qa03-nov30-db" : "ilro-wbs-nov19-db",
       "psql",
       "-U",
       "ilro",
@@ -96,9 +119,8 @@ async function readLocalOtp(index, customerPhone = phone) {
   throw new Error("격리 서버의 테스트 문자 기록을 찾지 못했어요.");
 }
 
-async function prepareBooking(tab, customerPhone) {
+async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
   await tab.goto(`${base}/customer/${link}`);
-  await tab.getByRole("checkbox", { name: /개인정보 수집/ }).check();
   await click("동의하고 문의 시작", tab);
   await tab
     .getByRole("textbox", { name: "메시지", exact: true })
@@ -106,13 +128,16 @@ async function prepareBooking(tab, customerPhone) {
   await click("메시지 보내기", tab);
   await seen("방문 가능한 시간을 골라 주세요", tab);
   await click("접수 내용·방문정보 확인", tab);
-  await click("방문정보 입력·수정", tab);
   await tab.getByLabel("이름", { exact: true }).fill("검증고객");
   await tab.getByLabel("휴대전화", { exact: true }).fill(customerPhone);
   await tab.getByRole("combobox").selectOption("REPAIR");
   await tab.getByLabel("방문 주소", { exact: true }).fill("항공대학로 76");
   await click("주소 검색", tab);
   await click(address, tab);
+  if (addOriginalNotes) {
+    await tab.getByLabel(/상세 주소/).fill(originalAddressDetail);
+    await tab.getByLabel(/추가 요청/).fill(originalAccessNote);
+  }
   const [saved] = await Promise.all([
     tab.waitForResponse(
       (res) =>
@@ -124,7 +149,7 @@ async function prepareBooking(tab, customerPhone) {
   ]);
   assert.equal(saved.status(), 200);
   await seen("방문정보가 저장됐어요", tab);
-  await click("방문시간·예약 확인", tab);
+  await click("방문시간 선택", tab);
   await tab.getByRole("radio").first().check();
   await click("선택한 시간 확인", tab);
   return saved;
@@ -290,13 +315,13 @@ try {
   const loserTab = contenders[loser];
   assert.equal((await results[loser].json()).code, "SLOT_UNAVAILABLE");
   await seen("방문 예약이 확정됐어요", contenders[1 - loser]);
-  await seen("선택한 시간에 예약할 수 없어요", loserTab);
+  await seen("이 시간은 방금 예약됐어요", loserTab);
   const reservations = () =>
     query(`SELECT count(*) FROM reservation r JOIN owner o ON r.owner_id=o.id
     JOIN customer c ON r.customer_id=c.id WHERE o.link_token='${link}' AND r.status='CONFIRMED'
     AND c.phone IN (${[...participants].map((n) => `'${n}'`).join(",")});`);
   assert.equal(reservations(), "1");
-  await click("가능시간 다시 불러오기", loserTab);
+  await click("다른 시간 선택", loserTab);
   await loserTab.getByRole("radio").first().check();
   await click("선택한 시간 확인", loserTab);
   const rescheduled = await submitBooking(loserTab);
@@ -320,7 +345,7 @@ try {
   const intermediate = freshPhone();
   const after = freshPhone();
   const changedTab = await isolatedPage();
-  const saved = await prepareBooking(changedTab, before);
+  const saved = await prepareBooking(changedTab, before, ownerRoundTrip);
   const request = saved.request();
   const inquiryId = (await saved.json()).result.inquiryId;
   assert.ok(Number.isSafeInteger(inquiryId));
@@ -363,7 +388,7 @@ try {
   await click("인증번호 받기", changedTab);
   assert.equal(
     await changedTab.getByLabel("휴대전화번호").inputValue(),
-    intermediate,
+    `010-••••-${intermediate.slice(-4)}`,
   );
   await changedOtp.fill(await readLocalOtp(0, intermediate));
   await click("인증번호 확인", changedTab);
@@ -412,7 +437,10 @@ try {
     "0",
   );
   await click("인증번호 받기", changedTab);
-  assert.equal(await changedTab.getByLabel("휴대전화번호").inputValue(), after);
+  assert.equal(
+    await changedTab.getByLabel("휴대전화번호").inputValue(),
+    `010-••••-${after.slice(-4)}`,
+  );
   await changedOtp.fill(await readLocalOtp(0, after));
   await click("인증번호 확인", changedTab);
   const newBooking = await submitBooking(changedTab);
@@ -428,6 +456,200 @@ try {
     ),
     after,
   );
+  if (ownerRoundTrip) {
+    const details = (await newBooking.json()).result;
+    const id = Number(details.reservationId);
+    assert.ok(Number.isSafeInteger(id) && id > 0);
+    const originalStart = Date.parse(
+      newBooking.request().postDataJSON().startAt,
+    );
+    const proposedDay = new Date(originalStart + 2 * 86_400_000 + 9 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const proposedTime = Date.parse(`${proposedDay}T14:00:00+09:00`);
+    const savedReservation = () =>
+      query(
+        `SELECT status || '|' || EXTRACT(EPOCH FROM start_at)::bigint || '|' || address FROM reservation WHERE id=${id}`,
+      );
+    const beforeChange = `CONFIRMED|${originalStart / 1000}|${address}`;
+    assert.equal(savedReservation(), beforeChange);
+    await click("예약 상세·변경·취소", changedTab);
+    await changedTab.getByText(String(id), { exact: true }).waitFor();
+    await click("예약 변경 요청", changedTab);
+    await changedTab.getByLabel("희망 날짜").fill(proposedDay);
+    await changedTab.getByLabel("희망 시간대").fill("오후 2시");
+    await changedTab.getByLabel("변경 사유 (선택)").fill("방문 시간 재조율");
+    await changedTab
+      .getByText("방문 주소도 변경할까요?", { exact: true })
+      .click();
+    await changedTab.getByLabel("변경할 방문주소 (선택)").fill("고양시청로 10");
+    await click("주소 검색", changedTab);
+    const changedAddress = "경기 고양시 덕양구 고양시청로 10";
+    await click(`${changedAddress} 선택`, changedTab);
+    await click("변경 요청 보내기", changedTab);
+    await seen("시간 변경을 요청했어요", changedTab);
+    assert.equal(savedReservation(), beforeChange);
+
+    const owner = await isolatedPage();
+    await owner.goto(`${base}/owner/login`);
+    await owner.getByLabel("휴대전화번호", { exact: true }).fill(ownerPhone);
+    await click("인증번호 받기", owner);
+    await owner
+      .getByLabel("문자 인증번호")
+      .fill(await readLocalOtp(0, ownerPhone));
+    await click("로그인", owner);
+    await owner.waitForURL("**/owner");
+    const ownerReservationUrl = `${api}/api/v1/owner/reservations/${id}`;
+    const inspectOwnerVisit = async () => {
+      const [reply] = await Promise.all([
+        owner.waitForResponse(
+          (r) =>
+            r.url() === ownerReservationUrl && r.request().method() === "GET",
+        ),
+        owner.goto(`${base}/owner/visits/${id}`),
+      ]);
+      assert.equal(reply.status(), 200);
+      return (await reply.json()).result;
+    };
+    const oldVisit = await inspectOwnerVisit();
+    assert.equal(oldVisit.address, address);
+    assert.equal(oldVisit.addressDetail, originalAddressDetail);
+    assert.equal(oldVisit.accessNote, originalAccessNote);
+    await owner.getByText(originalAddressDetail, { exact: false }).waitFor();
+    await owner.getByText(originalAccessNote, { exact: true }).waitFor();
+    await owner.goto(`${base}/owner/schedule`);
+    await click("예약 변경 요청과 이력", owner);
+    await seen("고객 변경 요청", owner);
+    await seen("방문 시간 재조율", owner);
+    await seen(changedAddress, owner);
+    await click("새 시간 제안하기", owner);
+    await owner.getByLabel("날짜", { exact: true }).fill(proposedDay);
+    await owner.getByLabel("시작 시간", { exact: true }).fill("14:00");
+    await owner
+      .getByRole("checkbox", { name: /고객이 요청한 주소 반영/ })
+      .check();
+    await click("변경 시간 제안", owner);
+    await seen("고객이 수락하기 전까지 기존 예약은 유지돼요", owner);
+    assert.equal(savedReservation(), beforeChange);
+    await click("예약 변경 요청과 이력", owner);
+    await seen("고객 수락 대기", owner);
+    await seen("수락 기한", owner);
+    await click("제안 상태 다시 확인", changedTab);
+    await seen("수락 기한", changedTab);
+    await click("주소·시간 변경 수락", changedTab);
+    await changedTab
+      .locator("dd")
+      .filter({ hasText: changedAddress })
+      .waitFor();
+    assert.equal(
+      savedReservation(),
+      `CONFIRMED|${proposedTime / 1000}|${changedAddress}`,
+    );
+    await click("변경 이력 새로고침", owner);
+    await seen("변경 확정", owner);
+    const updatedVisit = await inspectOwnerVisit();
+    assert.equal(updatedVisit.reservationId, id);
+    assert.equal(updatedVisit.address, changedAddress);
+    assert.equal(updatedVisit.addressDetail, null);
+    assert.equal(updatedVisit.accessNote, null);
+    await owner.locator("dd").filter({ hasText: changedAddress }).waitFor();
+    assert.equal(
+      await owner.getByText(originalAddressDetail, { exact: false }).count(),
+      0,
+    );
+    assert.equal(
+      await owner.getByText(originalAccessNote, { exact: true }).count(),
+      0,
+    );
+    await click("완료", changedTab);
+    await click("내 예약", changedTab);
+    await click("예약 취소", changedTab);
+    await click("예약 취소하기", changedTab);
+    await seen("예약이 취소됐어요.", changedTab);
+    assert.match(savedReservation(), /^CANCELED\|/);
+    console.log(
+      "PASS: same local Spring reservation across request, proposal, acceptance and cancellation; old access notes are absent from the changed address detail.",
+    );
+  }
+  if (stageSafety) {
+    for (const staleRead of [false, true]) {
+      const nextPhone = freshPhone();
+      const tab = await isolatedPage();
+      const stored = await prepareBooking(tab, nextPhone);
+      const selectedInquiry = (await stored.json()).result.inquiryId;
+      assert.ok(Number.isSafeInteger(selectedInquiry) && selectedInquiry > 0);
+      const inquiryUrl = `${api}/api/v1/customer/inquiries/${selectedInquiry}`;
+      const auth = { Authorization: stored.request().headers().authorization };
+      await click("인증번호 받기", tab);
+      await tab
+        .getByLabel("문자 인증번호")
+        .fill(await readLocalOtp(0, nextPhone));
+      await click("인증번호 확인", tab);
+      await seen("인증 완료", tab);
+
+      async function signalSafety() {
+        const response = await fetch(`${inquiryUrl}/messages`, {
+          method: "POST",
+          headers: { ...auth, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientMsgId: crypto.randomUUID(),
+            content: "가스 냄새 신고 (격리 검증) #fake-safety",
+          }),
+        });
+        assert.equal(response.status, 201);
+        const state = () =>
+          query(
+            `SELECT status || '|' || safety_flag::text FROM inquiry WHERE id=${selectedInquiry}`,
+          );
+        for (let attempt = 0; attempt < 24; attempt++) {
+          if (state() === "OWNER_CHECK|true") return;
+          await setTimeout(250);
+        }
+        assert.fail("안전 이관이 저장되지 않았어요.");
+      }
+
+      if (staleRead) {
+        await tab.route(
+          inquiryUrl,
+          async (route) => {
+            if (route.request().method() !== "GET") return route.fallback();
+            const latest = await route.fetch();
+            assert.equal(latest.status(), 200);
+            assert.equal((await latest.json()).result.status, "SCHEDULING");
+            await signalSafety();
+            await route.fulfill({ response: latest });
+          },
+          { times: 1 },
+        );
+        const rejected = await submitBooking(tab);
+        assert.equal(rejected.status(), 409);
+        assert.equal((await rejected.json()).code, "OWNER_HANDLING");
+      } else {
+        await signalSafety();
+        let writes = 0;
+        tab.on("request", (request) => {
+          if (
+            request.url() === `${inquiryUrl}/reservations` &&
+            request.method() === "POST"
+          )
+            writes++;
+        });
+        await click("이 시간으로 예약 확정", tab);
+        await seen("사장님이 직접 확인 중인 문의예요", tab);
+        assert.equal(writes, 0);
+      }
+      await seen("자동 예약은 확정되지 않았어요", tab);
+      assert.equal(
+        query(
+          `SELECT count(*) FROM reservation WHERE inquiry_id=${selectedInquiry}`,
+        ),
+        "0",
+      );
+    }
+    console.log(
+      "PASS: safety before the final read stops the frontend; safety after the read stops the backend; no booking is written in either case.",
+    );
+  }
   console.log(
     "PASS: local Spring/PostgreSQL reservation replay after recorded SMS failure, expired lookup, concurrent same-slot handling, rejected old OTP/recovery after number change, and booking the same time with the new number.",
   );

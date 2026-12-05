@@ -81,6 +81,10 @@ try {
       });
     if (pathname.endsWith("/inquiries")) {
       creates++;
+      assert.deepEqual(request.postDataJSON().consents, [
+        { type: "PRIVACY_REQUIRED", termsVersion: "test-v1" },
+        { type: "PHOTO", termsVersion: "test-v1" },
+      ]);
       return reply(
         {
           inquiryId: 10,
@@ -156,15 +160,16 @@ try {
     return reply({
       inquiryId: 10,
       version,
-      visitInfo: noCoordinates
-        ? { ...visit, address: null, lat: null, lng: null }
-        : visit,
+      visitInfo: noCoordinates ? { ...visit, lat: null, lng: null } : visit,
       status: "COLLECTING",
     });
   });
   await page.goto(`${base}/customer/${"a".repeat(43)}`);
-  await page.getByRole("checkbox", { name: /개인정보 수집/ }).check();
+  await page
+    .getByRole("button", { name: "수집 항목·이용 목적·보관 기간 보기" })
+    .click();
   await page.getByRole("checkbox", { name: /사진 수집·분석 동의/ }).check();
+  await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
   await page
     .getByRole("button", { name: "동의하고 문의 시작", exact: true })
     .dblclick();
@@ -194,7 +199,7 @@ try {
     .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "접수 정보 수정", exact: true })
+    .getByRole("button", { name: "사진·증상 수정", exact: true })
     .click();
   await page
     .getByLabel("수정 내용", { exact: true })
@@ -212,7 +217,7 @@ try {
     .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "방문정보 입력·수정", exact: true })
+    .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
   const phone = page.getByLabel("휴대전화", { exact: true });
   await phone.fill("010-0000-0000");
@@ -229,6 +234,9 @@ try {
     .waitFor();
   assert.equal(await name.inputValue(), "새 테스트 이름");
   assert.equal(await phone.inputValue(), "010-0000-0000");
+  assert.equal(await save.isDisabled(), true);
+  await phone.fill("010-0000-000");
+  await phone.fill("010-0000-0000");
   await save.click();
   await page
     .getByText("이 업체가 현재 제공하지 않는 작업이에요.", { exact: true })
@@ -281,6 +289,15 @@ try {
   await name.fill("새 테스트 이름");
   await save.click();
   await page.getByText(/방문정보가 저장됐어요/).waitFor();
+  const savedVisit = page.getByRole("region", { name: "방문 정보" });
+  await savedVisit.getByText("새 테스트 이름 · 010-••••-0000").waitFor();
+  await page.screenshot({
+    path: ".impeccable/review/figma-c05-intake-review.png",
+  });
+  assert.equal(
+    await savedVisit.getByText("01000000000", { exact: true }).count(),
+    0,
+  );
   assert.equal(writes, 4);
   assert.equal(visit.name, "새 테스트 이름");
   assert.equal(visit.phone, "01000000000");
@@ -288,7 +305,7 @@ try {
   assert.equal(visit.accessNote, "사장님이 추가한 최신 안내");
   // Returning to the form reuses the saved value, not a seeded example.
   await page
-    .getByRole("button", { name: "방문정보 입력·수정", exact: true })
+    .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
   assert.equal(await name.inputValue(), "새 테스트 이름");
   ownerLocked = true;
@@ -308,7 +325,7 @@ try {
     .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "방문정보 입력·수정", exact: true })
+    .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
   await page.getByText(/최신 방문정보:/).waitFor();
   assert.equal(await name.inputValue(), "보존할 이름");
@@ -345,7 +362,7 @@ try {
     .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "방문정보 입력·수정", exact: true })
+    .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
   await page.getByText(/최신 방문정보:/).waitFor();
   assert.equal(await name.inputValue(), "주소 변경 전 이름");
@@ -377,7 +394,7 @@ try {
     .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "방문정보 입력·수정", exact: true })
+    .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
   await page.getByRole("button", { name: "주소 검색", exact: true }).waitFor();
   await page
@@ -388,7 +405,7 @@ try {
     .click();
   await save.click();
   await page
-    .getByText(/주소 검색 결과가 있어야 방문정보를 저장할 수 있어요/)
+    .getByText("주소 검색 결과에서 방문 주소를 선택해 주세요.", { exact: true })
     .waitFor();
   assert.equal(writes, 7);
   assert.deepEqual(errors, []);
