@@ -1,6 +1,6 @@
 /* 사장님 접수함·접수 상세 공통 스타일 (피그마 B02·B03 기준) */
 .withTabBar {
-  padding-bottom: 96px;
+  padding-bottom: 104px;
 }
 
 /* 접수함 탭 */
@@ -185,7 +185,7 @@
   display: flex;
   max-width: 430px;
   margin: 0 auto;
-  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  padding: 8px 8px calc(20px + env(safe-area-inset-bottom));
   border-top: 1px solid #e4e4e4;
   background: #ffffff;
 }
@@ -193,12 +193,16 @@
 .tabBarItem {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
+  gap: 4px;
+  min-height: 54px;
+  padding: 5px 0;
   border-radius: 10px;
   color: #56595c;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  line-height: 18px;
   text-decoration: none;
 }
 
@@ -206,12 +210,6 @@
   background: #f7f7f8;
   color: #b35300;
   font-weight: 700;
-}
-
-.tabBarItem:has(img) {
-  flex-direction: column;
-  gap: 2px;
-  min-height: 54px;
 }
 
 .tabBarDisabled {
@@ -523,4 +521,384 @@
 .plainLink:focus-visible {
   outline: 3px solid #b35300;
   outline-offset: 2px;
+}
+
+/* ── FE-25 피그마 '02 · 사장님' 적용: 상단 탐색 (B01 상단 탐색) ── */
+.appBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  margin: -24px -20px 0;
+  padding: 0 20px;
+  border-bottom: 1px solid #e4e4e4;
+}
+
+.appBarActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.appBarText {
+  padding: 12px 6px;
+  color: #56595c;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  border-radius: 10px;
+}
+
+.iconButton:focus-visible,
+.appBarText:focus-visible {
+  outline: 3px solid #b35300;
+  outline-offset: 2px;
+}
+
+/* ── 홈 (B01 · 오늘) ── */
+.homePage {
+  gap: 16px;
+}
+
+.bizRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -4px;
+}
+
+.bizName {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.bizDate {
+  margin: 0;
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+.homeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.homeSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: -10px;
+}
+
+.homeSectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.homeSectionLink,
+.homeSectionCount {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.homeSectionLink {
+  color: #b35300;
+}
+
+.homeSectionCount {
+  color: #56595c;
+}
+
+.checkScroller {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  align-items: flex-start;
+  scroll-snap-type: x mandatory;
+}
+
+.checkScrollerItem {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+
+.checkCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #f7f7f8;
+}
+
+.checkCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.checkCardTitle {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.checkCardCustomer {
+  color: #56595c;
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.checkCardSubject {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.checkCardNote {
+  margin: 0;
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+.compare {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compareBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 124px;
+  min-height: 68px;
+}
+
+.compareRequested {
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.compareLabel {
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+.compareRequested .compareLabel {
+  color: #b35300;
+}
+
+.compareDay {
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.compareTime {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.checkCardAction {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #242527;
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.checkCardAction:focus-visible,
+.timelineItem:focus-visible,
+.intakeCard:focus-visible {
+  outline: 3px solid #b35300;
+  outline-offset: 2px;
+}
+
+/* 오늘 방문 순서 (시간 · 축 · 현장) */
+.timeline {
+  margin: 0;
+  padding: 12px 0;
+  list-style: none;
+}
+
+.timelineItem {
+  display: grid;
+  grid-template-columns: 64px 12px 1fr;
+  gap: 8px;
+  padding-bottom: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.timelineTime {
+  display: flex;
+  flex-direction: column;
+}
+
+.timelineTime strong {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.timelineTime span {
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+/* 점 + 다음 방문까지 이어지는 세로 선 */
+.timelineAxis {
+  position: relative;
+}
+
+.timelineAxis::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #56595c;
+}
+
+.timelineAxis::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  bottom: -12px;
+  left: 5.5px;
+  width: 1px;
+  background: #e4e4e4;
+}
+
+li:last-child > .timelineItem .timelineAxis::after {
+  display: none;
+}
+
+.timelineNext::before {
+  background: #ff9200;
+}
+
+.timelineBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.timelineTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 27px;
+}
+
+.timelineArea {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.timelineChange {
+  color: #b35300;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.statusConfirmed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #e5faf0;
+  color: #006b2b;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.timelinePlace {
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.timelineNote {
+  color: #56595c;
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+/* 덕구가 맡고 있는 접수 */
+.intakeCard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 68px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff7eb;
+  color: inherit;
+  text-decoration: none;
+}
+
+.intakeText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.intakeTitle {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.intakeNote {
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
 }

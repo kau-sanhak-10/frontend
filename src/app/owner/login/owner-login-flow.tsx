@@ -1,10 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { StatusPanel } from "../_components/status-panel";
 import styles from "../_components/owner-auth.module.css";
+import inq from "../_components/owner-inquiries.module.css";
 import {
   authErrorMessage,
   blockStatusCopy,
@@ -400,19 +402,64 @@ export function OwnerLoginFlow({
   const codeHelpId = "owner-code-help";
 
   return (
-    <main className={styles.page}>
-      <header>
-        {preview && (
-          <p className={styles.previewNotice}>
-            화면 확인용 · 문자는 발송하지 않아요.
-          </p>
-        )}
-        <p className={styles.brand}>일로 · 현장비서 덕구</p>
-        <h1 className={styles.title}>사장님 로그인</h1>
-        <p className={styles.description}>
-          등록된 휴대전화번호로 문자 인증을 하면 바로 시작할 수 있어요.
-        </p>
+    <main className={`${styles.page} ${styles.loginPage}`}>
+      {/* 피그마 A01 · 사장님 · 시작하기 */}
+      <header className={inq.appBar}>
+        <Image
+          src="/owner/common/ilro-wordmark.svg"
+          width={50}
+          height={32}
+          alt="일로"
+          priority
+        />
       </header>
+      {preview && (
+        <p className={styles.previewNotice}>
+          화면 확인용 · 문자는 발송하지 않아요.
+        </p>
+      )}
+
+      <div className={styles.loginHero}>
+        <div className={styles.loginIntro}>
+          <h1 className={styles.srOnly}>사장님 로그인</h1>
+          <Image
+            src="/owner/common/ilro-wordmark.svg"
+            width={56}
+            height={36}
+            alt=""
+          />
+          <p className={styles.loginSlogan}>
+            사장님은 현장에,
+            <br />
+            덕구는 접수에.
+          </p>
+          <p className={styles.loginCaption}>일로 · 사장님 로그인</p>
+        </div>
+        <div className={styles.loginArt} aria-hidden="true">
+          <Image
+            className={styles.loginArtBg}
+            src="/owner/common/deokgu-bg.svg"
+            width={110}
+            height={110}
+            alt=""
+          />
+          <Image
+            className={styles.loginArtMotif}
+            src="/owner/common/record-motif.svg"
+            width={118}
+            height={116}
+            alt=""
+          />
+          <Image
+            className={styles.loginArtDuck}
+            src="/customer/deokgu.png"
+            width={104}
+            height={144}
+            alt=""
+            priority
+          />
+        </div>
+      </div>
 
       {topNotice && (
         <p className={styles.notice} role="status">
@@ -420,125 +467,134 @@ export function OwnerLoginFlow({
         </p>
       )}
 
-      <form className={styles.form} onSubmit={handleVerify} noValidate>
+      <form className={styles.loginForm} onSubmit={handleVerify} noValidate>
+        <h2 className={styles.loginFormTitle}>로그인</h2>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="owner-phone">
-            휴대전화번호
+            휴대전화
           </label>
-          <div className={styles.row}>
-            <div className={styles.inputWrap}>
-              <input
-                id="owner-phone"
-                className={styles.input}
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel"
-                placeholder="010-0000-0000"
-                value={formatPhone(phone)}
-                onChange={(e) => handlePhoneChange(e.target.value)}
-                disabled={busy}
-                aria-invalid={phoneError ? true : undefined}
-                aria-describedby={phoneError ? phoneErrorId : undefined}
-              />
-            </div>
-            <button
-              type="button"
-              className={`${styles.button} ${styles.secondary} ${styles.small}`}
-              onClick={handleSend}
-              disabled={busy || cooldown > 0 || phone.length < 10}
-            >
-              {sending
-                ? "보내는 중…"
-                : cooldown > 0
-                  ? `다시 받기 ${formatSeconds(cooldown)}`
-                  : codeSent
-                    ? "다시 받기"
-                    : "인증번호 받기"}
-            </button>
-          </div>
+          <input
+            id="owner-phone"
+            className={styles.input}
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel"
+            placeholder="등록한 휴대전화 번호 입력"
+            aria-label="휴대전화번호"
+            value={formatPhone(phone)}
+            onChange={(e) => handlePhoneChange(e.target.value)}
+            disabled={busy}
+            aria-invalid={phoneError ? true : undefined}
+            aria-describedby={phoneError ? phoneErrorId : undefined}
+          />
           {phoneError && (
             <p id={phoneErrorId} className={styles.error} role="alert">
               {phoneError}
             </p>
           )}
-          {cooldown > 0 && (
-            <p className={styles.hint}>
-              다음 발송 가능 시각 (한국 시간):{" "}
-              <time dateTime={new Date(resendAt).toISOString()}>
-                {koreaRetryTime.format(resendAt)}
-              </time>
-            </p>
-          )}
         </div>
-
-        {codeSent && (
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="owner-code">
-              문자 인증번호
-            </label>
-            <div className={styles.inputWrap}>
-              <input
-                id="owner-code"
-                className={styles.input}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="6자리 입력"
-                maxLength={6}
-                value={code}
-                onChange={(e) => {
-                  setCode(normalizeCode(e.target.value));
-                  setCodeError(null);
-                }}
-                disabled={locked || codeExpired || verifying}
-                aria-invalid={codeError || codeExpired ? true : undefined}
-                aria-describedby={codeHelpId}
-              />
-              {expiresIn > 0 && (
-                <span className={styles.timer} aria-hidden="true">
-                  {formatSeconds(expiresIn)}
-                </span>
-              )}
-            </div>
-            <div id={codeHelpId} aria-live="polite">
-              {codeError ? (
-                <p className={styles.error}>{codeError}</p>
-              ) : codeExpired ? (
-                <p className={styles.error}>
-                  {authErrorMessage("CODE_EXPIRED")}
-                </p>
-              ) : (
-                <p className={styles.hint}>
-                  {formatPhone(sentTo)}로 보낸 6자리 번호를 입력해 주세요.
-                  번호를 바꾸면 다시 인증해야 해요.
-                </p>
-              )}
-            </div>
-          </div>
+        <button
+          type="button"
+          className={`${styles.button} ${styles.secondary} ${styles.full} ${styles.medium}`}
+          onClick={handleSend}
+          disabled={busy || cooldown > 0 || phone.length < 10}
+        >
+          {sending
+            ? "보내는 중…"
+            : cooldown > 0
+              ? `다시 받기 ${formatSeconds(cooldown)}`
+              : codeSent
+                ? "다시 받기"
+                : "인증번호 받기"}
+        </button>
+        {cooldown > 0 && (
+          <p className={styles.hint}>
+            다음 발송 가능 시각 (한국 시간):{" "}
+            <time dateTime={new Date(resendAt).toISOString()}>
+              {koreaRetryTime.format(resendAt)}
+            </time>
+          </p>
         )}
 
-        <button
-          type="submit"
-          className={`${styles.button} ${styles.primary} ${styles.full} ${verifying ? styles.loading : ""}`}
-          disabled={
-            !codeSent || code.length !== 6 || codeExpired || locked || verifying
-          }
-          aria-busy={verifying || undefined}
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="owner-code">
+            인증번호
+          </label>
+          <div className={styles.inputWrap}>
+            <input
+              id="owner-code"
+              className={styles.input}
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="6자리 입력"
+              aria-label="문자 인증번호"
+              maxLength={6}
+              value={code}
+              onChange={(e) => {
+                setCode(normalizeCode(e.target.value));
+                setCodeError(null);
+              }}
+              disabled={!codeSent || locked || codeExpired || verifying}
+              aria-invalid={codeError || codeExpired ? true : undefined}
+              aria-describedby={codeHelpId}
+            />
+            {expiresIn > 0 && (
+              <span className={styles.timer} aria-hidden="true">
+                {formatSeconds(expiresIn)}
+              </span>
+            )}
+          </div>
+          <div id={codeHelpId} aria-live="polite">
+            {codeError ? (
+              <p className={styles.error}>{codeError}</p>
+            ) : codeExpired ? (
+              <p className={styles.error}>{authErrorMessage("CODE_EXPIRED")}</p>
+            ) : codeSent ? (
+              <p className={styles.hint}>
+                {formatPhone(sentTo)}로 보낸 6자리 번호를 입력해 주세요. 번호를
+                바꾸면 다시 인증해야 해요.
+              </p>
+            ) : (
+              <p className={styles.hint}>
+                문자 인증 후, 승인된 업체만 이용할 수 있어요.
+              </p>
+            )}
+          </div>
+        </div>
+
+        <Link
+          href="/owner/account/phone-change"
+          className={`${styles.button} ${styles.quiet} ${styles.full} ${styles.medium} ${styles.compact}`}
         >
-          {verifying ? "확인하고 있어요…" : "로그인"}
-        </button>
-      </form>
-
-      <p className={styles.info}>
-        아직 업체가 등록되지 않았나요? 일로는 별도 회원가입 없이 운영팀이 업체를
-        등록한 뒤 이용할 수 있어요. 업체 등록은 운영팀에 문의해 주세요.
-      </p>
-
-      <nav className={styles.links} aria-label="로그인 도움">
-        <Link href="/owner/account/phone-change">
-          휴대전화번호를 바꿨거나 잃어버렸나요?
+          번호 변경·로그인 도움
         </Link>
-      </nav>
+
+        <hr className={styles.divider} />
+
+        <p className={styles.info}>
+          아직 업체가 등록되지 않았나요? 일로는 별도 회원가입 없이 운영팀이
+          업체를 등록한 뒤 이용할 수 있어요. 업체 등록은 운영팀에 문의해 주세요.
+        </p>
+
+        {/* 피그마 '고정 주요 동작' — 화면 아래에 붙어 있는 로그인 버튼 */}
+        <div className={styles.stickyAction}>
+          <button
+            type="submit"
+            className={`${styles.button} ${styles.primary} ${styles.full} ${verifying ? styles.loading : ""}`}
+            disabled={
+              !codeSent ||
+              code.length !== 6 ||
+              codeExpired ||
+              locked ||
+              verifying
+            }
+            aria-busy={verifying || undefined}
+          >
+            {verifying ? "확인하고 있어요…" : "로그인"}
+          </button>
+        </div>
+      </form>
     </main>
   );
 }
