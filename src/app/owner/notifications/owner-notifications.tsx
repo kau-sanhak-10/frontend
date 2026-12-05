@@ -9,7 +9,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { OwnerGate } from "../_components/owner-gate";
-import { OwnerTabBar } from "../_components/owner-tab-bar";
 import { StatusPanel } from "../_components/status-panel";
 import { useLoad } from "../_components/use-load";
 import auth from "../_components/owner-auth.module.css";
@@ -31,9 +30,10 @@ import type { OwnerNotification } from "@/lib/owner-work/types";
 
 export function OwnerNotifications() {
   return (
+    // 피그마 B09: 뒤로 가기 화면이라 하단 탭이 없어요.
     <OwnerGate screenName="알림">
       {({ source }) => (
-        <main className={`${auth.page} ${styles.withTabBar}`}>
+        <main className={auth.page}>
           <header className={styles.detailHeader}>
             <Link
               href="/owner"
@@ -51,7 +51,6 @@ export function OwnerNotifications() {
             </Link>
           </header>
           <NotificationsBody source={source} />
-          <OwnerTabBar current="today" />
         </main>
       )}
     </OwnerGate>
