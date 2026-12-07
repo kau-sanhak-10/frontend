@@ -48,6 +48,11 @@ export function AdminOwners() {
               + 업체 등록
             </Link>
           </header>
+          {session.role === "SUPER" && (
+            <Link href="/admin/privacy" className={admin.sideLink}>
+              개인정보 삭제·접근 기록 ›
+            </Link>
+          )}
           <OwnerList session={session} />
         </main>
       )}

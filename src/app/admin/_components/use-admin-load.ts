@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AdminResult } from "@/lib/admin/types";
 
 /** 화면에 들어오면 한 번 불러오고, 다시 부를 수 있게 합니다. result가 null이면 불러오는 중 */
-export function useAdminLoad<T>(fetcher: () => Promise<AdminResult<T>>) {
-  const [result, setResult] = useState<AdminResult<T> | null>(null);
+export function useAdminLoad<R>(fetcher: () => Promise<R>) {
+  const [result, setResult] = useState<R | null>(null);
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
