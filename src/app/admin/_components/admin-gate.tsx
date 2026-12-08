@@ -44,11 +44,11 @@ export function AdminGate({
 
 /** 화면 위 운영자 표시·로그아웃 */
 export function AdminBar({ session }: { session: AdminSession }) {
-  async function logout() {
-    if (session.mode === "live" && session.token) {
-      await logoutAdminLive(session.token);
-    }
+  function logout() {
     clearAdminSession();
+    if (session.mode === "live" && session.token) {
+      void logoutAdminLive(session.token);
+    }
     // 입구의 '로그인 필요' 이동보다 먼저, 로그아웃 안내가 있는 로그인 화면으로 갑니다.
     window.location.replace("/admin/login?reason=logout");
   }
@@ -61,7 +61,7 @@ export function AdminBar({ session }: { session: AdminSession }) {
         </span>
         {session.mode === "mock" ? " · 예시" : ""}
       </span>
-      <button type="button" onClick={() => void logout()}>
+      <button type="button" onClick={logout}>
         로그아웃
       </button>
     </div>
