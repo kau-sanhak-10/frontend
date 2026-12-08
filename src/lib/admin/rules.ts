@@ -101,7 +101,7 @@ export const ADMIN_ERROR_MESSAGE: Record<AdminErrorCode, string> = {
   SEND_LIMIT: "인증번호 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
   SEND_FAILED: "인증번호 문자를 보내지 못했어요. 다시 시도해 주세요.",
   LOAD_FAILED: "불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
-  SAVE_FAILED: "처리하지 못했어요. 바뀐 것은 없어요. 다시 시도해 주세요.",
+  SAVE_FAILED: "처리 결과를 확인하지 못했어요. 현재 상태를 다시 확인해 주세요.",
 };
 
 /** 표시용 날짜·시각 (한국 시간) */
