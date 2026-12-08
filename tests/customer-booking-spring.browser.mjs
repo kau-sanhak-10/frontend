@@ -8,28 +8,80 @@ const fresh = process.argv.includes("--fresh");
 const stageSafety = process.argv.includes("--stage-safety");
 const ownerRoundTrip =
   stageSafety || process.argv.includes("--owner-roundtrip");
-const base = ownerRoundTrip
-  ? "http://127.0.0.1:35232"
-  : fresh
-    ? "http://127.0.0.1:35142"
-    : "http://127.0.0.1:35120";
-const api = ownerRoundTrip
-  ? "http://127.0.0.1:35231"
-  : fresh
-    ? "http://127.0.0.1:35141"
-    : "http://127.0.0.1:35116";
-const database = ownerRoundTrip
-  ? stageSafety
-    ? "ilro_qa03_safety"
-    : "ilro_qa03"
-  : fresh
-    ? "ilro_booking_fresh_nov20"
-    : "ilro";
-const backend = ownerRoundTrip
-  ? "ilro-qa03-nov30-api"
-  : fresh
-    ? "ilro-booking-fresh-nov20"
-    : "ilro-wbs-nov19-api";
+function loopbackPort(value, fallback) {
+  const port = value ?? String(fallback);
+  assert.ok(/^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535);
+  return port;
+}
+const webPort = loopbackPort(
+  process.env.ILRO_QA_WEB_PORT,
+  ownerRoundTrip ? 35232 : fresh ? 35142 : 35120,
+);
+const apiPort = loopbackPort(
+  process.env.ILRO_QA_API_PORT,
+  ownerRoundTrip ? 35231 : fresh ? 35141 : 35116,
+);
+const base = `http://127.0.0.1:${webPort}`;
+const api = `http://127.0.0.1:${apiPort}`;
+const backend =
+  process.env.ILRO_QA_API_CONTAINER ??
+  (ownerRoundTrip
+    ? "ilro-qa03-nov30-api"
+    : fresh
+      ? "ilro-booking-fresh-nov20"
+      : "ilro-wbs-nov19-api");
+const fixtureContainer = /^ilro-(?:qa|booking|wbs)[a-z0-9-]+$/;
+assert.ok(fixtureContainer.test(backend), "격리 API 컨테이너만 사용해요.");
+const inspect = (format, container) =>
+  execFileSync("docker", ["inspect", "-f", format, container], {
+    encoding: "utf8",
+  }).trim();
+assert.equal(inspect("{{.State.Running}}", backend), "true");
+const localBindings = JSON.parse(
+  inspect("{{json .HostConfig.PortBindings}}", backend),
+);
+assert.ok(
+  Object.values(localBindings ?? {})
+    .flat()
+    .some(
+      ({ HostIp, HostPort }) => HostIp === "127.0.0.1" && HostPort === apiPort,
+    ),
+  "API 컨테이너에 지정한 로컬 포트가 연결돼야 해요.",
+);
+const binding = inspect(
+  '{{range .Config.Env}}{{if or (eq (index (split . "=") 0) "SPRING_PROFILES_ACTIVE") (eq (index (split . "=") 0) "AI_MODE") (eq (index (split . "=") 0) "DB_URL")}}{{println .}}{{end}}{{end}}',
+  backend,
+).split(/\r?\n/);
+assert.ok(
+  binding.includes("SPRING_PROFILES_ACTIVE=local") &&
+    binding.includes("AI_MODE=fake"),
+  "Spring local 프로필과 테스트 AI가 필요해요.",
+);
+const databaseBinding = binding
+  .find((entry) => entry.startsWith("DB_URL="))
+  ?.match(/^DB_URL=jdbc:postgresql:\/\/([a-z0-9-]+)(?::\d+)?\/([a-z0-9_]+)$/);
+assert.ok(
+  databaseBinding && fixtureContainer.test(databaseBinding[1]),
+  "Spring과 같은 격리 PostgreSQL을 사용해야 해요.",
+);
+const [, postgres, database] = databaseBinding;
+assert.equal(inspect("{{.State.Running}}", postgres), "true");
+assert.equal(
+  inspect("{{.HostConfig.NetworkMode}}", postgres),
+  inspect("{{.HostConfig.NetworkMode}}", backend),
+  "Spring과 PostgreSQL은 같은 테스트 네트워크에 있어야 해요.",
+);
+for (const url of [base, `${api}/actuator/health`]) {
+  assert.ok(
+    (
+      await fetch(url, {
+        redirect: "error",
+        signal: AbortSignal.timeout(5_000),
+      })
+    ).ok,
+    "격리 프론트와 Spring을 먼저 실행해 주세요.",
+  );
+}
 const link = randomBytes(32).toString("base64url");
 const number = () => `0100000${String(randomInt(10_000)).padStart(4, "0")}`;
 const phone = number();
@@ -48,7 +100,7 @@ const query = (sql) =>
     "docker",
     [
       "exec",
-      ownerRoundTrip ? "ilro-qa03-nov30-db" : "ilro-wbs-nov19-db",
+      postgres,
       "psql",
       "-U",
       "ilro",
