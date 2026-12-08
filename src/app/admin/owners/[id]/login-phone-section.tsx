@@ -74,7 +74,10 @@ export function LoginPhoneSection({
       if (res.code === "NOT_VERIFIED") setVerificationId(null);
       setResult({
         tone: "fail",
-        text: `${ADMIN_ERROR_MESSAGE[res.code]} 로그인 번호는 그대로예요.`,
+        text:
+          res.code === "SAVE_FAILED"
+            ? "번호 변경 결과를 확인하지 못했어요. 화면을 새로고침해 현재 로그인 번호를 확인해 주세요."
+            : ADMIN_ERROR_MESSAGE[res.code],
       });
       return;
     }
@@ -179,6 +182,7 @@ export function LoginPhoneSection({
             session={session}
             phone={phone}
             phoneValid={isValidPhone(phone) && !samePhone}
+            verified={verificationId !== null}
             idPrefix="change"
             onVerified={setVerificationId}
           />

@@ -48,9 +48,18 @@ export function AdminOwners() {
               + 업체 등록
             </Link>
           </header>
+          <Link
+            href="/admin/operations"
+            className={`${auth.button} ${auth.secondary} ${auth.small}`}
+          >
+            운영 현황 보기
+          </Link>
           {session.role === "SUPER" && (
-            <Link href="/admin/privacy" className={admin.sideLink}>
-              개인정보 삭제·접근 기록 ›
+            <Link
+              href="/admin/privacy"
+              className={`${auth.button} ${auth.secondary} ${auth.small}`}
+            >
+              개인정보 삭제·접근 기록
             </Link>
           )}
           <OwnerList session={session} />

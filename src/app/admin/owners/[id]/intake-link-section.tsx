@@ -27,9 +27,10 @@ export function IntakeLinkSection({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
+  const [issueUnknown, setIssueUnknown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const hasLink = owner.intakeLinkActive || url !== null;
+  const hasLink = issueUnknown || owner.intakeLinkActive || url !== null;
 
   async function issue() {
     setBusy(true);
@@ -39,9 +40,16 @@ export function IntakeLinkSection({
     setBusy(false);
     setConfirming(false);
     if (!res.ok) {
-      setError(`${ADMIN_ERROR_MESSAGE[res.code]} 기존 링크는 그대로예요.`);
+      if (res.code === "SAVE_FAILED") {
+        setUrl(null);
+        setIssueUnknown(true);
+        setError("접수 링크 발급 결과를 확인하지 못했어요.");
+      } else {
+        setError(ADMIN_ERROR_MESSAGE[res.code]);
+      }
       return;
     }
+    setIssueUnknown(false);
     setUrl(res.data.url);
   }
 
@@ -70,12 +78,14 @@ export function IntakeLinkSection({
       ) : (
         <>
           <p className={auth.info}>
-            {hasLink
-              ? "고객 접수 링크를 쓰고 있어요. 사장님 홈에서 같은 링크를 볼 수 있어요."
-              : "아직 발급한 접수 링크가 없어요."}{" "}
+            {issueUnknown
+              ? "사장님 홈에서 현재 접수 링크를 확인해 주세요."
+              : hasLink
+                ? "고객 접수 링크를 쓰고 있어요. 사장님 홈에서 같은 링크를 볼 수 있어요."
+                : "아직 발급한 접수 링크가 없어요."}{" "}
             공개 링크로는 기존 고객 정보가 보이지 않아요.
           </p>
-          {url ? (
+          {url && !busy ? (
             <>
               <p className={styles.linkUrl}>{url}</p>
               <div className={styles.buttonRow}>
@@ -135,13 +145,14 @@ export function IntakeLinkSection({
             <button
               type="button"
               className={`${auth.button} ${auth.secondary} ${auth.full}`}
+              disabled={busy}
               onClick={() => {
                 setError(null);
                 if (hasLink) setConfirming(true);
                 else void issue();
               }}
             >
-              {hasLink ? "링크 재발급" : "링크 발급"}
+              {busy ? "발급하는 중…" : hasLink ? "링크 재발급" : "링크 발급"}
             </button>
           )}
         </>
