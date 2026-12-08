@@ -48,6 +48,12 @@ export function AdminOwners() {
               + 업체 등록
             </Link>
           </header>
+          <Link
+            href="/admin/operations"
+            className={`${auth.button} ${auth.secondary} ${auth.small}`}
+          >
+            운영 현황 보기
+          </Link>
           <OwnerList session={session} />
         </main>
       )}
