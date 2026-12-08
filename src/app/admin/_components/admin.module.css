@@ -141,3 +141,146 @@
   align-items: center;
   gap: 8px;
 }
+
+.operations {
+  max-width: 720px;
+}
+
+.opsStack,
+.opsSection,
+.opsField {
+  display: grid;
+  gap: 8px;
+}
+
+.opsReview,
+.opsReviewForm {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.opsReview {
+  padding: 0 12px 12px;
+}
+
+.opsReviewForm button {
+  justify-self: start;
+}
+
+.opsStack {
+  justify-items: start;
+}
+
+.opsSection {
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 16px;
+}
+
+.opsSection h2,
+.opsSection h3 {
+  margin: 0;
+}
+
+.opsSection h2 {
+  font-size: 1.25rem;
+}
+
+.opsSection h3 {
+  margin-top: 4px;
+  font-size: 1rem;
+}
+
+.opsNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.opsNav a,
+.opsStack a,
+.opsSection a {
+  color: var(--primary-deep);
+  text-underline-offset: 3px;
+}
+
+.opsList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.opsList li {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.opsList li:last-child {
+  border-bottom: 0;
+}
+
+.opsSection details {
+  background: var(--soft);
+  border-radius: 10px;
+}
+
+.opsSection summary {
+  padding: 10px 12px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.opsCode {
+  margin: 0;
+  padding: 0 12px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.opsSection code {
+  overflow-wrap: anywhere;
+}
+
+.opsFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  align-items: end;
+  gap: 8px;
+}
+
+.opsField {
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.opsMetrics {
+  margin: 0;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+
+.opsMetrics div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.opsMetrics div:last-child {
+  border: 0;
+}
+
+.opsMetrics dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
