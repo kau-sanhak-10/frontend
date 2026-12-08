@@ -230,9 +230,10 @@ export async function logoutAdminLive(token: string): Promise<void> {
     await requestApi("/api/v1/auth/logout", {
       method: "POST",
       headers: json(token),
+      keepalive: true,
     });
   } catch {
-    // 서버 로그아웃이 실패해도 이 브라우저의 로그인은 지웁니다.
+    // 브라우저의 로그인은 이미 지웠습니다.
   }
 }
 
