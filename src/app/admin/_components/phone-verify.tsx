@@ -16,6 +16,7 @@ export function PhoneVerify({
   session,
   phone,
   phoneValid,
+  verified,
   idPrefix,
   onVerified,
 }: {
@@ -23,6 +24,7 @@ export function PhoneVerify({
   /** 숫자만 */
   phone: string;
   phoneValid: boolean;
+  verified: boolean;
   idPrefix: string;
   onVerified: (verificationId: string | null) => void;
 }) {
@@ -56,10 +58,12 @@ export function PhoneVerify({
       return;
     }
     setVerifiedAt(res.data.verifiedAt);
+    setVerificationId(null);
+    setCode("");
     onVerified(verificationId);
   }
 
-  if (verifiedAt !== null) {
+  if (verified && verifiedAt !== null) {
     return (
       <p className={admin.okBox} role="status">
         ✓ {formatPhone(phone)} 번호 문자 확인 완료 ({formatDateTime(verifiedAt)}

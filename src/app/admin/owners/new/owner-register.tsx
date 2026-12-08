@@ -196,6 +196,7 @@ function RegisterForm({ session }: { session: AdminSession }) {
           session={session}
           phone={form.phone}
           phoneValid={isValidPhone(form.phone)}
+          verified={verificationId !== null}
           idPrefix="reg"
           onVerified={setVerificationId}
         />
