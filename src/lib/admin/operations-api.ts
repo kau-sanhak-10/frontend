@@ -107,6 +107,7 @@ type ReviewInput = {
   errorCategory: ErrorCategory | null;
   priority: ReviewPriority | null;
   memo: string | null;
+  reviewedCorrectionRefs?: string[];
 };
 export type AiCaseFilter = {
   caseType?: CaseType;
@@ -135,10 +136,34 @@ export type AiCase = {
     correctedValue: string | null;
     correctedBy: string;
     confirmedAsAnswer: boolean;
+    correctionRef?: string | null;
   }[];
   reviewStatus: ReviewStatus;
-  review: (Omit<ReviewInput, "reviewStatus"> & { reviewedAt: string }) | null;
+  review:
+    | (Omit<ReviewInput, "reviewStatus" | "reviewedCorrectionRefs"> & {
+        reviewedAt: string;
+      })
+    | null;
 };
+
+export function parseOptionalOwnerId(raw: string) {
+  const id = raw.trim();
+  return id ? (/^[0-9]+$/.test(id) ? Number(id) : NaN) : undefined;
+}
+
+// 구형 서버의 정정값은 안전 확인 및 검토 대상을 증명할 수 없다.
+export function reviewableCorrectionRef(
+  correction: AiCase["corrections"][number],
+) {
+  const { correctionRef, aiValue, correctedValue, fieldKey } = correction;
+  return fieldKey !== "symptom" &&
+    aiValue != null &&
+    correctedValue != null &&
+    typeof correctionRef === "string" &&
+    /^[1-9]\d*:[1-9]\d*$/.test(correctionRef)
+    ? correctionRef
+    : null;
+}
 
 async function operationsRequest<T>(
   session: AdminSession,

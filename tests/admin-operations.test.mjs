@@ -7,7 +7,9 @@ import {
   loadIntegrationStatus,
   loadRulesHistory,
   loadUsageStats,
+  parseOptionalOwnerId,
   retryNotification,
+  reviewableCorrectionRef,
   saveAiCase,
 } from "../src/lib/admin/operations-api.ts";
 
@@ -53,6 +55,7 @@ test("운영 API는 실제 세션만 쓰고 0건·조회 실패·재발송 실�
         errorCategory: "EXTRACTION",
         priority: "HIGH",
         memo: null,
+        reviewedCorrectionRefs: ["12:18"],
       });
       return response({
         decisionId: 17,
@@ -134,6 +137,7 @@ test("운영 API는 실제 세션만 쓰고 0건·조회 실패·재발송 실�
         errorCategory: "EXTRACTION",
         priority: "HIGH",
         memo: null,
+        reviewedCorrectionRefs: ["12:18"],
       })
     ).reviewStatus,
     "CONFIRMED_ERROR",
@@ -154,4 +158,39 @@ test("운영 API는 실제 세션만 쓰고 0건·조회 실패·재발송 실�
     ],
     ["/api/v1/admin/ai-cases/17", "PATCH"],
   ]);
+});
+
+test("0과 잘못된 업체 ID는 필터 비어 있음과 다르고, 확인한 정정값만 저장할 수 있다", () => {
+  assert.equal(parseOptionalOwnerId(" "), undefined);
+  assert.equal(parseOptionalOwnerId("0"), 0);
+  assert.equal(parseOptionalOwnerId("12"), 12);
+  assert.ok(Number.isNaN(parseOptionalOwnerId("01e2")));
+  const correction = {
+    fieldKey: "model",
+    aiValue: "MODEL-A",
+    correctedValue: "MODEL-B",
+    correctedBy: "OWNER",
+    confirmedAsAnswer: true,
+  };
+  assert.equal(reviewableCorrectionRef(correction), null);
+  assert.equal(
+    reviewableCorrectionRef({ ...correction, correctionRef: "12:18" }),
+    "12:18",
+  );
+  assert.equal(
+    reviewableCorrectionRef({
+      ...correction,
+      fieldKey: "symptom",
+      correctionRef: "12:18",
+    }),
+    null,
+  );
+  assert.equal(
+    reviewableCorrectionRef({
+      ...correction,
+      correctedValue: null,
+      correctionRef: "12:18",
+    }),
+    null,
+  );
 });

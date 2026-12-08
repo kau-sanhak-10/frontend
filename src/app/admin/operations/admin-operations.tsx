@@ -21,7 +21,9 @@ import {
   loadIntegrationStatus,
   loadRulesHistory,
   loadUsageStats,
+  parseOptionalOwnerId,
   retryNotification,
+  reviewableCorrectionRef,
   saveAiCase,
   type AiCase,
   type AiCaseFilter,
@@ -426,9 +428,10 @@ function AiCases({ session }: { session: AdminSession }) {
   );
   const query = useAdminLoad(fetcher);
 
-  async function save(event: FormEvent<HTMLFormElement>, decisionId: number) {
+  async function save(event: FormEvent<HTMLFormElement>, item: AiCase) {
     event.preventDefault();
     if (saving.current) return;
+    const { decisionId } = item;
     const values = new FormData(event.currentTarget);
     const reviewStatus = values.get("reviewStatus") as Exclude<
       ReviewStatus,
@@ -452,22 +455,32 @@ function AiCases({ session }: { session: AdminSession }) {
     saving.current = true;
     setBusy(true);
     setFeedback(null);
+    const refs =
+      reviewStatus === "CONFIRMED_ERROR"
+        ? item.corrections
+            .map(reviewableCorrectionRef)
+            .filter((ref) => ref !== null)
+        : [];
     try {
       const saved = await saveAiCase(session, decisionId, {
         reviewStatus,
         errorCategory,
         priority,
         memo: String(values.get("memo") ?? "").trim() || null,
+        ...(refs.length ? { reviewedCorrectionRefs: refs } : {}),
       });
       setFeedback({
         ok: true,
         text: `사례 ${decisionId}의 검토를 저장했어요: ${reviewStatuses[saved.reviewStatus]}.`,
       });
       await query.reload();
-    } catch {
+    } catch (error) {
       setFeedback({
         ok: false,
-        text: `사례 ${decisionId}의 검토 저장을 확인하지 못했어요. 다시 불러온 뒤 확인해 주세요.`,
+        text:
+          error instanceof ApiError && error.code === "DATA_CONFLICT"
+            ? `사례 ${decisionId}의 정정 항목이 바뀌었어요. 사례 조회로 최신 항목을 확인해 주세요.`
+            : `사례 ${decisionId}의 검토 저장을 확인하지 못했어요. 다시 불러온 뒤 확인해 주세요.`,
       });
     } finally {
       saving.current = false;
@@ -488,7 +501,9 @@ function AiCases({ session }: { session: AdminSession }) {
           event.preventDefault();
           if (saving.current) return;
           const values = new FormData(event.currentTarget);
-          const ownerId = Number(values.get("ownerId")) || undefined;
+          const ownerId = parseOptionalOwnerId(
+            String(values.get("ownerId") ?? ""),
+          );
           if (
             ownerId !== undefined &&
             (!Number.isSafeInteger(ownerId) || ownerId < 1)
@@ -582,7 +597,7 @@ function AiCaseReview({
 }: {
   item: AiCase;
   busy: boolean;
-  onSave: (event: FormEvent<HTMLFormElement>, decisionId: number) => void;
+  onSave: (event: FormEvent<HTMLFormElement>, item: AiCase) => void;
 }) {
   const [status, setStatus] = useState<Exclude<ReviewStatus, "UNREVIEWED">>(
     item.reviewStatus === "UNREVIEWED" ? "NEEDS_REVIEW" : item.reviewStatus,
@@ -618,28 +633,29 @@ function AiCaseReview({
         </p>
         {item.corrections.length ? (
           <ul className={admin.opsList}>
-            {item.corrections.map((correction, index) => (
-              <li key={`${correction.fieldKey}-${index}`}>
-                <strong>
-                  {correction.fieldKey} · {correction.correctedBy}
-                </strong>
-                <span>
-                  {correction.fieldKey !== "symptom" &&
-                  correction.aiValue != null &&
-                  correction.correctedValue != null
-                    ? `${correction.aiValue} → ${correction.correctedValue} · `
-                    : ""}
-                  {correction.confirmedAsAnswer
-                    ? "평가 정답으로 확인"
-                    : "정답 미확정"}
-                </span>
-              </li>
-            ))}
+            {item.corrections.map((correction, index) => {
+              const ref = reviewableCorrectionRef(correction);
+              return (
+                <li key={ref ?? `${correction.fieldKey}-${index}`}>
+                  <strong>
+                    {correction.fieldKey} · {correction.correctedBy}
+                  </strong>
+                  <span>
+                    {ref
+                      ? `${correction.aiValue} → ${correction.correctedValue} · `
+                      : "정정값 비공개 · "}
+                    {ref && correction.confirmedAsAnswer
+                      ? "평가 정답으로 확인"
+                      : "정답 미확정"}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         ) : null}
         <form
           className={admin.opsReviewForm}
-          onSubmit={(event) => void onSave(event, item.decisionId)}
+          onSubmit={(event) => void onSave(event, item)}
         >
           <label className={admin.opsField}>
             검토 결과
@@ -852,8 +868,9 @@ function UsageStats({ session }: { session: AdminSession }) {
           const fields = new FormData(event.currentTarget);
           const from = String(fields.get("from") ?? "");
           const to = String(fields.get("to") ?? "");
-          const id = String(fields.get("ownerId") ?? "").trim();
-          const ownerId = id ? Number(id) : undefined;
+          const ownerId = parseOptionalOwnerId(
+            String(fields.get("ownerId") ?? ""),
+          );
           if (
             (from &&
               to &&
