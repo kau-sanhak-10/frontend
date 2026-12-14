@@ -7,7 +7,6 @@ import { formatVisit, reservationStatuses } from "@/lib/customer-booking";
 import {
   actOnCustomerReservation,
   getCustomerReservation,
-  getCustomerReservationChanges,
   reservationChangeLabels,
   searchReservationAddresses,
 } from "@/lib/customer-booking-api";
@@ -15,7 +14,6 @@ import styles from "../intake.module.css";
 import ui from "./reservation.module.css";
 
 type Detail = Awaited<ReturnType<typeof getCustomerReservation>>;
-type Change = Awaited<ReturnType<typeof getCustomerReservationChanges>>[number];
 type Action = Parameters<typeof actOnCustomerReservation>[2];
 type Address = Awaited<ReturnType<typeof searchReservationAddresses>>[number];
 
@@ -108,7 +106,6 @@ export default function ReservationDetails({
   const [addresses, setAddresses] = useState<Address[] | null>(null);
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
   const [addressDetail, setAddressDetail] = useState("");
-  const [history, setHistory] = useState<Change[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const [expiredProposal, setExpiredProposal] = useState(false);
@@ -169,7 +166,7 @@ export default function ReservationDetails({
     .filter(Boolean)
     .join("\n");
 
-  async function run(action?: Action | "history" | "address") {
+  async function run(action?: Action | "address") {
     if (pending.current) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([
@@ -182,16 +179,6 @@ export default function ReservationDetails({
     setError("");
     setNotice("");
     try {
-      if (action === "history") {
-        setHistory(
-          await getCustomerReservationChanges(
-            detail.reservationId,
-            token,
-            signal,
-          ),
-        );
-        return;
-      }
       if (action === "address") {
         setAddresses(
           await searchReservationAddresses(
@@ -209,7 +196,6 @@ export default function ReservationDetails({
       if (controller.signal.aborted) return;
       onChange(fresh);
       setStale(false);
-      setHistory(null);
       if (action) {
         setAccepted(
           action.type === "accept" &&
@@ -251,7 +237,7 @@ export default function ReservationDetails({
       if (controller.signal.aborted) return;
       if (cause instanceof ApiError && [401, 403].includes(cause.status)) {
         onExpired();
-      } else if (action && action !== "history" && action !== "address") {
+      } else if (action && action !== "address") {
         setStale(true);
         if (
           cause instanceof ApiError &&
@@ -266,11 +252,9 @@ export default function ReservationDetails({
         );
       } else {
         setError(
-          action === "history"
-            ? "변경 이력을 불러오지 못했어요."
-            : action === "address"
-              ? "주소를 검색하지 못했어요. 잠시 뒤 다시 검색해 주세요."
-              : "최신 예약을 불러오지 못했어요.",
+          action === "address"
+            ? "주소를 검색하지 못했어요. 잠시 뒤 다시 검색해 주세요."
+            : "최신 예약을 불러오지 못했어요.",
         );
       }
     } finally {
@@ -404,7 +388,7 @@ export default function ReservationDetails({
             disabled={busy}
             onClick={() => void run()}
           >
-            {stale ? "최신 예약 다시 확인" : "제안 상태 다시 확인"}
+            제안 상태 다시 확인
           </button>
         </div>
       )}
@@ -629,46 +613,14 @@ export default function ReservationDetails({
           상담 내용 다시 보기
         </button>
       )}
-      {((!canceling &&
-        !requesting &&
-        !requested &&
-        !proposed &&
-        !canceled &&
-        !updated) ||
-        (stale && !requested)) && (
-        <div className={ui.utilities}>
-          <button
-            className={styles.textButton}
-            disabled={busy}
-            onClick={() => void run()}
-          >
-            최신 예약 다시 확인
-          </button>
-          {!mode && (
-            <button
-              className={styles.textButton}
-              disabled={busy}
-              onClick={() => void run("history")}
-            >
-              변경 이력 보기
-            </button>
-          )}
-        </div>
-      )}
-      {history && (
-        <ul aria-label="예약 변경 이력">
-          {history.length === 0 ? (
-            <li>변경 이력이 없어요.</li>
-          ) : (
-            history.map((change) => (
-              <li key={change.id}>
-                {reservationChangeLabels[change.status]}
-                {change.proposed &&
-                  ` · ${formatVisit(change.proposed.startAt)}`}
-              </li>
-            ))
-          )}
-        </ul>
+      {stale && (!requested || canceling) && (
+        <button
+          className={ui.secondary}
+          disabled={busy}
+          onClick={() => void run()}
+        >
+          예약 다시 불러오기
+        </button>
       )}
       {(requesting ||
         canceling ||
