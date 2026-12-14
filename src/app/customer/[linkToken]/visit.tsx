@@ -25,7 +25,7 @@ import {
 import CustomerIntake from "../intake";
 import CustomerBooking from "../booking";
 import CustomerVerificationForm from "../customer-verification-form";
-import CustomerInquiryReview from "./demo-visit";
+import CustomerInquiryReview, { type ReviewAttachments } from "./demo-visit";
 import ReservationDetails from "./reservation-details";
 import styles from "../intake.module.css";
 
@@ -40,6 +40,7 @@ export default function CustomerVisit({
   inquiryId,
   inquiryToken,
   draft: initialDraft,
+  attachments,
   onBack,
   bookingEnabled,
 }: {
@@ -47,6 +48,7 @@ export default function CustomerVisit({
   inquiryId: number;
   inquiryToken: string;
   draft: VisitDraft | null;
+  attachments?: ReviewAttachments;
   onBack: (draft: VisitDraft | null) => void;
   bookingEnabled: boolean;
 }) {
@@ -58,7 +60,6 @@ export default function CustomerVisit({
     initialDraft?.addressMatch ?? null,
   );
   const [editing, setEditing] = useState<boolean | null>(null);
-  const [saved, setSaved] = useState(false);
   const [showBooking, setShowBooking] = useState(false);
   const [manageId, setManageId] = useState<number | null>(null);
   const [detail, setDetail] = useState<Awaited<
@@ -201,7 +202,6 @@ export default function CustomerVisit({
             });
             setDraft(null);
             setAddressMatch(null);
-            setSaved(true);
             setAttempt((v) => v + 1);
             setEditing(false);
           } catch (error) {
@@ -357,12 +357,18 @@ export default function CustomerVisit({
     bookingEnabled &&
     !snapshot?.reservationId &&
     snapshot?.bookingStage === "collecting";
+  const canSelectTime =
+    bookingEnabled &&
+    snapshot?.bookingStage === "candidate" &&
+    snapshot.coordinates &&
+    snapshot.visit.phone;
   const refresh = () => setAttempt((v) => v + 1);
   return (
     <CustomerInquiryReview
       inquiryId={inquiryId}
       inquiryToken={inquiryToken}
       demo={false}
+      attachments={attachments}
       visit={snapshot?.visit}
       hasReservation={Boolean(snapshot?.reservationId)}
       onFieldsSaved={refresh}
@@ -386,25 +392,17 @@ export default function CustomerVisit({
                       : "접수 내용을 확인해 주세요"}
           </h2>
           {snapshot && !loadError && (
-            <>
-              <p>
-                {saved && !snapshot.reservationId && "방문정보가 저장됐어요. "}
-                {snapshot.reservationId
-                  ? "방문 일정은 내 예약에서 확인해 주세요."
-                  : waitForOwner
-                    ? "아직 예약 전이에요. 사장님이 방문시간을 확인할 예정이에요."
-                    : collecting
-                      ? "아직 예약 전이에요. 상담에서 덕구의 질문에 답해 주세요."
-                      : bookingEnabled &&
-                          snapshot.coordinates &&
-                          snapshot.visit.phone
-                        ? "사장님 일정과 이동시간을 반영한 방문시간을 고를 수 있어요. 아직 예약 전이에요."
-                        : "아직 방문 예약이 확정된 것은 아니에요."}
-              </p>
-              <p className={styles.reviewHint}>
-                빠진 정보나 잘못된 내용은 아래에서 수정해 주세요.
-              </p>
-            </>
+            <p>
+              {snapshot.reservationId
+                ? "방문 일정은 내 예약에서 확인해 주세요."
+                : waitForOwner
+                  ? "사장님이 방문시간을 확인할 예정이에요."
+                  : collecting
+                    ? "상담에서 덕구의 질문에 답해 주세요."
+                    : canSelectTime
+                      ? "아래 내용이 사장님께 그대로 전달돼요. 내용이 맞으면 원하는 방문시간을 선택해 주세요."
+                      : "아래 내용이 사장님께 그대로 전달돼요. 빠진 정보가 있으면 추가해 주세요."}
+            </p>
           )}
           {(loadError || collecting || waitForOwner) && (
             <button
@@ -423,10 +421,7 @@ export default function CustomerVisit({
         !loadError &&
         bookingEnabled &&
         snapshot &&
-        (snapshot.reservationId ||
-          (snapshot.bookingStage === "candidate" &&
-            snapshot.coordinates &&
-            snapshot.visit.phone))
+        (snapshot.reservationId || canSelectTime)
           ? () =>
               snapshot.reservationId
                 ? setManageId(snapshot.reservationId)

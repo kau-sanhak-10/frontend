@@ -26,6 +26,7 @@ export type CustomerMessage = {
   role: "CUSTOMER" | "AI" | "OWNER" | "SYSTEM";
   content: string;
   photoIds?: number[];
+  ownerOnly?: true;
   photos?: { id: number; url: string; name: string }[];
 };
 

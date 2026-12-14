@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import {
+  type createCustomerPhotoUploader,
   customerFieldSpecs,
   getCustomerFields,
   saveCustomerFields,
@@ -13,10 +14,23 @@ import {
   demoVisitLocations,
   saveCustomerDemoVisit,
 } from "@/lib/customer-visit-demo";
-import { fieldSources, fieldText } from "@/lib/customer-consultation";
+import {
+  createClientId,
+  fieldSources,
+  fieldText,
+  type CustomerMessage,
+} from "@/lib/customer-consultation";
 import type { VisitInfo } from "@/lib/customer-intake";
 import styles from "../intake.module.css";
-import { FieldList } from "../consultation";
+import { FieldList, preparePhotos } from "../consultation";
+
+export type ReviewAttachments = {
+  photos: NonNullable<CustomerMessage["photos"]>;
+  count: number;
+  uploader: ReturnType<typeof createCustomerPhotoUploader>;
+  onUnavailable: (id: number) => void;
+  send: (clientId: string, ids: number[]) => Promise<void>;
+};
 
 export default function CustomerInquiryReview({
   inquiryId,
@@ -29,6 +43,7 @@ export default function CustomerInquiryReview({
   onFieldsSaved,
   visit,
   notices,
+  attachments,
 }: {
   inquiryId: number;
   inquiryToken: string;
@@ -40,6 +55,7 @@ export default function CustomerInquiryReview({
   onFieldsSaved?: () => void;
   visit?: VisitInfo;
   notices?: ReactNode;
+  attachments?: ReviewAttachments;
 }) {
   const { origin, destination } = demoVisitLocations;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -59,11 +75,54 @@ export default function CustomerInquiryReview({
   const [fieldError, setFieldError] = useState("");
   const [fieldSaved, setFieldSaved] = useState(false);
   const fieldsReady = fields !== null && fields !== "failed";
-  const busy = state === "saving" || fieldSaving;
+  const [pending, setPending] = useState<
+    Awaited<ReturnType<typeof preparePhotos>>["added"]
+  >([]);
+  const picker = useRef<HTMLInputElement>(null);
+  const previews = useRef(new Set<string>());
+  const photoMessageId = useRef<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const busy = state === "saving" || fieldSaving || picking;
+
+  function removePending(id?: string, sent = false) {
+    for (const item of pending) {
+      if (id && item.id !== id) continue;
+      URL.revokeObjectURL(item.url);
+      previews.current.delete(item.url);
+      if (!sent) void attachments?.uploader.cancel(item.file).catch(() => {});
+    }
+    photoMessageId.current = null;
+    setPending(pending.filter((item) => id && item.id !== id));
+  }
+
+  async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (busy || !attachments || !selected.length) return;
+    setPicking(true);
+    try {
+      const { added, failures } = await preparePhotos(
+        selected,
+        attachments.count + pending.length,
+      );
+      for (const item of added) previews.current.add(item.url);
+      if (added.length) {
+        setPending([...pending, ...added]);
+        photoMessageId.current = null;
+      }
+      setFieldError(failures.join(" "));
+    } finally {
+      setPicking(false);
+    }
+  }
 
   useEffect(() => {
     heading.current?.focus();
-    return () => request.current?.abort();
+    const urls = previews.current;
+    return () => {
+      request.current?.abort();
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
   }, []);
 
   useEffect(() => {
@@ -99,7 +158,7 @@ export default function CustomerInquiryReview({
       ),
     );
     if (
-      !Object.keys(changes).length ||
+      (!Object.keys(changes).length && !pending.length) ||
       Object.values(changes).some((v) => !v.trim())
     ) {
       setFieldError(
@@ -109,24 +168,45 @@ export default function CustomerInquiryReview({
     }
     const controller = new AbortController();
     request.current = controller;
+    let sendingPhotos = false;
     setFieldSaving(true);
     setFieldError("");
     try {
-      const result = await saveCustomerFields(
-        inquiryId,
-        inquiryToken,
-        fields.version,
-        changes,
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      setFields(result);
+      if (Object.keys(changes).length) {
+        const result = await saveCustomerFields(
+          inquiryId,
+          inquiryToken,
+          fields.version,
+          changes,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setFields(result);
+        onFieldsSaved?.();
+      }
+      if (pending.length && attachments) {
+        sendingPhotos = true;
+        const ids: number[] = [];
+        for (const { file } of pending) {
+          ids.push((await attachments.uploader.upload(file)).photoId);
+          if (controller.signal.aborted) return;
+        }
+        photoMessageId.current ??= createClientId();
+        await attachments.send(photoMessageId.current, ids);
+        if (controller.signal.aborted) return;
+        removePending(undefined, true);
+      }
       setEdit(null);
       setFieldSaved(true);
-      onFieldsSaved?.();
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (
+      if (sendingPhotos) {
+        setFieldError(
+          Object.keys(changes).length
+            ? "수정한 내용은 반영됐어요. 사진 전달을 확인하지 못했으니 다시 저장해 주세요."
+            : "사진 전달을 확인하지 못했어요. 다시 저장해 주세요.",
+        );
+      } else if (
         failure instanceof ApiError &&
         failure.code === "INQUIRY_VERSION_CONFLICT"
       ) {
@@ -231,7 +311,10 @@ export default function CustomerInquiryReview({
         aria-busy={busy}
       >
         {notices}
-        <section className={styles.panel} aria-labelledby="intake-summary">
+        <section
+          className={demo ? styles.panel : styles.subtlePanel}
+          aria-labelledby="intake-summary"
+        >
           <div className={styles.sectionHeading}>
             <h2 id="intake-summary">
               {demo ? "정리된 접수 정보" : "보일러·증상"}
@@ -303,6 +386,77 @@ export default function CustomerInquiryReview({
               })}
             </dl>
           )}
+          {attachments && (edit || attachments.count > 0) && (
+            <div className={styles.field}>
+              <strong>첨부 사진</strong>
+              <div className={styles.reviewPhotos}>
+                {attachments.photos.map((photo) => (
+                  <Image
+                    key={photo.id}
+                    src={photo.url}
+                    unoptimized
+                    width={72}
+                    height={72}
+                    alt={photo.name}
+                    onError={() => attachments.onUnavailable(photo.id)}
+                  />
+                ))}
+                {pending.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    disabled={busy}
+                    aria-label={item.file.name + " 첨부 취소"}
+                    onClick={() => removePending(item.id)}
+                  >
+                    <Image
+                      src={item.url}
+                      unoptimized
+                      width={72}
+                      height={72}
+                      alt={item.file.name}
+                    />
+                    <span>삭제</span>
+                  </button>
+                ))}
+                {edit && (
+                  <>
+                    <input
+                      ref={picker}
+                      type="file"
+                      multiple
+                      hidden
+                      accept="image/jpeg,image/png"
+                      aria-label="사장님께 보낼 사진 선택"
+                      onChange={choosePhotos}
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => picker.current?.click()}
+                      aria-label="사장님께 보낼 사진 추가"
+                      aria-describedby="photo-purpose"
+                    >
+                      <Image
+                        src="/customer/plus.svg"
+                        width={24}
+                        height={24}
+                        alt=""
+                      />
+                    </button>
+                  </>
+                )}
+              </div>
+              {attachments.count > attachments.photos.length && (
+                <p className={styles.hint}>첨부 사진 {attachments.count}장</p>
+              )}
+              {edit && (
+                <p id="photo-purpose" className={styles.hint}>
+                  추가 사진은 AI 분석 없이 사장님께만 전달해요.
+                </p>
+              )}
+            </div>
+          )}
           {edit ? (
             <form
               className={`${styles.field} ${styles.intakeEdit}`}
@@ -336,40 +490,35 @@ export default function CustomerInquiryReview({
                   {fieldError}
                 </p>
               )}
-              <button
-                type="submit"
-                className={styles.primary}
-                disabled={busy || !fieldsReady}
-              >
-                {fieldSaving ? "저장 중…" : "변경 내용 저장"}
-              </button>
-              <button
-                type="button"
-                className={styles.textButton}
-                disabled={busy}
-                onClick={() => {
-                  setEdit(null);
-                  setFieldError("");
-                }}
-              >
-                수정 취소
-              </button>
-              {!demo && (
+              <div className={styles.editActions}>
                 <button
                   type="button"
-                  className={styles.textButton}
-                  onClick={onBack}
                   disabled={busy}
+                  onClick={() => {
+                    removePending();
+                    setEdit(null);
+                    setFieldError("");
+                  }}
                 >
-                  상담에서 사진 추가
+                  취소
                 </button>
-              )}
+                <button
+                  type="submit"
+                  className={styles.primary}
+                  disabled={busy || !fieldsReady}
+                >
+                  {fieldSaving ? "저장 중…" : "저장"}
+                </button>
+              </div>
             </form>
           ) : null}
-          {fieldSaved && <p role="status">접수 정보가 저장됐어요.</p>}
+          {fieldSaved && <p role="status">수정한 내용을 반영했어요.</p>}
         </section>
         {!demo && (
-          <section className={styles.panel} aria-labelledby="visit-summary">
+          <section
+            className={styles.subtlePanel}
+            aria-labelledby="visit-summary"
+          >
             <div className={styles.sectionHeading}>
               <h2 id="visit-summary">방문 정보</h2>
               {onVisit && !edit && (

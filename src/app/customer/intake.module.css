@@ -167,9 +167,6 @@
 .reviewStatus p {
   color: #493a2b;
 }
-.reviewStatus .reviewHint {
-  font-size: 14px;
-}
 .reviewStatus .textButton {
   justify-self: start;
   padding-inline: 0;
@@ -193,6 +190,58 @@
   color: #853600;
   font-weight: 700;
   font-size: 13px !important;
+}
+.reviewContent p {
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.reviewPhotos {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.reviewPhotos button,
+.reviewPhotos > img {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  object-fit: cover;
+}
+.reviewPhotos button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: white;
+  border: 0;
+}
+.reviewPhotos button img {
+  object-fit: cover;
+}
+.reviewPhotos span {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgb(0 0 0 / 70%);
+  color: white;
+  font-size: 13px;
+}
+.editActions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+.editActions button:first-child {
+  background: white;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 700;
+}
+.editActions button:first-child:hover:not(:disabled),
+.reviewPhotos button:hover:not(:disabled) {
+  background: var(--selection-surface);
 }
 .reviewFields {
   display: grid;
