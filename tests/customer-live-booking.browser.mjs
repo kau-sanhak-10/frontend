@@ -28,6 +28,7 @@ let version = 3;
 let ownerReview = false;
 let autoHandoff = false;
 let autoVisit = false;
+let photoReview;
 let replied = false;
 const finalReply =
   "지금은 증상을 확인하기 어려워 사장님 확인이 필요해요. 남겨주신 내용을 바탕으로 상담을 이어가 주세요.";
@@ -286,8 +287,53 @@ await page.route(`${api}/**`, async (route) => {
       201,
     );
   }
+  if (photoReview && path.endsWith("/photos"))
+    return method === "GET"
+      ? respond({ photos: [] })
+      : respond({
+          photoId: 17,
+          uploadUrl: "https://test.s3.amazonaws.com/photo",
+          method: "PUT",
+          headers: {},
+          expiresAt: expires,
+        });
+  if (photoReview && path.endsWith("/photos/17/complete"))
+    return respond({ photoId: 17, uploadStatus: "DONE" });
+  if (photoReview === "timeout" && path.endsWith("/fields"))
+    return respond({ version, fields: [] });
+  if (photoReview && path.endsWith("/fields"))
+    return respond({
+      version,
+      fields: [
+        {
+          fieldKey: "manufacturer",
+          source: "PHOTO",
+          status: "CONFIRMED",
+          value: "귀뚜라미",
+        },
+        {
+          fieldKey: "model",
+          source: "PHOTO",
+          status: "UNCONFIRMED",
+          value: "확인불가모델",
+        },
+      ],
+    });
   if ((autoHandoff || autoVisit) && path.endsWith("/messages")) {
     if (method === "POST") {
+      if (photoReview) {
+        assert.equal(token, "Bearer inq_test");
+        assert.equal(path, "/api/v1/customer/inquiries/10/messages");
+        const body = req.postDataJSON();
+        if (replied) {
+          assert.equal(body.content, "다른 모델이에요");
+          return respond(
+            { messageId: 5, aiStatus: "NONE", deliveryStatus: "SENT" },
+            201,
+          );
+        }
+        assert.deepEqual(body.photoIds, [17]);
+      }
       ownerReview = autoHandoff;
       replied = true;
       return respond(
@@ -298,11 +344,19 @@ await page.route(`${api}/**`, async (route) => {
     const reply = {
       messageId: 4,
       sender: "AI",
-      content: autoVisit ? "방문 정보를 확인해 주세요." : finalReply,
+      content:
+        photoReview === "safety"
+          ? "안전한 곳에서 119 또는 가스 공급업체에 연락해 주세요."
+          : autoVisit
+            ? "방문 정보를 확인해 주세요."
+            : finalReply,
       deliveryStatus: "SENT",
     };
     return respond({
-      messages: replied && !url.searchParams.has("afterId") ? [reply] : [],
+      messages:
+        replied && photoReview !== "timeout" && !url.searchParams.has("afterId")
+          ? [reply]
+          : [],
       hasMore: false,
     });
   }
@@ -414,6 +468,7 @@ try {
   assert.ok(await start.isDisabled());
   await click("사진 수집·분석 동의 내용 보기");
   await seen("사진 전송은 선택이에요");
+  assert.equal(await page.getByRole("checkbox").count(), 0);
   await click("내용 확인 · 돌아가기");
   assert.equal(
     await page.getByLabel("사진 수집·분석 동의 (선택)").isChecked(),
@@ -848,9 +903,60 @@ try {
   await start.waitFor();
   assert.ok(await start.isDisabled());
   assert.equal(await privacy.isChecked(), false);
+  await page.route("https://test.s3.amazonaws.com/photo", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        "access-control-allow-origin": base,
+        "access-control-allow-methods": "OPTIONS, PUT",
+        "access-control-allow-headers": "content-type",
+      },
+    }),
+  );
+  const manualRequests = handoffCalls.length;
+  for (photoReview of ["owner", "ready", "timeout", "safety"]) {
+    autoVisit = photoReview === "ready";
+    autoHandoff = !autoVisit;
+    ownerReview = replied = false;
+    await open();
+    await privacy.check();
+    await page.getByLabel("사진 수집·분석 동의 (선택)").check();
+    await click("동의하고 문의 시작");
+    await page
+      .getByLabel("사진 파일 선택")
+      .setInputFiles("public/customer/deokgu.png");
+    await click("메시지 보내기");
+    await seen("덕구가 맞는 답변을 고민하고 있어요!");
+    if (photoReview === "safety") {
+      await page.clock.runFor(4000);
+      await seen("119 또는 가스 공급업체");
+      await page.clock.runFor(4000);
+      assert.equal(await page.getByText(/이 내용이 맞나요/).count(), 0);
+      assert.ok(await input.isEditable());
+      continue;
+    }
+    if (photoReview === "timeout") {
+      await page.clock.runFor(12000);
+      await seen("어떤 점이 불편하신가요?");
+    } else {
+      await page.clock.runFor(4000);
+      await seen("이 내용이 맞나요?");
+      await seen("제조사: 귀뚜라미");
+    }
+    await page.clock.runFor(4000);
+    assert.equal(await page.getByText(/확인불가모델/).count(), 0);
+    assert.equal(await ready.isVisible(), false);
+    assert.ok(await input.isEditable());
+    await input.fill("다른 모델이에요");
+    await click("메시지 보내기");
+    await page.getByRole("log").getByText("다른 모델이에요").waitFor();
+    assert.equal(await page.getByText(/이 내용이 맞나요/).count(), 0);
+    assert.ok(await input.isEditable());
+    assert.equal(handoffCalls.length, manualRequests);
+  }
   assert.deepEqual(issues, []);
   console.log(
-    "PASS: AI stage gates, 3-second chat handoff and return, booking, SMS retry, recovery, callback, reservation change and cancellation.",
+    "PASS: photo review, correction and timeout, AI stage gates, chat handoff, booking, SMS retry, recovery, callback, reservation change and cancellation.",
   );
 } finally {
   await browser.close();
