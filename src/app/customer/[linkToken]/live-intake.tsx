@@ -494,12 +494,6 @@ function LiveConsultation({
           ),
         }))
       : messages;
-  const forwardedPhoto =
-    !ended &&
-    photoTurn &&
-    !guidanceId &&
-    messages.at(-1)?.role === "CUSTOMER" &&
-    (ownerRequested || needsOwnerReview || waitingAfter === null);
   const offerPhoto =
     !ended &&
     photoDemo &&
@@ -508,15 +502,15 @@ function LiveConsultation({
     !ownerRequested &&
     !needsOwnerReview &&
     currentDetail?.askingForInfo &&
+    /난방|온수|전원|누수/.test(lastAssistantMessage?.content ?? "") &&
     messages.at(-1)?.id === guidanceId &&
     messages.filter((m) => m.role === "CUSTOMER").length === 1;
-  if (forwardedPhoto || offerPhoto) {
+  if (offerPhoto) {
     chatMessages.push({
       id: `photo-note-${lastCustomerMessage?.id}`,
       role: "SYSTEM",
-      content: forwardedPhoto
-        ? "보내주신 사진은 사장님께 함께 전달할게요."
-        : "조절기 표시창이나 보일러 라벨 사진이 있으면 +로 함께 보내 주세요. 사진 없이도 괜찮아요.",
+      content:
+        "조절기 표시창이나 보일러 라벨 사진이 있으면 +로 함께 보내 주세요. 사진 없이도 괜찮아요.",
     });
   }
   return (
@@ -576,12 +570,14 @@ function LiveConsultation({
             ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
             : ownerRequested
               ? "사장님에게 직접 상담 요청을 전달했어요."
-              : needsOwnerReview && !forwardedPhoto
+              : needsOwnerReview
                 ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
                 : loadFailed
                   ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
                   : waitingForReply && slowAfter === waitingAfter
-                    ? "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
+                    ? photoTurn
+                      ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
+                      : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
                     : undefined
       }
       onSend={ended ? undefined : send}
