@@ -395,21 +395,17 @@ try {
   );
   await handoffAction.click();
   await page.getByRole("button", { name: "직접 문의하기" }).click();
-  await page
-    .getByRole("heading", { name: "사장님 확인을 기다리고 있어요" })
-    .waitFor();
-  await page.getByText("접수 완료 · 방문시간 미정", { exact: true }).waitFor();
-  await page
-    .getByText("난방·온수 증상을 한 번 더 확인해야 해요.", { exact: true })
-    .waitFor();
+  await page.getByText("사장님과 직접 상담 중", { exact: true }).waitFor();
+  assert.ok(
+    await page
+      .getByRole("textbox", { name: "메시지", exact: true })
+      .isEditable(),
+  );
+  assert.equal(await handoffAction.count(), 0);
   await page.screenshot({
     path: path.join(output, "mobile-owner-handoff.png"),
   });
-  await page
-    .getByRole("button", { name: "상담으로 돌아가기", exact: true })
-    .click();
-  await page.getByText("사장님과 직접 상담 중", { exact: true }).waitFor();
-  passed.push("직접 상담 실패 시 AI 상태 유지·성공 후에만 전환");
+  passed.push("직접 상담 실패 시 AI 상태 유지·성공 후에도 채팅 유지");
 
   await open("?scene=chat&fail=expired");
   await page

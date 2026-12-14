@@ -947,18 +947,15 @@ try {
   await click("메시지 보내기");
   await seen("덕구가 맞는 답변을 고민하고 있어요!");
   await page.clock.runFor(4000);
-  const status = page
-    .getByRole("status")
-    .filter({ hasText: "사장님께 상담 내용을 전달하고 있어요" });
-  await status.waitFor();
-  assert.equal(await input.isVisible(), false);
+  await seen("사장님이 확인할 예정이에요.");
+  assert.ok(await input.isEditable());
   const reply = page.getByText(completedReply);
   for (const width of [320, 1440, 390]) {
     await page.setViewportSize({ width, height: width === 320 ? 360 : 850 });
     const bubble = await reply.boundingBox();
     const header = await page.locator("main > header").boundingBox();
     assert.ok(bubble.y >= header.y + header.height);
-    assert.ok(bubble.y + bubble.height <= (await status.boundingBox()).y);
+    assert.ok(bubble.y + bubble.height <= (await input.boundingBox()).y);
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -966,18 +963,17 @@ try {
     );
   }
   await page.screenshot({ path: `${shots}/customer-chat-handoff.png` });
-  await page.clock.runFor(2999);
-  assert.ok(await reply.isVisible());
-  assert.ok(await status.isVisible());
-  await page.clock.runFor(1);
-  await seen("사장님 확인을 기다리고 있어요");
-  await page.getByText(/난방이 안되는거 같아요/).waitFor();
-  assert.equal(await page.getByText("잘 모르겠어요").count(), 0);
-  await click("상담으로 돌아가기");
   await page.clock.runFor(4000);
   assert.ok(await input.isEditable());
   assert.ok(await reply.isVisible());
-  assert.equal(await status.isVisible(), false);
+  assert.equal(
+    await page.getByText("사장님 확인을 기다리고 있어요").count(),
+    0,
+  );
+  await openVisit();
+  await seen("난방이 안되는거 같아요");
+  await click("상담으로 돌아가기");
+  assert.ok(await input.isEditable());
   await click("이전 화면");
   await click("예, 나가기");
   await start.waitFor();
