@@ -24,6 +24,15 @@ import {
   rejectOwnerMock,
   sendOwnerPhoneCodeMock,
 } from "./mock-api";
+import {
+  deletePrivacyLive,
+  deletePrivacyMock,
+  fetchAccessLogsLive,
+  fetchAccessLogsMock,
+  type AccessLogFilter,
+  type DeletionBasis,
+  type PrivacyResult,
+} from "./privacy";
 import { clearAdminSession, type AdminSession } from "./session";
 import type {
   AdminOwnerFilter,
@@ -116,5 +125,32 @@ export const confirmOwnerCode = (
     t
       ? confirmOwnerPhoneCode(t, verificationId, code)
       : confirmOwnerPhoneCodeMock(verificationId, code),
+  );
+};
+
+// ── 개인정보 삭제·접근 기록 (FE-21 · O-09, 최고 운영자 전용) ──
+
+async function guardPrivacy<T>(
+  p: Promise<PrivacyResult<T>>,
+): Promise<PrivacyResult<T>> {
+  const res = await p;
+  if (!res.ok && res.code === "EXPIRED") clearAdminSession();
+  return res;
+}
+
+export const deletePrivacy = (
+  s: AdminSession,
+  input: { inquiryIds: string[]; basis: DeletionBasis; reference?: string },
+) => {
+  const t = live(s);
+  return guardPrivacy(
+    t ? deletePrivacyLive(t, input) : deletePrivacyMock(s.role, input),
+  );
+};
+
+export const loadAccessLogs = (s: AdminSession, filter: AccessLogFilter) => {
+  const t = live(s);
+  return guardPrivacy(
+    t ? fetchAccessLogsLive(t, filter) : fetchAccessLogsMock(s.role, filter),
   );
 };

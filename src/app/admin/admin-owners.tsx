@@ -54,6 +54,14 @@ export function AdminOwners() {
           >
             운영 현황 보기
           </Link>
+          {session.role === "SUPER" && (
+            <Link
+              href="/admin/privacy"
+              className={`${auth.button} ${auth.secondary} ${auth.small}`}
+            >
+              개인정보 삭제·접근 기록
+            </Link>
+          )}
           <OwnerList session={session} />
         </main>
       )}
