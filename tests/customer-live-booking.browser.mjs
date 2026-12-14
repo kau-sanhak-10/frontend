@@ -352,7 +352,11 @@ await page.route(`${api}/**`, async (route) => {
       ownerReview = autoHandoff;
       replied = true;
       return respond(
-        { messageId: 3, aiStatus: "PROCESSING", deliveryStatus: "SENT" },
+        {
+          messageId: 3,
+          aiStatus: photoReview === "owner" ? "NONE" : "PROCESSING",
+          deliveryStatus: "SENT",
+        },
         201,
       );
     }
@@ -362,16 +366,20 @@ await page.route(`${api}/**`, async (route) => {
       content:
         photoReview === "safety"
           ? "안전한 곳에서 119 또는 가스 공급업체에 연락해 주세요."
-          : autoVisit
-            ? "방문 정보를 확인해 주세요."
-            : intakeComplete
-              ? completedReply
-              : finalReply,
+          : photoReview === "ready"
+            ? "사진에서 읽은 정보가 맞는지 확인해 주세요.\n보일러 제조사: 귀뚜라미\n다르면 접수에서 수정할 수 있어요."
+            : autoVisit
+              ? "방문 정보를 확인해 주세요."
+              : intakeComplete
+                ? completedReply
+                : finalReply,
       deliveryStatus: "SENT",
     };
     return respond({
       messages:
-        replied && photoReview !== "timeout" && !url.searchParams.has("afterId")
+        replied &&
+        !["owner", "timeout"].includes(photoReview) &&
+        !url.searchParams.has("afterId")
           ? [reply]
           : [],
       hasMore: false,
@@ -562,8 +570,13 @@ try {
   assert.equal(
     await page
       .getByRole("button", { name: "방문시간 선택", exact: true })
-      .isDisabled(),
-    true,
+      .count(),
+    0,
+  );
+  assert.ok(
+    await page
+      .getByRole("button", { name: "상담 계속하기", exact: true })
+      .isEnabled(),
   );
   assert.equal(slotReads, 0);
   collecting = false;
@@ -582,8 +595,13 @@ try {
   assert.equal(
     await page
       .getByRole("button", { name: "방문시간 선택", exact: true })
-      .isDisabled(),
-    true,
+      .count(),
+    0,
+  );
+  assert.ok(
+    await page
+      .getByRole("button", { name: "상담 계속하기", exact: true })
+      .isEnabled(),
   );
   await seen("사장님이 방문시간을 확인할 예정이에요.");
   assert.equal(slotReads, 0);
@@ -949,6 +967,19 @@ try {
   );
   intakeComplete = false;
   const manualRequests = handoffCalls.length;
+  collecting = true;
+  autoVisit = true;
+  autoHandoff = ownerReview = replied = false;
+  await open();
+  await privacy.check();
+  await page.getByLabel("사진 수집·분석 동의 (선택)").check();
+  await click("동의하고 문의 시작");
+  await input.fill("방이 안 따뜻해요");
+  await click("메시지 보내기");
+  await seen("덕구가 맞는 답변을 고민하고 있어요!");
+  await page.clock.runFor(4000);
+  await seen("사진 없이도 괜찮아요.");
+  collecting = false;
   for (photoReview of ["owner", "ready", "timeout", "safety"]) {
     autoVisit = photoReview === "ready";
     autoHandoff = !autoVisit;
@@ -961,7 +992,8 @@ try {
       .getByLabel("사진 파일 선택")
       .setInputFiles("public/customer/deokgu.png");
     await click("메시지 보내기");
-    await seen("덕구가 맞는 답변을 고민하고 있어요!");
+    if (photoReview !== "owner")
+      await seen("덕구가 맞는 답변을 고민하고 있어요!");
     if (photoReview === "safety") {
       await page.clock.runFor(4000);
       await seen("119 또는 가스 공급업체");
@@ -970,12 +1002,16 @@ try {
       assert.ok(await input.isEditable());
       continue;
     }
-    if (photoReview === "timeout") {
-      await page.clock.runFor(12000);
-      await seen("어떤 점이 불편하신가요?");
+    if (photoReview !== "ready") {
+      await page.clock.runFor(16000);
+      await seen("보내주신 사진은 사장님께 함께 전달할게요.");
+      assert.equal(
+        await page.getByText(/제조사: 귀뚜라미|증상:|이 내용이 맞나요/).count(),
+        0,
+      );
     } else {
       await page.clock.runFor(4000);
-      await seen("이 내용이 맞나요?");
+      await seen("사진에서 읽은 정보가 맞는지");
       await seen("제조사: 귀뚜라미");
     }
     await page.clock.runFor(4000);

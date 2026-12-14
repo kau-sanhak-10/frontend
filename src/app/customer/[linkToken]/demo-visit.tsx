@@ -6,8 +6,7 @@ import { ApiError } from "@/lib/api";
 import {
   customerFieldSpecs,
   getCustomerFields,
-  isCustomerFieldEditable,
-  saveCustomerField,
+  saveCustomerFields,
   type CustomerFieldKey,
 } from "@/lib/customer-api";
 import {
@@ -27,7 +26,7 @@ export default function CustomerInquiryReview({
   onVisit,
   onBooking,
   hasReservation = false,
-  waitingForOwner = false,
+  onFieldsSaved,
   visit,
   notices,
 }: {
@@ -38,7 +37,7 @@ export default function CustomerInquiryReview({
   onVisit?: () => void;
   onBooking?: () => void;
   hasReservation?: boolean;
-  waitingForOwner?: boolean;
+  onFieldsSaved?: () => void;
   visit?: VisitInfo;
   notices?: ReactNode;
 }) {
@@ -53,10 +52,9 @@ export default function CustomerInquiryReview({
     Awaited<ReturnType<typeof getCustomerFields>> | "failed" | null
   >(null);
   const [fieldAttempt, setFieldAttempt] = useState(0);
-  const [edit, setEdit] = useState<{
-    key: CustomerFieldKey;
-    value: string;
-  } | null>(null);
+  const [edit, setEdit] = useState<Partial<
+    Record<CustomerFieldKey, string>
+  > | null>(null);
   const [fieldSaving, setFieldSaving] = useState(false);
   const [fieldError, setFieldError] = useState("");
   const [fieldSaved, setFieldSaved] = useState(false);
@@ -86,25 +84,27 @@ export default function CustomerInquiryReview({
     setFieldAttempt((attempt) => attempt + 1);
   }
 
-  function selectField(key: CustomerFieldKey) {
-    setEdit({
-      key,
-      value: fieldsReady
-        ? (fields.fields.find((field) => field.key === key)?.value ?? "")
-        : "",
-    });
+  function currentValue(key: CustomerFieldKey) {
+    return fieldsReady
+      ? (fields.fields.find((field) => field.key === key)?.value ?? "")
+      : "";
   }
 
   async function saveEdit() {
     if (!edit || !fieldsReady || busy || request.current) return;
-    if (!isCustomerFieldEditable(edit.key, fields.fields)) {
+    const changes = Object.fromEntries(
+      Object.entries(edit).filter(
+        ([key, value]) =>
+          value.trim() !== currentValue(key as CustomerFieldKey),
+      ),
+    );
+    if (
+      !Object.keys(changes).length ||
+      Object.values(changes).some((v) => !v.trim())
+    ) {
       setFieldError(
-        "조절기 모델명을 수정할 수 없어요. 다른 항목을 선택해 주세요.",
+        "추가하거나 바꿀 내용을 입력해 주세요. 기존 항목은 비울 수 없어요.",
       );
-      return;
-    }
-    if (!edit.value.trim()) {
-      setFieldError("수정할 내용을 입력해 주세요.");
       return;
     }
     const controller = new AbortController();
@@ -112,18 +112,18 @@ export default function CustomerInquiryReview({
     setFieldSaving(true);
     setFieldError("");
     try {
-      const result = await saveCustomerField(
+      const result = await saveCustomerFields(
         inquiryId,
         inquiryToken,
         fields.version,
-        edit.key,
-        edit.value,
+        changes,
         controller.signal,
       );
       if (controller.signal.aborted) return;
       setFields(result);
       setEdit(null);
       setFieldSaved(true);
+      onFieldsSaved?.();
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (
@@ -230,19 +230,7 @@ export default function CustomerInquiryReview({
         }
         aria-busy={busy}
       >
-        {!demo && (
-          <div className={styles.headingGroup}>
-            <h2 className={styles.pageTitle}>접수 내용을 확인해 주세요</h2>
-            <p>잘못된 정보만 골라서 수정할 수 있어요.</p>
-          </div>
-        )}
         {notices}
-        {waitingForOwner && (
-          <div className={styles.callout} role="status">
-            <strong>사장님 확인 대기</strong>
-            <p>사장님이 방문시간을 확인할 예정이에요. 아직 예약 전이에요.</p>
-          </div>
-        )}
         <section className={styles.panel} aria-labelledby="intake-summary">
           <div className={styles.sectionHeading}>
             <h2 id="intake-summary">
@@ -255,29 +243,31 @@ export default function CustomerInquiryReview({
                 disabled={busy}
                 onClick={() => {
                   setFieldSaved(false);
-                  selectField("symptom");
+                  setEdit({});
                 }}
               >
-                {demo ? "접수 정보 수정" : "사진·증상 수정"}
+                {demo ? "접수 정보 수정" : "추가·수정"}
               </button>
             )}
           </div>
-          {fields === null ? (
+          {edit && fieldsReady && !fieldError ? null : fields === null ? (
             <p role="status">접수 정보를 불러오고 있어요.</p>
           ) : fields === "failed" || fields.fields.length === 0 ? (
             <>
               <p role="status">
                 {fields === "failed"
                   ? "접수 정보를 불러오지 못했어요. 방문정보는 계속 저장할 수 있어요."
-                  : "아직 정리된 정보가 없어요. 상담과 사진은 그대로 남아 있어요."}
+                  : "추가·수정에서 증상이나 보일러 정보를 입력할 수 있어요."}
               </p>
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={reloadFields}
-              >
-                접수 정보 다시 불러오기
-              </button>
+              {(demo || fields === "failed") && (
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={reloadFields}
+                >
+                  접수 정보 다시 불러오기
+                </button>
+              )}
             </>
           ) : demo ? (
             <FieldList fields={fields.fields} />
@@ -321,39 +311,26 @@ export default function CustomerInquiryReview({
                 void saveEdit();
               }}
             >
-              <label htmlFor="intake-edit-key">수정할 항목</label>
-              <select
-                id="intake-edit-key"
-                value={edit.key}
-                disabled={busy || !fieldsReady}
-                onChange={(event) => {
-                  selectField(event.currentTarget.value as CustomerFieldKey);
-                  setFieldError("");
-                }}
-              >
-                {Object.entries(customerFieldSpecs).map(([key, { label }]) => {
-                  const editable = isCustomerFieldEditable(
-                    key,
-                    fieldsReady ? fields.fields : [],
-                  );
-                  if (!editable && key !== edit.key) return null;
-                  return (
-                    <option key={key} value={key} disabled={!editable}>
-                      {label}
-                    </option>
-                  );
-                })}
-              </select>
-              <label htmlFor="intake-edit-value">수정 내용</label>
-              <input
-                id="intake-edit-value"
-                value={edit.value}
-                disabled={busy}
-                maxLength={customerFieldSpecs[edit.key].maxLength}
-                onChange={(event) =>
-                  setEdit({ ...edit, value: event.target.value })
-                }
-              />
+              <p className={styles.hint}>아는 항목만 입력해 주세요.</p>
+              {(Object.keys(customerFieldSpecs) as CustomerFieldKey[]).map(
+                (key) => (
+                  <div key={key} className={styles.field}>
+                    <label htmlFor={`edit-${key}`}>
+                      {customerFieldSpecs[key].label}
+                    </label>
+                    <input
+                      id={`edit-${key}`}
+                      value={edit[key] ?? currentValue(key)}
+                      disabled={busy || !fieldsReady}
+                      maxLength={customerFieldSpecs[key].maxLength}
+                      placeholder={currentValue(key) || "입력 안 함"}
+                      onChange={(event) => {
+                        setEdit({ ...edit, [key]: event.currentTarget.value });
+                      }}
+                    />
+                  </div>
+                ),
+              )}
               {fieldError && (
                 <p className={styles.error} role="alert">
                   {fieldError}
@@ -364,7 +341,7 @@ export default function CustomerInquiryReview({
                 className={styles.primary}
                 disabled={busy || !fieldsReady}
               >
-                {fieldSaving ? "저장 중…" : "수정 내용 저장"}
+                {fieldSaving ? "저장 중…" : "변경 내용 저장"}
               </button>
               <button
                 type="button"
@@ -392,10 +369,7 @@ export default function CustomerInquiryReview({
           {fieldSaved && <p role="status">접수 정보가 저장됐어요.</p>}
         </section>
         {!demo && (
-          <section
-            className={styles.subtlePanel}
-            aria-labelledby="visit-summary"
-          >
+          <section className={styles.panel} aria-labelledby="visit-summary">
             <div className={styles.sectionHeading}>
               <h2 id="visit-summary">방문 정보</h2>
               {onVisit && !edit && (
@@ -478,10 +452,14 @@ export default function CustomerInquiryReview({
             <button
               type="button"
               className={styles.primary}
-              disabled={busy || !onBooking}
-              onClick={onBooking}
+              disabled={busy}
+              onClick={onBooking ?? onBack}
             >
-              {hasReservation ? "내 예약" : "방문시간 선택"}
+              {!onBooking
+                ? "상담 계속하기"
+                : hasReservation
+                  ? "내 예약"
+                  : "방문시간 선택"}
             </button>
           )}
           {demo && (

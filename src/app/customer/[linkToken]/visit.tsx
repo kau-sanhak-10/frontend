@@ -202,6 +202,7 @@ export default function CustomerVisit({
             setDraft(null);
             setAddressMatch(null);
             setSaved(true);
+            setAttempt((v) => v + 1);
             setEditing(false);
           } catch (error) {
             if (
@@ -348,6 +349,15 @@ export default function CustomerVisit({
     setAttempt((value) => value + 1);
   }
 
+  const waitForOwner =
+    bookingEnabled &&
+    !snapshot?.reservationId &&
+    snapshot?.bookingStage === "owner-review";
+  const collecting =
+    bookingEnabled &&
+    !snapshot?.reservationId &&
+    snapshot?.bookingStage === "collecting";
+  const refresh = () => setAttempt((v) => v + 1);
   return (
     <CustomerInquiryReview
       inquiryId={inquiryId}
@@ -355,53 +365,62 @@ export default function CustomerVisit({
       demo={false}
       visit={snapshot?.visit}
       hasReservation={Boolean(snapshot?.reservationId)}
+      onFieldsSaved={refresh}
       notices={
-        <>
-          {saved && (
-            <p className={styles.srOnly} role="status">
-              방문정보가 저장됐어요. 아직 방문 예약이 확정된 것은 아니에요.
-            </p>
+        <section
+          className={styles.reviewStatus}
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <h2>
+            {loadError
+              ? "방문정보를 불러오지 못했어요"
+              : !snapshot
+                ? "접수 내용을 불러오고 있어요"
+                : snapshot.reservationId
+                  ? "예약 내역이 있어요"
+                  : waitForOwner
+                    ? "사장님 확인 대기"
+                    : collecting
+                      ? "접수 내용을 확인 중이에요"
+                      : "접수 내용을 확인해 주세요"}
+          </h2>
+          {snapshot && !loadError && (
+            <>
+              <p>
+                {saved && !snapshot.reservationId && "방문정보가 저장됐어요. "}
+                {snapshot.reservationId
+                  ? "방문 일정은 내 예약에서 확인해 주세요."
+                  : waitForOwner
+                    ? "아직 예약 전이에요. 사장님이 방문시간을 확인할 예정이에요."
+                    : collecting
+                      ? "아직 예약 전이에요. 상담에서 덕구의 질문에 답해 주세요."
+                      : bookingEnabled &&
+                          snapshot.coordinates &&
+                          snapshot.visit.phone
+                        ? "사장님 일정과 이동시간을 반영한 방문시간을 고를 수 있어요. 아직 예약 전이에요."
+                        : "아직 방문 예약이 확정된 것은 아니에요."}
+              </p>
+              <p className={styles.reviewHint}>
+                빠진 정보나 잘못된 내용은 아래에서 수정해 주세요.
+              </p>
+            </>
           )}
-          {loadError && (
-            <div className={styles.callout} role="alert">
-              방문정보를 불러오지 못했어요. 접수 정보는 아래에서 확인할 수
-              있어요.
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={() => {
-                  setLoadError(false);
-                  setAttempt((v) => v + 1);
-                }}
-              >
-                방문정보 다시 불러오기
-              </button>
-            </div>
+          {(loadError || collecting || waitForOwner) && (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={refresh}
+            >
+              {loadError ? "방문정보 다시 불러오기" : "예약 단계 다시 확인"}
+            </button>
           )}
-          {bookingEnabled &&
-            snapshot?.bookingStage === "collecting" &&
-            !snapshot.reservationId && (
-              <div className={styles.callout} role="status">
-                접수 내용을 확인 중이에요. 상담에서 최신 안내를 확인해 주세요.
-                <button
-                  type="button"
-                  className={styles.textButton}
-                  onClick={() => setAttempt((value) => value + 1)}
-                >
-                  예약 단계 다시 확인
-                </button>
-              </div>
-            )}
-        </>
+        </section>
       }
       onBack={() => onBack(draft)}
       onVisit={snapshot ? () => setEditing(true) : undefined}
-      waitingForOwner={
-        bookingEnabled &&
-        snapshot?.bookingStage === "owner-review" &&
-        !snapshot.reservationId
-      }
       onBooking={
+        !loadError &&
         bookingEnabled &&
         snapshot &&
         (snapshot.reservationId ||
