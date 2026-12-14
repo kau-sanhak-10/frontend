@@ -189,6 +189,51 @@ test("목록은 이름을 가리고, 확인 필요는 서버 이유가 있을 �
   assert.match(safety.note, /안전/);
 });
 
+test("카드 설명은 확인 단계면 사장님이 할 일을, 아니면 보낸 사람과 미리보기를 보여 준다", () => {
+  // 덕구가 고객에게 한 말("사장님께 전달했어요")이 사장님 카드에 그대로 뜨지 않아야 합니다.
+  const handoff = mapListItem(
+    listItem({
+      status: "OWNER_CHECK",
+      ownerCheckReason: "AI_HANDOFF",
+      lastMessage: {
+        sender: "AI",
+        preview: "접수 내용을 사장님께 전달했어요.",
+      },
+    }),
+  );
+  assert.equal(
+    handoff.note,
+    "덕구 접수가 끝났어요. 내용을 보고 방문 일정을 잡아 주세요.",
+  );
+  assert.match(
+    mapListItem(
+      listItem({ status: "OWNER_CHECK", ownerCheckReason: "CUSTOMER_REQUEST" }),
+    ).note,
+    /직접 상담/,
+  );
+
+  assert.equal(mapListItem(listItem()).note, "덕구: 사진을 보내 주세요.");
+  assert.equal(
+    mapListItem(
+      listItem({
+        status: "SCHEDULING",
+        handlerMode: "OWNER",
+        lastMessage: { sender: "CUSTOMER", preview: "네 알겠습니다" },
+      }),
+    ).note,
+    "고객: 네 알겠습니다",
+  );
+
+  // 서버가 50자에서 자른 미리보기는 '…'로 끝냅니다.
+  const long = "가".repeat(50);
+  assert.equal(
+    mapListItem(listItem({ lastMessage: { sender: "OWNER", preview: long } }))
+      .note,
+    `나: ${long}…`,
+  );
+  assert.equal(mapListItem(listItem({ lastMessage: null })).note, "");
+});
+
 test("홈은 전화 예약과 완료 상태를 유지하되 취소된 방문은 제외한다", () => {
   const visit = {
     reservationId: 7,

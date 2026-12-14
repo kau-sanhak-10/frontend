@@ -229,6 +229,42 @@ function titleOf(
   return "새 문의";
 }
 
+/** 사장님 확인 단계에서 카드에 보여 줄 '사장님이 할 일' 문장 */
+const OWNER_CHECK_NOTE: Record<OwnerCheckReason, string> = {
+  SAFETY: "안전 신호가 있어 덕구가 접수를 멈췄어요.",
+  AI_HANDOFF: "덕구 접수가 끝났어요. 내용을 보고 방문 일정을 잡아 주세요.",
+  REQUIRED_INFO_MISSING:
+    "증상 정보가 부족해요. 접수 내용을 보고 보완해 주세요.",
+  CUSTOMER_REQUEST: "고객이 사장님과 직접 상담을 원해요.",
+  SCHEDULE_CHANGE: "고객이 방문시간 변경을 요청했어요.",
+};
+
+const SENDER_LABEL: Record<string, string> = {
+  CUSTOMER: "고객",
+  AI: "덕구",
+  OWNER: "나",
+};
+
+// 서버는 마지막 메시지를 앞 50자까지만 줍니다. (OwnerInquiryListResponse.PREVIEW_LENGTH)
+const PREVIEW_LENGTH = 50;
+
+/**
+ * 목록·홈 카드 설명
+ * - 사장님 확인 단계: 고객에게 보낸 말 대신 사장님이 할 일을 보여 줍니다.
+ * - 그 밖의 단계: 누가 보낸 말인지 붙이고, 잘린 미리보기는 '…'로 끝냅니다.
+ */
+export function listNote(item: ServerListItem): string {
+  if (item.safetyFlag) return OWNER_CHECK_NOTE.SAFETY;
+  if (item.status === "OWNER_CHECK" && item.ownerCheckReason) {
+    return OWNER_CHECK_NOTE[item.ownerCheckReason];
+  }
+  const preview = item.lastMessage?.preview?.trim();
+  if (!preview) return "";
+  const cut = [...preview].length >= PREVIEW_LENGTH ? `${preview}…` : preview;
+  const sender = SENDER_LABEL[item.lastMessage?.sender ?? ""];
+  return sender ? `${sender}: ${cut}` : cut;
+}
+
 /** 목록 한 건 */
 export function mapListItem(item: ServerListItem): InquirySummary {
   const status = mapStatus(item.status, item.handlerMode);
@@ -241,9 +277,7 @@ export function mapListItem(item: ServerListItem): InquirySummary {
     receivedAt: time(item.createdAt),
     status,
     ownerCheckReason: item.ownerCheckReason ?? undefined,
-    note: item.safetyFlag
-      ? "안전 신호가 있어 덕구가 접수를 멈췄어요."
-      : (item.lastMessage?.preview ?? ""),
+    note: listNote(item),
     // 목록 응답에는 항목별 확인 여부가 없습니다. 상세에서 보여 줍니다.
     unconfirmedLabels: [],
   };
