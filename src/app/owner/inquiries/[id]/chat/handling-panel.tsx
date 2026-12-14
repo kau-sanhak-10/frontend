@@ -195,16 +195,6 @@ export function HandlingPanel({
         </div>
       ) : null}
 
-      {actions.canReply ? (
-        <ReplyComposer
-          // 문의가 바뀌면 보내던 목록을 비웁니다.
-          key={inquiry.id}
-          source={source}
-          inquiry={inquiry}
-          refresh={refresh}
-        />
-      ) : null}
-
       {actions.canResume || actions.canClose ? (
         <div className={styles.handlingBlock}>
           {actions.canResume ? (
@@ -287,6 +277,14 @@ export function HandlingPanel({
             </div>
           ) : null}
         </div>
+      ) : null}
+      {actions.canReply ? (
+        <ReplyComposer
+          key={inquiry.id}
+          source={source}
+          inquiry={inquiry}
+          refresh={refresh}
+        />
       ) : null}
     </section>
   );
@@ -396,29 +394,28 @@ function ReplyComposer({
           id="owner-reply"
           className={styles.composerInput}
           value={text}
-          rows={3}
-          placeholder="고객에게 보낼 답장을 입력해 주세요."
+          rows={1}
+          placeholder="메시지를 입력해 주세요"
           aria-invalid={tooLong}
           aria-describedby="owner-reply-count"
           onChange={(e) => setText(e.target.value)}
         />
-        <div className={styles.composerRow}>
-          <span
-            id="owner-reply-count"
-            className={tooLong ? auth.error : auth.hint}
-          >
-            {trimmed.length}/{MAX_MESSAGE_LENGTH}
-            {tooLong ? " · 너무 길어요" : ""}
-          </span>
-          <button
-            type="submit"
-            className={`${auth.button} ${auth.primary} ${auth.small}`}
-            disabled={!trimmed || tooLong}
-          >
-            보내기
-          </button>
-        </div>
+        <button
+          type="submit"
+          className={styles.send}
+          aria-label="보내기"
+          disabled={!trimmed || tooLong}
+        />
       </form>
+      <span
+        id="owner-reply-count"
+        className={
+          tooLong ? auth.error : trimmed.length ? auth.hint : styles.srOnly
+        }
+      >
+        {trimmed.length}/{MAX_MESSAGE_LENGTH}
+        {tooLong ? " · 너무 길어요" : ""}
+      </span>
     </div>
   );
 }

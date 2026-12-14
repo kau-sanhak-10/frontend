@@ -9,6 +9,7 @@ import {
   mapStatus,
   maskName,
   mergeTodayVisits,
+  homeVisits,
 } from "../src/lib/owner-inquiries/live-mapper.ts";
 import {
   displayValue,
@@ -188,6 +189,26 @@ test("목록은 이름을 가리고, 확인 필요는 서버 이유가 있을 �
   assert.match(safety.note, /안전/);
 });
 
+test("홈은 전화 예약과 완료 상태를 유지하되 취소된 방문은 제외한다", () => {
+  const visit = {
+    reservationId: 7,
+    inquiryId: null,
+    status: "COMPLETED",
+    startAt: "2026-12-14T13:00:00+09:00",
+    endAt: "2026-12-14T14:00:00+09:00",
+    customerName: "김민수",
+    address: "화정동",
+    workCategory: null,
+  };
+  const result = homeVisits(
+    [],
+    [visit, { ...visit, reservationId: 8, status: "CANCELED" }],
+  );
+  assert.equal(result.length, 1);
+  assert.equal(result[0].reservation.id, 7);
+  assert.equal(result[0].reservation.status, "COMPLETED");
+  assert.equal(result[0].customerLabel, "김○○");
+});
 test("홈의 오늘 방문을 목록 문의에 붙인다", () => {
   const merged = mergeTodayVisits(
     [mapListItem(listItem())],
@@ -348,7 +369,13 @@ test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮
 
   assert.equal(d.reservation.address, "화정동 ○○아파트");
   assert.equal(d.messages[2].from, "DUKGU");
-  assert.equal(d.messages[1].photoId, "7");
+  assert.equal(d.reservation.id, 5);
+  assert.deepEqual(d.messages[1].photoIds, ["7"]);
+  assert.deepEqual(
+    mapDetail(detail, [{ ...messages[1], photoIds: [7, 8] }]).messages[0]
+      .photoIds,
+    ["7", "8"],
+  );
   assert.equal(d.customerDescription, "경동나비엔인데 온수가 안 나와요");
   assert.equal(d.summaryUpdatedAt, Date.parse("2026-11-09T11:00:00+09:00"));
 });
@@ -587,7 +614,7 @@ test("목록은 마지막 쪽까지 이어서 불러온다", async () => {
   const res = await fetchInquiriesLive("own_token");
   assert.equal(res.ok, true);
   assert.deepEqual(
-    res.data.map((i) => i.id),
+    res.data.inquiries.map((i) => i.id),
     ["2", "1"],
   );
   assert.equal(

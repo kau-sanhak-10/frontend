@@ -159,6 +159,7 @@ function LocationSearch({
 }
 
 export default function SettingsForm({
+  initialSection = null,
   initialData,
   onSave,
   onReload,
@@ -166,6 +167,7 @@ export default function SettingsForm({
   preview = false,
 }: {
   initialData: SettingsData;
+  initialSection?: SettingsSection | null;
   onSave: (
     section: SettingsSection,
     data: SettingsData,
@@ -182,7 +184,9 @@ export default function SettingsForm({
     () => false,
   );
   const [draft, setDraft] = useState(initialData);
-  const [section, setSection] = useState<SettingsSection | null>(null);
+  const [section, setSection] = useState<SettingsSection | null>(
+    initialSection,
+  );
   const [errors, setErrors] = useState<SettingErrors>({});
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);

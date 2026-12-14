@@ -53,6 +53,9 @@ export type ServerListPage = {
 };
 
 export type ServerTodayVisit = {
+  customerName: string | null;
+  workCategory: ServerWorkCategory | null;
+  reservationId: number;
   inquiryId: number | null;
   status: string;
   startAt: string;
@@ -105,7 +108,12 @@ export type ServerDetail = {
   photos: { photoId: number; messageId: number | null }[];
   /** 고객의 직접 상담·전화 회신 요청 (최근 것부터) */
   handoffRequests?: ServerHandoff[];
-  reservation: { status: string; startAt: string; endAt: string } | null;
+  reservation: {
+    reservationId: number;
+    status: string;
+    startAt: string;
+    endAt: string;
+  } | null;
   createdAt: string;
 };
 
@@ -248,10 +256,38 @@ export function mapListItem(item: ServerListItem): InquirySummary {
   };
 }
 
-/**
- * 목록 + 홈의 오늘 방문을 합칩니다.
- * 목록 응답에는 예약 시간이 없어서, 홈(GET /owner/home)의 오늘 방문을 문의에 붙입니다.
- */
+function visitReservation(visit: ServerTodayVisit) {
+  return {
+    id: visit.reservationId,
+    status: visit.status,
+    startAt: time(visit.startAt),
+    endAt: time(visit.endAt),
+    address: visit.address ?? "주소 미확인",
+  };
+}
+
+// 전화로 등록한 방문은 문의 번호가 없다. 홈 타임라인은 예약을 기준으로 만든다.
+export function homeVisits(
+  inquiries: InquirySummary[],
+  visits: ServerTodayVisit[],
+) {
+  const byId = new Map(inquiries.map((i) => [i.id, i]));
+  return visits
+    .filter((v) => v.status !== "CANCELED")
+    .map((v) => {
+      const inquiry = byId.get(String(v.inquiryId));
+      return {
+        id: String(v.reservationId),
+        customerLabel: inquiry?.customerLabel ?? maskName(v.customerName),
+        title:
+          inquiry?.title ??
+          (v.workCategory ? WORK_LABEL[v.workCategory] : "방문 예약"),
+        reservation: visitReservation(v),
+      };
+    })
+    .sort((a, b) => a.reservation.startAt - b.reservation.startAt);
+}
+
 export function mergeTodayVisits(
   inquiries: InquirySummary[],
   visits: ServerTodayVisit[],
@@ -261,11 +297,7 @@ export function mergeTodayVisits(
     if (!visit) return inquiry;
     return {
       ...inquiry,
-      reservation: {
-        startAt: time(visit.startAt),
-        endAt: time(visit.endAt),
-        address: visit.address ?? "주소 미확인",
-      },
+      reservation: visitReservation(visit),
     };
   });
 }
@@ -372,7 +404,7 @@ export function mapMessage(m: ServerMessage): InquiryMessage {
     id: String(m.messageId),
     from: m.sender === "AI" ? "DUKGU" : m.sender,
     text: m.content ?? undefined,
-    photoId: m.photoIds.length ? String(m.photoIds[0]) : undefined,
+    photoIds: m.photoIds.map(String),
     sentAt: time(m.createdAt),
     delivery: m.deliveryStatus,
   };
@@ -442,6 +474,8 @@ export function mapDetail(
     thumbnailPhotoId: photos[0]?.id,
     reservation: detail.reservation
       ? {
+          id: detail.reservation.reservationId,
+          status: detail.reservation.status,
           startAt: time(detail.reservation.startAt),
           endAt: time(detail.reservation.endAt),
           address: address ?? "주소 미확인",

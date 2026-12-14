@@ -13,7 +13,10 @@ const { chromium } = await import(
 );
 const output = path.resolve(".next/owner-review-qa");
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+});
 try {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -39,6 +42,7 @@ try {
     path: path.join(output, "home.png"),
     fullPage: true,
   });
+  await page.getByRole("link", { name: "업체", exact: true }).click();
   await page.getByRole("link", { name: "내 계정", exact: true }).click();
   await page.getByRole("button", { name: "로그아웃", exact: true }).waitFor();
 
@@ -140,6 +144,7 @@ try {
     );
   }
   await page.goto(`${base}/owner`);
+  await page.getByRole("link", { name: "업체", exact: true }).click();
   await page.getByRole("link", { name: "내 계정", exact: true }).click();
   await page.getByRole("button", { name: "로그아웃", exact: true }).click();
   await page

@@ -572,10 +572,18 @@ export function OwnerLoginFlow({
 
         <hr className={styles.divider} />
 
-        <p className={styles.info}>
-          아직 업체가 등록되지 않았나요? 일로는 별도 회원가입 없이 운영팀이
-          업체를 등록한 뒤 이용할 수 있어요. 업체 등록은 운영팀에 문의해 주세요.
-        </p>
+        <Link
+          href="/owner/support"
+          className={`${styles.button} ${styles.secondary} ${styles.medium} ${styles.compact}`}
+        >
+          업체 등록 문의
+        </Link>
+        <Link
+          href="/admin/login"
+          className={`${styles.button} ${styles.quiet} ${styles.medium} ${styles.compact}`}
+        >
+          운영 계정 로그인
+        </Link>
 
         {/* 피그마 '고정 주요 동작' — 화면 아래에 붙어 있는 로그인 버튼 */}
         <div className={styles.stickyAction}>

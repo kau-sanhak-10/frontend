@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -106,6 +106,7 @@ function travelLabel(travel: Item["travel"], timeline = false) {
 }
 
 function Schedule({ source }: { source: InquirySource }) {
+  const params = useSearchParams();
   const router = useRouter();
   const token = source.kind === "live" ? source.token : null;
   const businessId = source.kind === "mock" ? source.businessId : null;
@@ -165,7 +166,7 @@ function Schedule({ source }: { source: InquirySource }) {
     mode: Mode;
     item?: Item;
     expectedChangeId?: number;
-  } | null>(null);
+  } | null>(() => (params.get("add") === "visit" ? { mode: "visit" } : null));
   const [feedback, setFeedback] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const previousMode = useRef<Mode | null>(null);
