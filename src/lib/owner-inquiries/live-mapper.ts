@@ -192,10 +192,16 @@ export const SERVER_FIELD_KEY: Record<EditableFieldKey, string> = {
   symptom: "symptom",
 };
 
+// 서버가 보내는 미확인 이유 5가지 (백엔드 AiAnalysisStore)
 const UNCONFIRMED_REASON: Record<string, string> = {
   NOT_PROVIDED: "아직 고객이 알려 주지 않았어요.",
   CONFLICT: "서로 다른 값이 있어 확인이 필요해요.",
+  CUSTOMER_UNSURE: "고객이 잘 모르겠다고 했어요.",
+  PHOTO_UNREADABLE: "사진에서 읽지 못했어요.",
+  ASK_LIMIT_REACHED: "여러 번 물어도 답을 받지 못했어요.",
 };
+// 새 이유가 추가돼도 영어 코드가 화면에 나오지 않게 합니다.
+const UNCONFIRMED_FALLBACK = "아직 확인하지 못했어요.";
 
 const time = (iso: string) => Date.parse(iso);
 
@@ -358,8 +364,7 @@ function mapField(
     required: field.required,
     reason: unconfirmed
       ? field.unconfirmedReason
-        ? (UNCONFIRMED_REASON[field.unconfirmedReason] ??
-          field.unconfirmedReason)
+        ? (UNCONFIRMED_REASON[field.unconfirmedReason] ?? UNCONFIRMED_FALLBACK)
         : undefined
       : undefined,
     evidence:

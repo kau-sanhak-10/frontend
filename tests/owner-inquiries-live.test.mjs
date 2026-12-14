@@ -382,6 +382,26 @@ test("충돌은 미확인으로 표시하고 출처별 근거를 보여 주되 �
   assert.equal(confirmed.conflict, undefined);
 });
 
+test("미확인 이유는 서버 코드 대신 한글 문장으로 보여 준다", () => {
+  const reasonOf = (code) =>
+    mapDetail(
+      {
+        ...detail,
+        fields: [field({ fieldKey: "model", unconfirmedReason: code })],
+      },
+      messages,
+    ).summary.find((f) => f.key === "model").reason;
+
+  assert.equal(reasonOf("CUSTOMER_UNSURE"), "고객이 잘 모르겠다고 했어요.");
+  assert.equal(reasonOf("PHOTO_UNREADABLE"), "사진에서 읽지 못했어요.");
+  assert.equal(
+    reasonOf("ASK_LIMIT_REACHED"),
+    "여러 번 물어도 답을 받지 못했어요.",
+  );
+  // 화면이 모르는 새 코드가 와도 영어 코드를 그대로 보여 주지 않는다
+  assert.equal(reasonOf("SOMETHING_NEW"), "아직 확인하지 못했어요.");
+});
+
 test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮긴다", () => {
   const d = mapDetail(detail, messages);
   assert.equal(d.version, 3);
