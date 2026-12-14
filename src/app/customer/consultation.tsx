@@ -43,6 +43,7 @@ type Props = {
   // 보낸 메시지에 덕구 답이 올 때까지 대화 맨 아래에 고민 중 표시
   thinking?: boolean;
   handoffTime?: string;
+  handoffSummary?: string;
   handoffAppointmentUnknown?: boolean;
   onHandoffAcknowledged?: () => void;
   canContinue?: boolean;
@@ -72,6 +73,7 @@ export default function CustomerConsultation({
   visitPromptId,
   thinking = false,
   handoffTime,
+  handoffSummary,
   handoffAppointmentUnknown,
   onHandoffAcknowledged,
   canContinue = false,
@@ -113,6 +115,7 @@ export default function CustomerConsultation({
   const draftId = useRef<string | null>(null);
   const files = useRef<HTMLInputElement>(null);
   const exitDialog = useRef<HTMLDialogElement>(null);
+  const handoffDialog = useRef<HTMLDialogElement>(null);
   const visitDialog = useRef<HTMLDialogElement>(null);
   const [dismissedPrompt, setDismissedPrompt] = useState<string>();
   const [photoNotice, setPhotoNotice] = useState(0);
@@ -377,9 +380,11 @@ export default function CustomerConsultation({
     } else if (displayedView === "chat") exitDialog.current?.showModal();
     else setView("chat");
   };
-  const reviewContent = messages.findLast(
-    (message) => message.role === "CUSTOMER" && message.content.trim(),
-  )?.content;
+  const reviewContent =
+    handoffSummary ??
+    messages.findLast(
+      (message) => message.role === "CUSTOMER" && message.content.trim(),
+    )?.content;
   const canOpenIntake =
     displayedView === "chat" &&
     !transferring &&
@@ -445,6 +450,41 @@ export default function CustomerConsultation({
           </button>
         </div>
       </dialog>
+      {onHandoff && handler === "AI" && displayedView === "chat" && (
+        <dialog
+          ref={handoffDialog}
+          className={styles.exitDialog}
+          aria-labelledby="handoff-title"
+          aria-describedby="handoff-description"
+        >
+          <h2 id="handoff-title">사장님께 직접 문의하시겠어요?</h2>
+          <p id="handoff-description">
+            사장님이 작업 중이면 답변이 늦어질 수 있어요.
+            <br />
+            덕구와는 지금 바로 상담을 이어갈 수 있어요.
+          </p>
+          <div>
+            <button
+              type="button"
+              className={base.primary}
+              onClick={() => handoffDialog.current?.close()}
+            >
+              덕구와 계속하기
+            </button>
+            <button
+              type="button"
+              className={styles.quiet}
+              disabled={pending || picking}
+              onClick={() => {
+                handoffDialog.current?.close();
+                void handoff();
+              }}
+            >
+              직접 문의하기
+            </button>
+          </div>
+        </dialog>
+      )}
       {canOpenIntake && (
         <dialog
           ref={visitDialog}
@@ -527,9 +567,10 @@ export default function CustomerConsultation({
                     type="button"
                     className={styles.handoffButton}
                     disabled={pending || picking}
-                    onClick={handoff}
+                    aria-haspopup="dialog"
+                    onClick={() => handoffDialog.current?.showModal()}
                   >
-                    사장님과 직접 상담
+                    직접 문의
                   </button>
                 )}
               </div>

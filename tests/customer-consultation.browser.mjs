@@ -209,7 +209,7 @@ try {
   await open("?scene=retake");
   const otherWays = page.getByText("다른 방법 보기", { exact: true });
   const handoffAction = page.getByRole("button", {
-    name: "사장님과 직접 상담",
+    name: "직접 문의",
     exact: true,
   });
   assert.ok(await handoffAction.isVisible());
@@ -372,23 +372,29 @@ try {
   passed.push("HEIC·사진 디코딩 실패 차단");
 
   await open("?scene=chat&fail=handoff");
+  await handoffAction.click();
+  const confirmHandoff = page.getByRole("dialog", {
+    name: "사장님께 직접 문의하시겠어요?",
+  });
+  await confirmHandoff.getByText(/답변이 늦어질 수 있어요/).waitFor();
+  await confirmHandoff.getByRole("button", { name: "덕구와 계속하기" }).click();
+  assert.ok(await draft.isEditable());
+  assert.equal(await page.locator('main [role="alert"]').count(), 0);
   await draft.fill("난방·온수 증상을 한 번 더 확인해야 해요.");
   await send();
   await page
     .getByRole("log")
     .getByText("난방·온수 증상을 한 번 더 확인해야 해요.")
     .waitFor();
-  await page
-    .getByRole("button", { name: "사장님과 직접 상담", exact: true })
-    .click();
+  await handoffAction.click();
+  await page.getByRole("button", { name: "직접 문의하기" }).click();
   await page.locator('main [role="alert"]').waitFor();
   assert.equal(
     await page.getByText("사장님과 직접 상담 중", { exact: true }).count(),
     0,
   );
-  await page
-    .getByRole("button", { name: "사장님과 직접 상담", exact: true })
-    .click();
+  await handoffAction.click();
+  await page.getByRole("button", { name: "직접 문의하기" }).click();
   await page
     .getByRole("heading", { name: "사장님 확인을 기다리고 있어요" })
     .waitFor();

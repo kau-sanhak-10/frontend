@@ -27,9 +27,12 @@ let purpose,
 let version = 3;
 let ownerReview = false;
 let autoHandoff = false;
+let intakeComplete = false;
 let autoVisit = false;
 let photoReview;
 let replied = false;
+const completedReply =
+  "작업 종류는 사장님이 확인해서 정해 드릴게요. 지금까지 말씀하신 내용을 사장님께 전달했어요.";
 const finalReply =
   "지금은 증상을 확인하기 어려워 사장님 확인이 필요해요. 남겨주신 내용을 바탕으로 상담을 이어가 주세요.";
 let collecting = false;
@@ -299,6 +302,18 @@ await page.route(`${api}/**`, async (route) => {
         });
   if (photoReview && path.endsWith("/photos/17/complete"))
     return respond({ photoId: 17, uploadStatus: "DONE" });
+  if (intakeComplete && path.endsWith("/fields"))
+    return respond({
+      version,
+      fields: [
+        {
+          fieldKey: "symptom",
+          source: "CUSTOMER",
+          status: "CONFIRMED",
+          value: "난방이 안되는거 같아요",
+        },
+      ],
+    });
   if (photoReview === "timeout" && path.endsWith("/fields"))
     return respond({ version, fields: [] });
   if (photoReview && path.endsWith("/fields"))
@@ -349,7 +364,9 @@ await page.route(`${api}/**`, async (route) => {
           ? "안전한 곳에서 119 또는 가스 공급업체에 연락해 주세요."
           : autoVisit
             ? "방문 정보를 확인해 주세요."
-            : finalReply,
+            : intakeComplete
+              ? completedReply
+              : finalReply,
       deliveryStatus: "SENT",
     };
     return respond({
@@ -439,9 +456,10 @@ await page.route(`${api}/**`, async (route) => {
           : collecting
             ? "COLLECTING"
             : "SCHEDULING",
-      handlerMode: ownerReview ? "OWNER" : "AI",
-      nextAction:
-        ownerReview || booked
+      handlerMode: ownerReview && !intakeComplete ? "OWNER" : "AI",
+      nextAction: intakeComplete
+        ? "COMPLETE"
+        : ownerReview || booked
           ? null
           : collecting
             ? "ASK_MORE_INFO"
@@ -520,9 +538,7 @@ try {
     await page.getByRole("button", { name: "접수 내용·방문정보 확인" }).count(),
     0,
   );
-  assert.ok(
-    await page.getByRole("button", { name: "사장님과 직접 상담" }).isVisible(),
-  );
+  assert.ok(await page.getByRole("button", { name: "직접 문의" }).isVisible());
   await openVisit();
   await page.getByLabel("이름", { exact: true }).fill("테스트");
   await page.getByLabel("휴대전화", { exact: true }).fill("01000000000");
@@ -865,7 +881,23 @@ try {
   await open();
   await privacy.check();
   await click("동의하고 문의 시작");
-  await input.fill("방이 춥다고요");
+  await input.fill("난방이 잘 안되는거 같아요");
+  await click("메시지 보내기");
+  await seen("덕구가 맞는 답변을 고민하고 있어요!");
+  await page.clock.runFor(4000);
+  await seen(finalReply);
+  await page.clock.runFor(4000);
+  assert.ok(await input.isEditable());
+  assert.equal(
+    await page.getByText("사장님 확인을 기다리고 있어요").count(),
+    0,
+  );
+  intakeComplete = true;
+  ownerReview = replied = false;
+  await open();
+  await privacy.check();
+  await click("동의하고 문의 시작");
+  await input.fill("잘 모르겠어요");
   await click("메시지 보내기");
   await seen("덕구가 맞는 답변을 고민하고 있어요!");
   await page.clock.runFor(4000);
@@ -874,7 +906,7 @@ try {
     .filter({ hasText: "사장님께 상담 내용을 전달하고 있어요" });
   await status.waitFor();
   assert.equal(await input.isVisible(), false);
-  const reply = page.getByText(finalReply);
+  const reply = page.getByText(completedReply);
   for (const width of [320, 1440, 390]) {
     await page.setViewportSize({ width, height: width === 320 ? 360 : 850 });
     const bubble = await reply.boundingBox();
@@ -893,6 +925,8 @@ try {
   assert.ok(await status.isVisible());
   await page.clock.runFor(1);
   await seen("사장님 확인을 기다리고 있어요");
+  await page.getByText(/난방이 안되는거 같아요/).waitFor();
+  assert.equal(await page.getByText("잘 모르겠어요").count(), 0);
   await click("상담으로 돌아가기");
   await page.clock.runFor(4000);
   assert.ok(await input.isEditable());
@@ -913,6 +947,7 @@ try {
       },
     }),
   );
+  intakeComplete = false;
   const manualRequests = handoffCalls.length;
   for (photoReview of ["owner", "ready", "timeout", "safety"]) {
     autoVisit = photoReview === "ready";
