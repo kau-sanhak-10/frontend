@@ -208,15 +208,23 @@
   padding-block: 8px;
   word-break: keep-all;
 }
+@font-face {
+  font-family: "Jua Title";
+  src: url("/customer/jua-title.woff2") format("woff2");
+  font-display: swap;
+}
 .intro h2 {
-  font-size: clamp(24px, 7vw, 28px);
-  line-height: 1.32;
-  letter-spacing: -0.03em;
+  font-family: "Jua Title", "Noto Sans KR", sans-serif;
+  font-weight: 400;
+  font-size: clamp(1.875rem, 8.5vw, 2.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
 }
 .intro p {
   margin-top: 12px;
-  font-size: 16px;
-  letter-spacing: -0.02em;
+  font-size: 1rem;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 .mascot {
   display: grid;

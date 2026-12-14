@@ -6,6 +6,7 @@ import {
   createCustomerInquiry,
   createCustomerPhotoUploader,
   getCustomerConsultationState,
+  getCustomerFields,
   getCustomerIntake,
   getCustomerMessagePhotos,
   getCustomerMessages,
@@ -220,6 +221,8 @@ function LiveConsultation({
   const lastCustomerMessage = messages.findLast(
     (message) => message.role === "CUSTOMER",
   );
+  const photoTurn =
+    photoDemo && photoConsent && !!lastCustomerMessage?.photoIds?.length;
   const guidanceId =
     lastAssistantMessage &&
     Number(lastAssistantMessage.id) > Number(lastCustomerMessage?.id ?? 0)
@@ -228,14 +231,52 @@ function LiveConsultation({
   const detailKey =
     ownerRequested || ownerWillReview
       ? `owner-${callbackRequested}`
-      : guidanceId;
+      : guidanceId ||
+        (photoTurn && waitingAfter === null
+          ? `photo-${lastCustomerMessage.id}`
+          : "");
   const currentDetail =
     consultationState?.key === detailKey ? consultationState.value : undefined;
   const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
+  // 사진을 보낸 직후에는 자동 이관이나 일정 안내로 대화를 가리지 않는다.
+  const reviewKey =
+    !ended &&
+    photoTurn &&
+    !ownerRequested &&
+    (needsOwnerReview || currentDetail?.readyForVisit) &&
+    messages.at(-1)?.role !== "OWNER" &&
+    // 고객용 상세에는 안전 플래그가 없다. 긴급 안내 뒤에는 질문을 덧붙이지 않는다.
+    !(
+      guidanceId &&
+      /119|가스 공급업체|안전한 곳/.test(lastAssistantMessage?.content ?? "")
+    )
+      ? lastCustomerMessage.id
+      : "";
+  const [review, setReview] = useState<{ id: string; lines: string[] }>();
+  useEffect(() => {
+    if (!reviewKey) return;
+    const controller = new AbortController();
+    void getCustomerFields(inquiryId, inquiryToken, controller.signal)
+      .then(({ fields }) =>
+        fields
+          .filter(
+            (field) =>
+              field.value &&
+              (field.source === "PHOTO" || field.key === "symptom"),
+          )
+          .map((field) => `${field.label}: ${field.value}`),
+      )
+      .catch(() => [])
+      .then((lines) => {
+        if (!controller.signal.aborted) setReview({ id: reviewKey, lines });
+      });
+    return () => controller.abort();
+  }, [inquiryId, inquiryToken, reviewKey]);
   // 이번 상담에서 보낸 메시지에 대한 새 답변만 접수 전환을 제안한다.
   const [visitedAfter, setVisitedAfter] = useState<number | null>(null);
   const suggestVisit =
     !ended &&
+    !photoTurn &&
     waitingAfter !== null &&
     visitedAfter !== waitingAfter &&
     Number(guidanceId) > waitingAfter &&
@@ -397,6 +438,10 @@ function LiveConsultation({
       },
     ]);
     if (aiStatus === "PROCESSING") setOwnerWillReview(false);
+    else if (needsOwnerReview) {
+      setOwnerWillReview(true);
+      setHandoffAcknowledged(true);
+    }
     setWaitingAfter(aiStatus === "PROCESSING" ? messageId : null);
   }
 
@@ -421,20 +466,37 @@ function LiveConsultation({
       />
     );
 
+  const chatMessages: CustomerMessage[] =
+    !ended && photoDemo && photoConsent
+      ? messages.map((message) => ({
+          ...message,
+          photos: messagePhotos.filter((photo) =>
+            message.photoIds?.includes(photo.id),
+          ),
+        }))
+      : messages;
+  let photoQuestion: CustomerMessage | undefined;
+  if (reviewKey && review?.id === reviewKey) {
+    const description = messages.findLast(
+      (message) => message.role === "CUSTOMER" && message.content.trim(),
+    )?.content;
+    const summary =
+      review.lines.join("\n") || (description && `“${description}”`);
+    photoQuestion = {
+      id: `review-${reviewKey}`,
+      role: "SYSTEM",
+      content: !summary
+        ? "사진을 받았어요. 보일러를 쓰실 때 어떤 점이 불편하신가요?"
+        : currentDetail?.readyForVisit && !needsOwnerReview
+          ? `${summary}\n\n이 내용이 맞나요? 맞으면 위의 ‘접수’를 눌러 주세요. 다르면 채팅으로 알려 주세요.`
+          : `${summary}\n\n이 내용이 맞나요? 다르면 채팅으로 알려 주세요.`,
+    };
+  }
   return (
     <CustomerConsultation
       onBack={onExit}
       businessName={business.name}
-      messages={
-        !ended && photoDemo && photoConsent
-          ? messages.map((message) => ({
-              ...message,
-              photos: messagePhotos.filter((photo) =>
-                message.photoIds?.includes(photo.id),
-              ),
-            }))
-          : messages
-      }
+      messages={photoQuestion ? [...chatMessages, photoQuestion] : chatMessages}
       fields={[]}
       handler={ownerRequested || needsOwnerReview ? "OWNER" : "AI"}
       photoConsent={photoConsent}
@@ -453,7 +515,9 @@ function LiveConsultation({
       }
       handoffTime={currentDetail?.requestedAt}
       handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
-      showHandoff={!ended && !handoffAcknowledged}
+      showHandoff={
+        !ended && !handoffAcknowledged && (ownerRequested || !photoTurn)
+      }
       delayHandoff={waitingAfter !== null && messages.at(-1)?.role === "AI"}
       thinking={waitingForReply}
       visitPromptId={suggestVisit ? guidanceId : undefined}

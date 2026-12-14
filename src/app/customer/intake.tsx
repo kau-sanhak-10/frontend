@@ -454,10 +454,10 @@ export default function CustomerIntake({
                     </h2>
                     <p>
                       {photosEnabled
-                        ? "사진과 증상을 남겨 주세요."
-                        : "증상을 알려 주세요."}
+                        ? "사진과 증상을 말씀해 주시면"
+                        : "증상을 말씀해 주시면"}
                       <br />
-                      덕구가 하나씩 물어볼게요.
+                      덕구가 사장님께 전달하겠습니다
                     </p>
                   </div>
                   <div className={styles.mascot}>
@@ -573,7 +573,6 @@ export default function CustomerIntake({
                   고객 대화·사진은 별도 동의 없이 AI 학습에 사용하지 않아요.
                   필수 동의 전에는 접수를 시작하지 않습니다.
                 </p>
-                {photoOption}
               </div>
             )}
 

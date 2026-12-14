@@ -128,15 +128,16 @@ try {
     path: path.join(output, "mobile-terms.png"),
     fullPage: true,
   });
+  assert.equal(await photoConsent.count(), 0);
+  await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
   assert.equal(await photoConsent.isChecked(), false);
   await photoConsent.check();
-  await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
   await page
     .getByRole("button", { name: "수집 항목·이용 목적·보관 기간 보기" })
     .click();
+  await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
   assert.equal(await photoConsent.isChecked(), true);
   await photoConsent.uncheck();
-  await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
   results.push("동의 상세·선택적 사진 동의 복귀 후에도 유지");
   await page.screenshot({
     path: path.join(output, "mobile-entry.png"),
