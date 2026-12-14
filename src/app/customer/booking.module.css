@@ -258,11 +258,12 @@
   border-top: 1px solid #eeeeef;
   font-size: 14px;
 }
-.options .textLink {
-  justify-self: start;
-}
-.textLink:not(:disabled) {
-  color: #853600;
+.content .timeHint {
+  color: #6b7075;
+  font-size: 13px;
+  line-height: 20px;
+  word-break: keep-all;
+  text-wrap: pretty;
 }
 .dateSkeleton span,
 .slotSkeleton span,
@@ -322,11 +323,6 @@
   border-color: transparent;
   background: #f7f7f8;
 }
-.textLink {
-  align-self: start;
-  padding-inline: 0;
-  font-weight: 700 !important;
-}
 .verification {
   gap: 12px;
 }
@@ -356,6 +352,12 @@
 }
 .bookingOtp input {
   font-size: 16px;
+}
+.sendRow .secondary {
+  font-size: 14px;
+  padding-inline: 6px;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
 }
 .sendRow label {
   min-width: 0;

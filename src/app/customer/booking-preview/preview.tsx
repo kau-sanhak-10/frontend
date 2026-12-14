@@ -47,7 +47,6 @@ function PreviewVerification({ verified }: { verified: () => void }) {
       >
         인증번호 확인
       </button>
-      <p className={styles.hint}>번호를 바꾸면 새 번호를 인증해야 해요.</p>
     </div>
   );
 }

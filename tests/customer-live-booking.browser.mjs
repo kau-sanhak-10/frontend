@@ -139,7 +139,7 @@ await page.route(`${api}/**`, async (route) => {
       {
         verificationId: 51,
         expiresAt: expires,
-        resendAvailableAt: new Date().toISOString(),
+        resendAvailableAt: new Date(Date.now() + 60_000).toISOString(),
       },
       201,
     );
@@ -659,6 +659,11 @@ try {
   ownerReview = false;
   await openVisit();
   await click("방문시간 선택");
+  await seen("원하는 시간대가 없으신가요?");
+  assert.equal(
+    await page.getByRole("button", { name: /시간이 안 맞아요/ }).count(),
+    0,
+  );
   await page.getByRole("radio").first().check();
   await click("선택한 시간 확인");
   assert.equal(
@@ -668,6 +673,13 @@ try {
   await click("인증번호 받기");
   await seen("문자를 보내지 못했어요");
   await click("인증번호 받기");
+  const resend = page.getByRole("button", { name: /초 후 다시 받기/ });
+  await resend.waitFor();
+  assert.ok(await resend.isDisabled());
+  assert.equal(
+    await page.getByText(/번호를 바꾸면|시간·방문정보 수정/).count(),
+    0,
+  );
   await otp();
   await click("인증번호 확인");
   await seen("남은 입력 4회");
@@ -677,6 +689,10 @@ try {
   });
   await click("인증번호 확인");
   await seen("인증 완료");
+  assert.equal(
+    await page.getByRole("button", { name: "시간·방문정보 수정" }).count(),
+    0,
+  );
   ownerReview = true;
   await click("이 시간으로 예약 확정");
   await seen("사장님이 직접 확인 중인 문의예요");

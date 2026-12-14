@@ -24,7 +24,6 @@ type Props = {
   visitAddress?: string;
   onBack: () => void;
   onConsultation?: () => void;
-  onEditVisit?: () => void;
   onRequestVisitTime?: (
     date: string,
     period: string,
@@ -113,7 +112,6 @@ export default function CustomerBooking({
   visitAddress,
   onBack,
   onConsultation = onBack,
-  onEditVisit,
   onRequestVisitTime,
   onLoad,
   onConfirm,
@@ -492,7 +490,11 @@ export default function CustomerBooking({
                   address={visitAddress}
                   business={businessName}
                 />
-                {verified && <p role="status">휴대전화 인증 완료</p>}
+                {verified && (
+                  <p role="status" className={styles.srOnly}>
+                    휴대전화 인증 완료
+                  </p>
+                )}
                 {!verified &&
                   !blocked &&
                   (renderVerification ? (
@@ -515,16 +517,6 @@ export default function CustomerBooking({
                       {onVerify ? "휴대전화 인증" : "문자 인증 연결 준비 중"}
                     </button>
                   ))}
-                {!blocked && (
-                  <button
-                    type="button"
-                    className={`${base.textButton} ${styles.textLink}`}
-                    disabled={!canGoBack}
-                    onClick={onEditVisit ?? (() => setReview(false))}
-                  >
-                    시간·방문정보 수정
-                  </button>
-                )}
               </>
             ) : (
               !blocked &&
@@ -633,27 +625,32 @@ export default function CustomerBooking({
                           <p>다음 화면에서 확인해야 예약이 확정돼요.</p>
                         </div>
                       )}
-                      <div className={styles.options}>
-                        <button
-                          type="button"
-                          className={`${base.textButton} ${styles.textLink}`}
-                          disabled={!canGoBack}
-                          onClick={
-                            !hasTimes && onRequestVisitTime
-                              ? () => setRequest("edit")
-                              : onConsultation
-                          }
-                        >
-                          {hasTimes
-                            ? "시간이 안 맞아요 · 상담으로 돌아가기"
-                            : "상담에서 사장님께 문의하기"}
-                        </button>
-                        <p className={base.hint}>
-                          {hasTimes
-                            ? "다른 날짜를 고르거나 상담에서 사장님에게 문의할 수 있어요."
-                            : "상담 요청으로 방문시간이 확정되지는 않아요."}
+                      {hasTimes ? (
+                        <p className={styles.timeHint}>
+                          원하는 시간대가 없으신가요?
+                          <br />
+                          왼쪽 위 화살표를 두 번 누른 뒤, 상담 화면의 ‘직접
+                          문의’로 사장님과 시간을 조율해 보세요.
                         </p>
-                      </div>
+                      ) : (
+                        <div className={styles.options}>
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            disabled={!canGoBack}
+                            onClick={
+                              onRequestVisitTime
+                                ? () => setRequest("edit")
+                                : onConsultation
+                            }
+                          >
+                            상담에서 사장님께 문의하기
+                          </button>
+                          <p className={base.hint}>
+                            상담 요청으로 방문시간이 확정되지는 않아요.
+                          </p>
+                        </div>
+                      )}
                     </>
                   )}
                 </>
