@@ -288,7 +288,6 @@ export default function ConsultationPreviewFlow({
           photoConsent={photoConsent}
           photoRequest={photoRequest}
           handler={handler}
-          handoffAppointmentUnknown
           canContinue={messages.some((m) => m.role === "CUSTOMER")}
           onSend={send}
           onUpload={async (file) => {

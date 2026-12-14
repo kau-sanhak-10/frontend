@@ -6,7 +6,6 @@ import {
   createCustomerInquiry,
   createCustomerPhotoUploader,
   getCustomerConsultationState,
-  getCustomerFields,
   getCustomerIntake,
   getCustomerMessagePhotos,
   getCustomerMessages,
@@ -197,7 +196,6 @@ function LiveConsultation({
   const [showVisit, setShowVisit] = useState(false);
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
   const [ownerRequested, setOwnerRequested] = useState(false);
-  const [handoffAcknowledged, setHandoffAcknowledged] = useState(false);
   const [callbackRequested, setCallbackRequested] = useState(false);
   const [ownerWillReview, setOwnerWillReview] = useState(false);
   const [waitingAfter, setWaitingAfter] = useState<number | null>(null);
@@ -240,35 +238,6 @@ function LiveConsultation({
   const currentDetail =
     consultationState?.key === detailKey ? consultationState.value : undefined;
   const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
-  const intakeComplete =
-    !photoTurn &&
-    !!currentDetail?.intakeComplete &&
-    messages.at(-1)?.id === guidanceId;
-  // 접수 완료 요약만 전체 항목을 사용한다. 사진 판독 결과는 해당 사진을 처리한 AI 답변에 있다.
-  const reviewKey =
-    !ended && intakeComplete && !ownerRequested
-      ? lastCustomerMessage?.id
-      : undefined;
-  const [review, setReview] = useState<{ id: string; lines: string[] }>();
-  useEffect(() => {
-    if (!reviewKey) return;
-    const controller = new AbortController();
-    void getCustomerFields(inquiryId, inquiryToken, controller.signal)
-      .then(({ fields }) =>
-        fields
-          .filter(
-            (field) =>
-              field.value &&
-              (field.source === "PHOTO" || field.key === "symptom"),
-          )
-          .map((field) => `${field.label}: ${field.value}`),
-      )
-      .catch(() => [])
-      .then((lines) => {
-        if (!controller.signal.aborted) setReview({ id: reviewKey, lines });
-      });
-    return () => controller.abort();
-  }, [inquiryId, inquiryToken, reviewKey]);
   // 이번 상담에서 보낸 메시지에 대한 새 답변만 접수 전환을 제안한다.
   const [visitedAfter, setVisitedAfter] = useState<number | null>(null);
   const suggestVisit =
@@ -437,10 +406,7 @@ function LiveConsultation({
     ]);
     if (input.ownerOnly) return;
     if (aiStatus === "PROCESSING") setOwnerWillReview(false);
-    else if (needsOwnerReview) {
-      setOwnerWillReview(true);
-      setHandoffAcknowledged(true);
-    }
+    else if (needsOwnerReview) setOwnerWillReview(true);
     setWaitingAfter(aiStatus === "PROCESSING" ? messageId : null);
   }
 
@@ -534,22 +500,8 @@ function LiveConsultation({
             }
           : undefined
       }
-      handoffTime={currentDetail?.requestedAt}
-      handoffSummary={
-        intakeComplete && !ownerRequested
-          ? review && review.id === reviewKey
-            ? review.lines.join("\n")
-            : ""
-          : undefined
-      }
-      handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
-      showHandoff={
-        !ended && !handoffAcknowledged && (ownerRequested || intakeComplete)
-      }
-      delayHandoff={waitingAfter !== null && messages.at(-1)?.role === "AI"}
       thinking={waitingForReply}
       visitPromptId={suggestVisit ? guidanceId : undefined}
-      onHandoffAcknowledged={() => setHandoffAcknowledged(true)}
       onPhotoUnavailable={refreshPhoto}
       textOnly
       canContinue={
@@ -591,7 +543,6 @@ function LiveConsultation({
             onSent={() => {
               setWaitingAfter(null);
               setOwnerRequested(true);
-              setHandoffAcknowledged(true);
               setCallbackRequested(true);
             }}
           />

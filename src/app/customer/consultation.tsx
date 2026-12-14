@@ -18,8 +18,6 @@ import base from "./intake.module.css";
 import styles from "./consultation.module.css";
 import { Progress } from "./intake";
 
-const HANDOFF_DELAY_MS = 3000;
-
 type Attachment = {
   id: string;
   file: File;
@@ -62,15 +60,9 @@ type Props = {
     label?: boolean;
   };
   handler?: "AI" | "OWNER";
-  showHandoff?: boolean;
-  delayHandoff?: boolean;
   visitPromptId?: string;
   // 보낸 메시지에 덕구 답이 올 때까지 대화 맨 아래에 고민 중 표시
   thinking?: boolean;
-  handoffTime?: string;
-  handoffSummary?: string;
-  handoffAppointmentUnknown?: boolean;
-  onHandoffAcknowledged?: () => void;
   canContinue?: boolean;
   textOnly?: boolean;
   photosEnabled?: boolean;
@@ -93,14 +85,8 @@ export default function CustomerConsultation({
   photoConsent,
   photoRequest,
   handler = "AI",
-  showHandoff = true,
-  delayHandoff = false,
   visitPromptId,
   thinking = false,
-  handoffTime,
-  handoffSummary,
-  handoffAppointmentUnknown,
-  onHandoffAcknowledged,
   canContinue = false,
   textOnly = false,
   photosEnabled = !textOnly,
@@ -117,16 +103,6 @@ export default function CustomerConsultation({
   const [view, setView] = useState<
     "chat" | "photo" | "fields" | "photo-failure"
   >("chat");
-  const [handoffStage, setHandoffStage] = useState<
-    "initial" | "ready" | "seen"
-  >("initial");
-  const handoffDue =
-    view === "chat" &&
-    handler === "OWNER" &&
-    showHandoff &&
-    handoffStage !== "seen";
-  const transferring = handoffDue && delayHandoff && handoffStage === "initial";
-  const displayedView = handoffDue && !transferring ? "handoff" : view;
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sentPreviews, setSentPreviews] = useState<
@@ -149,7 +125,7 @@ export default function CustomerConsultation({
   const uploaded = useRef(new Map<string, number>());
   const feed = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLElement>(null);
-  const previousView = useRef(displayedView);
+  const previousView = useRef(view);
 
   useEffect(() => {
     if (!photoNotice) return;
@@ -183,19 +159,14 @@ export default function CustomerConsultation({
     };
   }, []);
   useEffect(() => {
-    if (previousView.current !== displayedView) {
+    if (previousView.current !== view) {
       heading.current?.focus();
-      previousView.current = displayedView;
+      previousView.current = view;
     }
-  }, [displayedView]);
+  }, [view]);
   useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
-  }, [displayedView, messages.length, transferring, thinking]);
-  useEffect(() => {
-    if (!transferring) return;
-    const timer = setTimeout(() => setHandoffStage("ready"), HANDOFF_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [transferring]);
+  }, [view, messages.length, thinking]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -372,27 +343,16 @@ export default function CustomerConsultation({
   const showIntake = () => visitDialog.current?.showModal();
   useEffect(() => {
     const dialog = visitDialog.current;
-    if (!dialog || !readyPrompt || visitDisabled || displayedView !== "chat")
-      return;
+    if (!dialog || !readyPrompt || visitDisabled || view !== "chat") return;
     if (shell.current?.querySelector("dialog[open]")) return;
     dialog.showModal();
-  }, [readyPrompt, visitDisabled, displayedView]);
+  }, [readyPrompt, visitDisabled, view]);
   const goBack = () => {
-    if (displayedView === "handoff") {
-      setHandoffStage("seen");
-      onHandoffAcknowledged?.();
-    } else if (displayedView === "chat") exitDialog.current?.showModal();
+    if (view === "chat") exitDialog.current?.showModal();
     else setView("chat");
   };
-  const reviewContent =
-    handoffSummary ??
-    messages.findLast(
-      (message) => message.role === "CUSTOMER" && message.content.trim(),
-    )?.content;
   const canOpenIntake =
-    displayedView === "chat" &&
-    !transferring &&
-    (!textOnly || (canContinue && onContinue));
+    view === "chat" && (!textOnly || (canContinue && onContinue));
   return (
     <main ref={shell} className={`${base.shell} ${styles.shell}`}>
       <header className={base.header}>
@@ -400,21 +360,19 @@ export default function CustomerConsultation({
           type="button"
           className={base.back}
           aria-label="이전 화면"
-          disabled={pending || picking || transferring}
+          disabled={pending || picking}
           onClick={goBack}
         >
           <Image src="/customer/back.svg" width={22} height={22} alt="" />
         </button>
         <h1 ref={heading} tabIndex={-1}>
-          {displayedView === "photo-failure"
+          {view === "photo-failure"
             ? "사진 전송"
-            : displayedView === "handoff"
-              ? "상담 요청 접수"
-              : view === "photo"
-                ? "사진 보완"
-                : view === "fields"
-                  ? "접수 정보 확인"
-                  : "덕구와 상담"}
+            : view === "photo"
+              ? "사진 보완"
+              : view === "fields"
+                ? "접수 정보 확인"
+                : "덕구와 상담"}
         </h1>
         {canOpenIntake && (
           <button
@@ -427,7 +385,7 @@ export default function CustomerConsultation({
             접수
           </button>
         )}
-        {view === "chat" && !transferring && phoneActions}
+        {view === "chat" && phoneActions}
       </header>
       <dialog
         ref={exitDialog}
@@ -454,7 +412,7 @@ export default function CustomerConsultation({
           </button>
         </div>
       </dialog>
-      {onHandoff && handler === "AI" && displayedView === "chat" && (
+      {onHandoff && handler === "AI" && view === "chat" && (
         <dialog
           ref={handoffDialog}
           className={styles.exitDialog}
@@ -540,10 +498,10 @@ export default function CustomerConsultation({
         aria-label="사진 파일 선택"
         onChange={choosePhotos}
       />
-      {displayedView === "chat" ? (
+      {view === "chat" ? (
         <>
           <div ref={feed} className={styles.feed}>
-            {handler === "OWNER" && !transferring ? (
+            {handler === "OWNER" ? (
               <div className={styles.notice} role="status">
                 <strong>
                   {liveNotice ? "사장님 확인 단계" : "사장님과 직접 상담 중"}
@@ -566,7 +524,7 @@ export default function CustomerConsultation({
                     {businessName} AI 접수 도우미
                   </p>
                 </div>
-                {!transferring && onHandoff && (
+                {onHandoff && (
                   <button
                     type="button"
                     className={styles.handoffButton}
@@ -692,16 +650,7 @@ export default function CustomerConsultation({
               </div>
             )}
           </div>
-          {transferring && (
-            <div className={styles.transferStatus} role="status">
-              <span
-                aria-hidden="true"
-                style={{ animationDuration: `${HANDOFF_DELAY_MS}ms` }}
-              />
-              사장님께 상담 내용을 전달하고 있어요…
-            </div>
-          )}
-          <footer className={styles.composer} hidden={transferring}>
+          <footer className={styles.composer}>
             {attachments.length > 0 && (
               <ul className={styles.attachments} aria-label="보낼 사진">
                 {attachments.map((a) => (
@@ -784,7 +733,7 @@ export default function CustomerConsultation({
             </form>
           </footer>
         </>
-      ) : displayedView === "photo-failure" ? (
+      ) : view === "photo-failure" ? (
         <>
           <section className={`${base.content} ${styles.workflow}`}>
             <div className={styles.workflowHeading}>
@@ -818,55 +767,6 @@ export default function CustomerConsultation({
               onClick={send}
             >
               {pending ? "전송 중이에요…" : "사진 다시 보내기"}
-            </button>
-          </footer>
-        </>
-      ) : displayedView === "handoff" ? (
-        <>
-          <section className={`${base.content} ${styles.workflow}`}>
-            <div className={styles.workflowHeading} role="status">
-              <h2>사장님 확인을 기다리고 있어요</h2>
-              <p>지금까지 남긴 내용을 사장님께 전달했어요.</p>
-            </div>
-            <div className={styles.handoffCard}>
-              <p className={styles.handoffTag}>
-                {handoffAppointmentUnknown
-                  ? "접수 완료 · 방문시간 미정"
-                  : "접수 완료"}
-              </p>
-              {reviewContent && (
-                <div className={styles.handoffDetail}>
-                  <p>확인할 내용</p>
-                  <strong>{reviewContent}</strong>
-                </div>
-              )}
-              {handoffTime && (
-                <div className={styles.handoffDetail}>
-                  <p>접수 시간</p>
-                  <strong>
-                    {new Intl.DateTimeFormat("ko-KR", {
-                      month: "numeric",
-                      day: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                      timeZone: "Asia/Seoul",
-                    }).format(new Date(handoffTime))}
-                  </strong>
-                </div>
-              )}
-            </div>
-            <div className={styles.handoffHelp}>
-              <h3>답변은 어디서 보나요?</h3>
-              <p>
-                이 상담에서 확인할 수 있어요.
-                {handoffAppointmentUnknown &&
-                  " 아직 방문 예약은 잡히지 않았어요."}
-              </p>
-            </div>
-          </section>
-          <footer className={base.footer}>
-            <button type="button" className={base.primary} onClick={goBack}>
-              상담으로 돌아가기
             </button>
           </footer>
         </>
