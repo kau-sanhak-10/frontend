@@ -39,8 +39,7 @@ type Props = {
   handler?: "AI" | "OWNER";
   showHandoff?: boolean;
   delayHandoff?: boolean;
-  // 덕구 답을 읽을 시간을 준 뒤 방문정보 입력 등 다른 화면으로 넘어가는 중일 때의 안내
-  movingNotice?: string;
+  visitPromptId?: string;
   // 보낸 메시지에 덕구 답이 올 때까지 대화 맨 아래에 고민 중 표시
   thinking?: boolean;
   handoffTime?: string;
@@ -57,7 +56,6 @@ type Props = {
   onHandoff?: () => Promise<void>;
   phoneActions?: ReactNode;
   onContinue?: () => void;
-  continueLabel?: string;
   onBack: () => void;
 };
 
@@ -71,7 +69,7 @@ export default function CustomerConsultation({
   handler = "AI",
   showHandoff = true,
   delayHandoff = false,
-  movingNotice,
+  visitPromptId,
   thinking = false,
   handoffTime,
   handoffAppointmentUnknown,
@@ -87,7 +85,6 @@ export default function CustomerConsultation({
   onHandoff,
   phoneActions,
   onContinue,
-  continueLabel,
   onBack,
 }: Props) {
   const [view, setView] = useState<
@@ -101,13 +98,8 @@ export default function CustomerConsultation({
     handler === "OWNER" &&
     showHandoff &&
     handoffStage !== "seen";
-  const handoffTransferring =
-    handoffDue && delayHandoff && handoffStage === "initial";
-  const transferNotice = handoffTransferring
-    ? "사장님께 상담 내용을 전달하고 있어요…"
-    : movingNotice;
-  const transferring = Boolean(transferNotice);
-  const displayedView = handoffDue && !handoffTransferring ? "handoff" : view;
+  const transferring = handoffDue && delayHandoff && handoffStage === "initial";
+  const displayedView = handoffDue && !transferring ? "handoff" : view;
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sentPreviews, setSentPreviews] = useState<
@@ -121,6 +113,8 @@ export default function CustomerConsultation({
   const draftId = useRef<string | null>(null);
   const files = useRef<HTMLInputElement>(null);
   const exitDialog = useRef<HTMLDialogElement>(null);
+  const visitDialog = useRef<HTMLDialogElement>(null);
+  const [dismissedPrompt, setDismissedPrompt] = useState<string>();
   const [photoNotice, setPhotoNotice] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const urls = useRef(new Set<string>());
@@ -170,10 +164,10 @@ export default function CustomerConsultation({
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
   }, [displayedView, messages.length, transferring, thinking]);
   useEffect(() => {
-    if (!handoffTransferring) return;
+    if (!transferring) return;
     const timer = setTimeout(() => setHandoffStage("ready"), HANDOFF_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [handoffTransferring]);
+  }, [transferring]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -366,7 +360,16 @@ export default function CustomerConsultation({
     onUpload,
   );
   const labelRequest = photoRequest?.label !== false;
-  const showIntake = () => (textOnly ? onContinue?.() : setView("fields"));
+  const visitDisabled = pending || picking || (textOnly && unsent);
+  const readyPrompt = visitPromptId && visitPromptId !== dismissedPrompt;
+  const showIntake = () => visitDialog.current?.showModal();
+  useEffect(() => {
+    const dialog = visitDialog.current;
+    if (!dialog || !readyPrompt || visitDisabled || displayedView !== "chat")
+      return;
+    if (shell.current?.querySelector("dialog[open]")) return;
+    dialog.showModal();
+  }, [readyPrompt, visitDisabled, displayedView]);
   const goBack = () => {
     if (displayedView === "handoff") {
       setHandoffStage("seen");
@@ -377,28 +380,10 @@ export default function CustomerConsultation({
   const reviewContent = messages.findLast(
     (message) => message.role === "CUSTOMER" && message.content.trim(),
   )?.content;
-  const handoffButton = handler === "AI" && onHandoff && (
-    <button
-      type="button"
-      className={styles.quiet}
-      disabled={pending || picking}
-      onClick={handoff}
-    >
-      사장님과 직접 상담
-    </button>
-  );
-  const continueButton = canContinue && (
-    <button
-      type="button"
-      className={showPhotoGuidance ? styles.quiet : styles.secondary}
-      disabled={picking || (textOnly && (pending || unsent))}
-      onClick={showIntake}
-    >
-      {textOnly
-        ? (continueLabel ?? "시연용 방문정보 입력")
-        : "정리된 접수 정보 확인"}
-    </button>
-  );
+  const canOpenIntake =
+    displayedView === "chat" &&
+    !transferring &&
+    (!textOnly || (canContinue && onContinue));
   return (
     <main ref={shell} className={`${base.shell} ${styles.shell}`}>
       <header className={base.header}>
@@ -422,18 +407,17 @@ export default function CustomerConsultation({
                   ? "접수 정보 확인"
                   : "덕구와 상담"}
         </h1>
-        {displayedView === "chat" &&
-          !transferring &&
-          (!textOnly || (canContinue && onContinue)) && (
-            <button
-              type="button"
-              className={base.textButton}
-              disabled={picking || (textOnly && (pending || unsent))}
-              onClick={showIntake}
-            >
-              접수
-            </button>
-          )}
+        {canOpenIntake && (
+          <button
+            type="button"
+            className={base.textButton}
+            disabled={visitDisabled}
+            aria-haspopup="dialog"
+            onClick={showIntake}
+          >
+            접수
+          </button>
+        )}
         {view === "chat" && !transferring && phoneActions}
       </header>
       <dialog
@@ -461,6 +445,47 @@ export default function CustomerConsultation({
           </button>
         </div>
       </dialog>
+      {canOpenIntake && (
+        <dialog
+          ref={visitDialog}
+          className={styles.exitDialog}
+          aria-labelledby="visit-title"
+          aria-describedby="visit-description"
+          onClose={() => setDismissedPrompt(visitPromptId)}
+        >
+          <h2 id="visit-title">
+            {readyPrompt
+              ? "필수 정보가 모두 수집됐어요"
+              : "접수 화면으로 넘어갈까요?"}
+          </h2>
+          <p id="visit-description">
+            {readyPrompt
+              ? "다음 단계로 넘어갈까요?"
+              : "접수 내용과 방문 정보를 확인해요."}
+          </p>
+          <div>
+            <button
+              type="button"
+              className={styles.quiet}
+              onClick={() => visitDialog.current?.close()}
+            >
+              계속 상담하기
+            </button>
+            <button
+              type="button"
+              className={base.primary}
+              disabled={visitDisabled}
+              onClick={() => {
+                visitDialog.current?.close();
+                if (textOnly) onContinue?.();
+                else setView("fields");
+              }}
+            >
+              접수로 이동
+            </button>
+          </div>
+        </dialog>
+      )}
       <input
         ref={files}
         disabled={!photoConsent}
@@ -497,6 +522,16 @@ export default function CustomerConsultation({
                     {businessName} AI 접수 도우미
                   </p>
                 </div>
+                {!transferring && onHandoff && (
+                  <button
+                    type="button"
+                    className={styles.handoffButton}
+                    disabled={pending || picking}
+                    onClick={handoff}
+                  >
+                    사장님과 직접 상담
+                  </button>
+                )}
               </div>
             )}
             {handler === "AI" && liveNotice && (
@@ -607,17 +642,9 @@ export default function CustomerConsultation({
                     >
                       사진을 더 찍기 어려워요
                     </button>
-                    {handoffButton}
-                    {continueButton}
                   </div>
                 </details>
               </div>
-            )}
-            {!showPhotoGuidance && !transferring && (
-              <>
-                {handoffButton}
-                {continueButton}
-              </>
             )}
           </div>
           {transferring && (
@@ -626,7 +653,7 @@ export default function CustomerConsultation({
                 aria-hidden="true"
                 style={{ animationDuration: `${HANDOFF_DELAY_MS}ms` }}
               />
-              {transferNotice}
+              사장님께 상담 내용을 전달하고 있어요…
             </div>
           )}
           <footer className={styles.composer} hidden={transferring}>

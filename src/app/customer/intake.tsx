@@ -30,6 +30,7 @@ type Props = {
     consents: { type: "PRIVACY_REQUIRED" | "PHOTO"; termsVersion: string }[];
   }) => Promise<void>;
   onSaveVisit?: (input: VisitInfo) => Promise<void>;
+  onReloadVisit?: () => void;
   onRetry?: () => void;
   onLookup?: () => void;
   textOnly?: boolean;
@@ -54,6 +55,7 @@ export default function CustomerIntake({
   onBackToChat,
   onStart,
   onSaveVisit,
+  onReloadVisit,
   onRetry,
   onLookup,
   textOnly = false,
@@ -66,6 +68,7 @@ export default function CustomerIntake({
   onSelectAddress,
 }: Props) {
   const [step, setStep] = useState<Step>(initialStep);
+  const [photoTerms, setPhotoTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [photo, setPhoto] = useState(false);
   const [visit, setVisit] = useState<VisitInfo>({ ...initialVisit });
@@ -232,8 +235,13 @@ export default function CustomerIntake({
       readOnly?: boolean;
     },
   ) {
+    const searchable = key === "address" && onSearchAddresses;
     return (
-      <div className={styles.field}>
+      <div
+        className={
+          searchable ? `${styles.field} ${styles.searchField}` : styles.field
+        }
+      >
         <label htmlFor={`visit-${key}`}>
           {label}
           {options.optional && key !== "addressDetail" && <span> (선택)</span>}
@@ -244,6 +252,17 @@ export default function CustomerIntake({
           type={options.type || "text"}
           inputMode={key === "phone" ? "tel" : undefined}
           autoComplete={options.autoComplete}
+          enterKeyHint={searchable ? "search" : undefined}
+          onKeyDown={
+            searchable
+              ? (event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void findAddress();
+                  }
+                }
+              : undefined
+          }
           maxLength={options.maxLength}
           placeholder={options.placeholder}
           readOnly={options.readOnly}
@@ -264,6 +283,23 @@ export default function CustomerIntake({
             setRequestError("");
           }}
         />
+        {searchable && (
+          <button
+            type="button"
+            className={styles.back}
+            aria-label="주소 검색"
+            aria-busy={addressLoading}
+            disabled={addressLoading}
+            onClick={() => void findAddress()}
+          >
+            <Image
+              src="/owner/common/search.svg"
+              alt=""
+              width={22}
+              height={22}
+            />
+          </button>
+        )}
         {errors[key] && (
           <p id={`${key}-error`} className={styles.error}>
             {errors[key]}
@@ -273,6 +309,26 @@ export default function CustomerIntake({
     );
   }
 
+  function termsLink(forPhoto: boolean) {
+    return (
+      <button
+        type="button"
+        className={styles.termsLink}
+        aria-label={
+          forPhoto
+            ? "사진 수집·분석 동의 내용 보기"
+            : "수집 항목·이용 목적·보관 기간 보기"
+        }
+        disabled={pending}
+        onClick={() => {
+          setPhotoTerms(forPhoto);
+          move("terms");
+        }}
+      >
+        <Image src="/customer/back.svg" alt="" width={20} height={20} />
+      </button>
+    );
+  }
   const photoOption = photosEnabled && (
     <label className={styles.consent}>
       <input
@@ -286,7 +342,9 @@ export default function CustomerIntake({
   );
   const title =
     step === "terms"
-      ? "상담 전 확인"
+      ? photoTerms
+        ? "사진 수집·분석 동의"
+        : "상담 전 확인"
       : step === "visit"
         ? "방문 정보"
         : step === "review"
@@ -395,9 +453,11 @@ export default function CustomerIntake({
                       말썽인가요?
                     </h2>
                     <p>
-                      {textOnly
-                        ? "증상을 남겨주시면 덕구가 필요한 내용을 물어볼게요."
-                        : "사진과 설명을 남겨주시면 덕구가 필요한 내용을 물어볼게요."}
+                      {photosEnabled
+                        ? "사진과 증상을 남겨 주세요."
+                        : "증상을 알려 주세요."}
+                      <br />
+                      덕구가 하나씩 물어볼게요.
                     </p>
                   </div>
                   <div className={styles.mascot}>
@@ -410,8 +470,8 @@ export default function CustomerIntake({
                     <Image
                       src="/customer/deokgu.png"
                       alt="문의 접수를 돕는 덕구"
-                      width={74}
-                      height={104}
+                      width={128}
+                      height={192}
                       priority
                     />
                   </div>
@@ -429,23 +489,14 @@ export default function CustomerIntake({
                       />
                       <span>개인정보 수집·이용 동의 (필수)</span>
                     </label>
-                    <button
-                      type="button"
-                      className={styles.termsLink}
-                      aria-label="수집 항목·이용 목적·보관 기간 보기"
-                      disabled={pending}
-                      onClick={() => move("terms")}
-                    >
-                      보기
-                      <Image
-                        src="/customer/back.svg"
-                        alt=""
-                        width={16}
-                        height={16}
-                      />
-                    </button>
+                    {termsLink(false)}
                   </div>
-                  {photoOption}
+                  {photosEnabled && (
+                    <div className={styles.consentRow}>
+                      {photoOption}
+                      {termsLink(true)}
+                    </div>
+                  )}
                 </div>
                 {!preview && !onStart && (
                   <p className={styles.hint}>
@@ -458,32 +509,42 @@ export default function CustomerIntake({
             {step === "terms" && (
               <div className={styles.terms}>
                 <div className={styles.headingGroup}>
-                  <h2 className={styles.pageTitle}>상담 전에 확인해 주세요</h2>
+                  <h2 className={styles.pageTitle}>
+                    {photoTerms
+                      ? "사진 전송은 선택이에요"
+                      : "상담 전에 확인해 주세요"}
+                  </h2>
                   <p>
-                    {textOnly
-                      ? "개인정보는 문의를 받고 상담을 진행하는 데 사용해요."
-                      : "개인정보는 문의를 받고 방문 예약을 진행하는 데 사용해요."}
+                    {photoTerms
+                      ? "동의하지 않아도 글로 상담할 수 있어요."
+                      : textOnly
+                        ? "개인정보는 문의를 받고 상담을 진행하는 데 사용해요."
+                        : "개인정보는 문의를 받고 방문 예약을 진행하는 데 사용해요."}
                   </p>
                 </div>
                 <dl className={styles.panel}>
                   <div>
                     <dt>수집 항목</dt>
                     <dd>
-                      {textOnly
-                        ? photosEnabled
-                          ? "고객이 입력한 상담 내용과 별도 동의한 첨부 사진"
-                          : "고객이 입력한 상담 내용"
-                        : photosEnabled
-                          ? "상담 내용·첨부 사진·이름·연락처·방문 주소"
-                          : "상담 내용·이름·연락처·방문 주소"}
+                      {photoTerms
+                        ? "상담 중 직접 첨부한 사진"
+                        : textOnly
+                          ? photosEnabled
+                            ? "고객이 입력한 상담 내용과 별도 동의한 첨부 사진"
+                            : "고객이 입력한 상담 내용"
+                          : photosEnabled
+                            ? "상담 내용·첨부 사진·이름·연락처·방문 주소"
+                            : "상담 내용·이름·연락처·방문 주소"}
                     </dd>
                   </div>
                   <div>
                     <dt>이용 목적</dt>
                     <dd>
-                      {textOnly
-                        ? "문의 접수·상담"
-                        : "문의 접수·상담·방문 예약 및 업무 안내"}
+                      {photoTerms
+                        ? "보일러 사진에서 제조사·모델명·오류코드 확인"
+                        : textOnly
+                          ? "문의 접수·상담"
+                          : "문의 접수·상담·방문 예약 및 업무 안내"}
                     </dd>
                   </div>
                 </dl>
@@ -603,58 +664,56 @@ export default function CustomerIntake({
                       maxLength: 200,
                       readOnly: addressReadOnly,
                     })}
-                    {onSearchAddresses && (
-                      <div className={styles.addressLookup}>
-                        <button
-                          type="button"
-                          className={styles.textButton}
-                          disabled={addressLoading}
-                          onClick={() => void findAddress()}
-                        >
-                          {addressLoading ? "주소 검색 중…" : "주소 검색"}
-                        </button>
-                        {addressError && (
-                          <p className={styles.error} role="alert">
-                            {addressError}
-                          </p>
-                        )}
-                        {addressOptions?.length === 0 && (
-                          <p className={styles.hint} role="status">
-                            검색 결과가 없어요. 도로명과 건물번호를 확인해
-                            주세요.
-                          </p>
-                        )}
-                        {Boolean(addressOptions?.length) && (
-                          <ul
-                            className={styles.addressResults}
-                            aria-label="주소 검색 결과"
-                          >
-                            {addressOptions?.map((option, index) => (
-                              <li key={`${option.address}-${index}`}>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onSelectAddress?.(option);
-                                    setVisit({
-                                      ...visit,
-                                      address: option.address,
-                                    });
-                                    setErrors({
-                                      ...errors,
-                                      address: undefined,
-                                    });
-                                    setAddressOptions(null);
-                                    setRequestError("");
-                                  }}
-                                >
-                                  {option.address}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    )}
+                    {onSearchAddresses &&
+                      (addressLoading || addressError || addressOptions) && (
+                        <div className={styles.addressLookup}>
+                          {addressLoading && (
+                            <p className={styles.hint} role="status">
+                              주소를 찾고 있어요…
+                            </p>
+                          )}
+                          {addressError && (
+                            <p className={styles.error} role="alert">
+                              {addressError}
+                            </p>
+                          )}
+                          {addressOptions?.length === 0 && (
+                            <p className={styles.hint} role="status">
+                              검색 결과가 없어요. 도로명과 건물번호를 확인해
+                              주세요.
+                            </p>
+                          )}
+                          {Boolean(addressOptions?.length) && (
+                            <ul
+                              className={styles.addressResults}
+                              aria-label="주소 검색 결과"
+                            >
+                              {addressOptions?.map((option, index) => (
+                                <li key={`${option.address}-${index}`}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onSelectAddress?.(option);
+                                      setVisit({
+                                        ...visit,
+                                        address: option.address,
+                                      });
+                                      setErrors({
+                                        ...errors,
+                                        address: undefined,
+                                      });
+                                      setAddressOptions(null);
+                                      setRequestError("");
+                                    }}
+                                  >
+                                    {option.address}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
                     {field("addressDetail", "상세 주소", {
                       optional: true,
                       autoComplete: "address-line2",
@@ -724,9 +783,19 @@ export default function CustomerIntake({
               </>
             )}
             {requestError && !hasFieldErrors && (
-              <p className={styles.error} role="alert">
-                {requestError}
-              </p>
+              <div role="alert">
+                <p className={styles.error}>{requestError}</p>
+                {onReloadVisit && (
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    onClick={onReloadVisit}
+                    disabled={pending}
+                  >
+                    저장된 정보 불러오기
+                  </button>
+                )}
+              </div>
             )}
           </section>
           <footer className={styles.footer}>

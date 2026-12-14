@@ -181,9 +181,13 @@ try {
     .getByRole("button", { name: "메시지 보내기", exact: true })
     .click();
   const continueIntake = page.getByRole("button", {
-    name: "접수 내용·방문정보 확인",
+    name: "접수",
     exact: true,
   });
+  async function openVisit() {
+    await continueIntake.click();
+    await page.getByRole("button", { name: "접수로 이동" }).click();
+  }
   await continueIntake.waitFor({ state: "visible" });
   await page
     .getByLabel("사진 파일 선택", { exact: true })
@@ -196,9 +200,7 @@ try {
   await page
     .getByRole("button", { name: "boiler-example.png 첨부 취소", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
-    .click();
+  await openVisit();
   await page
     .getByRole("button", { name: "사진·증상 수정", exact: true })
     .click();
@@ -214,9 +216,7 @@ try {
   await page
     .getByRole("button", { name: "상담으로 돌아가기", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
-    .click();
+  await openVisit();
   await page
     .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
@@ -261,7 +261,8 @@ try {
     "false",
   );
   await save.click();
-  await page.getByText(/최신 방문정보:/).waitFor();
+  await page.getByText(/접수 내용이 바뀌었어요/).waitFor();
+  assert.equal(await page.getByText(/최신 방문정보:/).count(), 0);
   assert.equal(await name.inputValue(), "새 테스트 이름");
   await mkdir(".impeccable/review", { recursive: true });
   for (const width of [320, 390, 1440]) {
@@ -279,11 +280,11 @@ try {
       });
   }
   await save.click();
-  await page.getByText(/최신 방문정보를 확인한 뒤/).waitFor();
+  await page.getByText(/다른 곳에서 방문 정보가 변경됐어요/).waitFor();
   assert.equal(writes, 3);
   await page
     .getByRole("button", {
-      name: "내 입력 대신 최신 방문정보 가져오기",
+      name: "저장된 정보 불러오기",
       exact: true,
     })
     .click();
@@ -322,16 +323,14 @@ try {
   ownerLocked = false;
   visit = { ...visit, accessNote: "사장님이 바꾼 출입 안내" };
   version++;
-  await page
-    .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
-    .click();
+  await openVisit();
   await page
     .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
-  await page.getByText(/최신 방문정보:/).waitFor();
+  assert.equal(await page.getByText(/최신 방문정보:/).count(), 0);
   assert.equal(await name.inputValue(), "보존할 이름");
   await save.click();
-  await page.getByText(/최신 방문정보를 확인한 뒤/).waitFor();
+  await page.getByText(/다른 곳에서 방문 정보가 변경됐어요/).waitFor();
   assert.equal(writes, 5);
   assert.equal(visit.accessNote, "사장님이 바꾼 출입 안내");
   await page.screenshot({
@@ -340,7 +339,7 @@ try {
   });
   await page
     .getByRole("button", {
-      name: "내 입력 대신 최신 방문정보 가져오기",
+      name: "저장된 정보 불러오기",
       exact: true,
     })
     .click();
@@ -349,6 +348,11 @@ try {
   await page.getByText(/방문정보가 저장됐어요/).waitFor();
   assert.equal(writes, 6);
   assert.equal(visit.accessNote, "사장님이 바꾼 출입 안내");
+  await page
+    .getByRole("button", { name: "방문 정보 수정", exact: true })
+    .click();
+  await name.fill("수정 중이던 이름");
+  await page.getByRole("button", { name: "이전 화면", exact: true }).click();
   await page
     .getByRole("button", { name: "상담으로 돌아가기", exact: true })
     .click();
@@ -359,21 +363,19 @@ try {
     accessNote: "사장님이 바꾼 출입 안내",
   };
   version++;
-  await page
-    .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
-    .click();
+  await openVisit();
   await page
     .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
-  await page.getByText(/최신 방문정보:/).waitFor();
-  assert.equal(await name.inputValue(), "주소 변경 전 이름");
+  assert.equal(await page.getByText(/최신 방문정보:/).count(), 0);
+  assert.equal(await name.inputValue(), "수정 중이던 이름");
   await save.click();
-  await page.getByText(/최신 방문정보를 확인한 뒤/).waitFor();
+  await page.getByText(/다른 곳에서 방문 정보가 변경됐어요/).waitFor();
   assert.equal(writes, 6);
   assert.equal(visit.accessNote, "사장님이 바꾼 출입 안내");
   await page
     .getByRole("button", {
-      name: "내 입력 대신 최신 방문정보 가져오기",
+      name: "저장된 정보 불러오기",
       exact: true,
     })
     .click();
@@ -391,19 +393,15 @@ try {
     .click();
   noCoordinates = true;
   version++;
-  await page
-    .getByRole("button", { name: "접수 내용·방문정보 확인", exact: true })
-    .click();
+  await openVisit();
   await page
     .getByRole("button", { name: "방문 정보 수정", exact: true })
     .click();
   await page.getByRole("button", { name: "주소 검색", exact: true }).waitFor();
-  await page
-    .getByRole("button", {
-      name: "내 입력 대신 최신 방문정보 가져오기",
-      exact: true,
-    })
-    .click();
+  assert.equal(
+    await page.getByRole("button", { name: "저장된 정보 불러오기" }).count(),
+    0,
+  );
   await save.click();
   await page
     .getByText("주소 검색 결과에서 방문 주소를 선택해 주세요.", { exact: true })
