@@ -9,6 +9,7 @@ import {
   loadUsageStats,
   parseOptionalOwnerId,
   retryNotification,
+  changedCorrectionRefs,
   reviewableCorrectionRef,
   saveAiCase,
 } from "../src/lib/admin/operations-api.ts";
@@ -172,6 +173,20 @@ test("0과 잘못된 업체 ID는 필터 비어 있음과 다르고, 확인한 �
     correctedBy: "OWNER",
     confirmedAsAnswer: true,
   };
+  const corrections = [
+    { ...correction, correctionRef: "12:18" },
+    { ...correction, correctionRef: "13:19", confirmedAsAnswer: false },
+  ];
+  const form = new FormData();
+  form.set("reviewedCorrectionRefs", "12:18");
+  assert.equal(changedCorrectionRefs(corrections, form), undefined);
+  form.append("reviewedCorrectionRefs", "13:19");
+  assert.deepEqual(changedCorrectionRefs(corrections, form), [
+    "12:18",
+    "13:19",
+  ]);
+  form.delete("reviewedCorrectionRefs");
+  assert.deepEqual(changedCorrectionRefs(corrections, form), []);
   assert.equal(reviewableCorrectionRef(correction), null);
   assert.equal(
     reviewableCorrectionRef({ ...correction, correctionRef: "12:18" }),

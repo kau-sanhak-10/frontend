@@ -23,6 +23,7 @@ import {
   loadUsageStats,
   parseOptionalOwnerId,
   retryNotification,
+  changedCorrectionRefs,
   reviewableCorrectionRef,
   saveAiCase,
   type AiCase,
@@ -455,19 +456,16 @@ function AiCases({ session }: { session: AdminSession }) {
     saving.current = true;
     setBusy(true);
     setFeedback(null);
-    const refs =
-      reviewStatus === "CONFIRMED_ERROR"
-        ? item.corrections
-            .map(reviewableCorrectionRef)
-            .filter((ref) => ref !== null)
-        : [];
     try {
       const saved = await saveAiCase(session, decisionId, {
         reviewStatus,
         errorCategory,
         priority,
         memo: String(values.get("memo") ?? "").trim() || null,
-        ...(refs.length ? { reviewedCorrectionRefs: refs } : {}),
+        reviewedCorrectionRefs:
+          reviewStatus === "CONFIRMED_ERROR"
+            ? changedCorrectionRefs(item.corrections, values)
+            : undefined,
       });
       setFeedback({
         ok: true,
@@ -648,12 +646,26 @@ function AiCaseReview({
                       ? "평가 정답으로 확인"
                       : "정답 미확정"}
                   </span>
+                  {ref && status === "CONFIRMED_ERROR" && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        form={`review-${item.decisionId}`}
+                        name="reviewedCorrectionRefs"
+                        value={ref}
+                        disabled={busy}
+                        defaultChecked={correction.confirmedAsAnswer}
+                      />
+                      평가 정답으로 선택
+                    </label>
+                  )}
                 </li>
               );
             })}
           </ul>
         ) : null}
         <form
+          id={`review-${item.decisionId}`}
           className={admin.opsReviewForm}
           onSubmit={(event) => void onSave(event, item)}
         >

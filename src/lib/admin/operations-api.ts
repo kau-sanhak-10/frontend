@@ -165,6 +165,23 @@ export function reviewableCorrectionRef(
     : null;
 }
 
+// 선택을 바꾸지 않으면 서버의 확정을 유지한다. 마지막 체크를 해제하면 []를 보낸다.
+export function changedCorrectionRefs(
+  corrections: AiCase["corrections"],
+  values: FormData,
+) {
+  const selected = new Set(values.getAll("reviewedCorrectionRefs"));
+  const refs: string[] = [];
+  let changed = false;
+  for (const correction of corrections) {
+    const ref = reviewableCorrectionRef(correction);
+    if (!ref) continue;
+    if (selected.has(ref)) refs.push(ref);
+    if (selected.has(ref) !== correction.confirmedAsAnswer) changed = true;
+  }
+  return changed ? refs : undefined;
+}
+
 async function operationsRequest<T>(
   session: AdminSession,
   path: string,
