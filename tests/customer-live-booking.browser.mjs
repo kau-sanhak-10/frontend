@@ -26,6 +26,9 @@ let purpose,
   mismatch = true;
 let version = 3;
 let ownerReview = false;
+let autoHandoff = false;
+const finalReply =
+  "지금은 증상을 확인하기 어려워 사장님 확인이 필요해요. 남겨주신 내용을 바탕으로 상담을 이어가 주세요.";
 let collecting = false;
 let emptySlots = false;
 const handoffCalls = [];
@@ -280,6 +283,25 @@ await page.route(`${api}/**`, async (route) => {
       { messageId: 16, aiStatus: "NONE", deliveryStatus: "SENT" },
       201,
     );
+  }
+  if (autoHandoff && path.endsWith("/messages")) {
+    if (method === "POST") {
+      ownerReview = true;
+      return respond(
+        { messageId: 3, aiStatus: "PROCESSING", deliveryStatus: "SENT" },
+        201,
+      );
+    }
+    const reply = {
+      messageId: 4,
+      sender: "AI",
+      content: finalReply,
+      deliveryStatus: "SENT",
+    };
+    return respond({
+      messages: ownerReview && !url.searchParams.has("afterId") ? [reply] : [],
+      hasMore: false,
+    });
   }
   if (path.endsWith("/messages"))
     return method === "POST"
@@ -672,9 +694,53 @@ try {
   });
   assert.equal(slotReads, readsBeforeLookup);
   assert.equal(keys.length, 2);
+
+  autoHandoff = true;
+  booked = false;
+  ownerReview = false;
+  await page.setViewportSize({ width: 320, height: 360 });
+  const now = Date.now();
+  await page.clock.install({ time: new Date(now) });
+  await page.clock.pauseAt(new Date(now + 1000));
+  await open();
+  await click("동의하고 문의 시작");
+  const input = page.getByRole("textbox", { name: "메시지", exact: true });
+  await input.fill("방이 춥다고요");
+  await click("메시지 보내기");
+  await seen("답변을 기다리고 있어요");
+  await page.clock.runFor(4000);
+  const status = page
+    .getByRole("status")
+    .filter({ hasText: "사장님께 상담 내용을 전달하고 있어요" });
+  await status.waitFor();
+  assert.equal(await input.isVisible(), false);
+  const reply = page.getByText(finalReply);
+  for (const width of [320, 1440, 390]) {
+    await page.setViewportSize({ width, height: width === 320 ? 360 : 850 });
+    const bubble = await reply.boundingBox();
+    const header = await page.locator("main > header").boundingBox();
+    assert.ok(bubble.y >= header.y + header.height);
+    assert.ok(bubble.y + bubble.height <= (await status.boundingBox()).y);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await page.screenshot({ path: `${shots}/customer-chat-handoff.png` });
+  await page.clock.runFor(2999);
+  assert.ok(await reply.isVisible());
+  assert.ok(await status.isVisible());
+  await page.clock.runFor(1);
+  await seen("사장님 확인을 기다리고 있어요");
+  await click("상담으로 돌아가기");
+  await page.clock.runFor(4000);
+  assert.ok(await input.isEditable());
+  assert.ok(await reply.isVisible());
+  assert.equal(await status.isVisible(), false);
   assert.deepEqual(issues, []);
   console.log(
-    "PASS: AI stage gates, owner handoff, booking, SMS retry, recovery, callback, reservation change and cancellation.",
+    "PASS: AI stage gates, 3-second chat handoff and return, booking, SMS retry, recovery, callback, reservation change and cancellation.",
   );
 } finally {
   await browser.close();
