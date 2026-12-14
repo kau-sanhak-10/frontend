@@ -15,10 +15,9 @@ import {
   getCustomerInquiryVersion,
   getCustomerMessagePhotos,
   getCustomerMessages,
-  isCustomerFieldEditable,
   isWaitingForOwner,
   requestCustomerHandoff,
-  saveCustomerField,
+  saveCustomerFields,
   saveCustomerVisitInfo,
   sendCustomerMessage,
 } from "../src/lib/customer-api.ts";
@@ -27,18 +26,6 @@ import {
   customerTestLinkMode,
   saveCustomerDemoVisit,
 } from "../src/lib/customer-visit-demo.ts";
-
-test("only edits controller model when the server exposes the field", () => {
-  assert.equal(
-    isCustomerFieldEditable("controller_model", [{ key: "model" }]),
-    false,
-  );
-  assert.equal(
-    isCustomerFieldEditable("controller_model", [{ key: "controller_model" }]),
-    true,
-  );
-  assert.equal(isCustomerFieldEditable("model", []), true);
-});
 
 test("방문 시연은 지정된 테스트 링크와 개발 서버에서만 열린다", () => {
   const link = "demo".padEnd(43, "0");
@@ -83,6 +70,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     reservation: null,
   });
   assert.deepEqual(await getCustomerConsultationState(...input), {
+    askingForInfo: false,
     requestsPhoto: true,
     waitingForOwner: false,
     intakeComplete: false,
@@ -101,6 +89,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     reservation: { reservationId: 30 },
   });
   assert.deepEqual(await getCustomerConsultationState(...input), {
+    askingForInfo: false,
     requestsPhoto: false,
     waitingForOwner: true,
     intakeComplete: false,
@@ -135,6 +124,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     reservation: null,
   });
   assert.deepEqual(await getCustomerConsultationState(...input), {
+    askingForInfo: false,
     requestsPhoto: false,
     waitingForOwner: false,
     intakeComplete: false,
@@ -546,20 +536,25 @@ test("접수 수정은 해당 문의·버전의 선택 항목만 저장하고 �
     });
   });
   assert.throws(() =>
-    saveCustomerField(12, "inq_test", 3, "error_code", "A".repeat(21), signal),
+    saveCustomerFields(
+      12,
+      "inq_test",
+      3,
+      { error_code: "A".repeat(21) },
+      signal,
+    ),
   );
   assert.equal(request.mock.callCount(), 0);
   await assert.rejects(
-    saveCustomerField(12, "inq_test", 3, "model", " NCB-700 ", signal),
+    saveCustomerFields(12, "inq_test", 3, { model: " NCB-700 " }, signal),
     { code: "INQUIRY_VERSION_CONFLICT" },
   );
   assert.equal(request.mock.callCount(), 1);
-  const result = await saveCustomerField(
+  const result = await saveCustomerFields(
     12,
     "inq_test",
     4,
-    "model",
-    " NCB-700 ",
+    { model: " NCB-700 " },
     signal,
   );
   assert.equal(result.version, 5);

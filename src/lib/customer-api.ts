@@ -87,6 +87,10 @@ export async function getCustomerConsultationState(
   const data = await readInquiry(path, inquiryId, { headers, signal });
   const requestedAt = data.handoff?.createdAt ?? data.createdAt;
   return {
+    askingForInfo:
+      data.status === "COLLECTING" &&
+      data.handlerMode === "AI" &&
+      data.nextAction === "ASK_MORE_INFO",
     requestsPhoto:
       data.status === "COLLECTING" &&
       data.handlerMode === "AI" &&
@@ -294,20 +298,14 @@ export const customerFieldSpecs = {
 
 export type CustomerFieldKey = keyof typeof customerFieldSpecs;
 
-export function isCustomerFieldEditable(
-  key: string,
-  fields: readonly Pick<IntakeField, "key">[],
-) {
-  return (
-    key !== "controller_model" || fields.some((field) => field.key === key)
-  );
-}
-
 async function requestCustomerFields(
   inquiryId: number,
   token: string,
   signal: AbortSignal,
-  change?: { version: number; fieldKey: CustomerFieldKey; value: string },
+  change?: {
+    version: number;
+    fields: { fieldKey: CustomerFieldKey; value: string }[];
+  },
 ): Promise<{ version: number; fields: IntakeField[] }> {
   const { path, headers } = inquiryAccess(inquiryId, token);
   const data = await requestApi<{ version: number; fields: unknown }>(
@@ -316,10 +314,7 @@ async function requestCustomerFields(
       ...(change
         ? {
             method: "PATCH",
-            body: JSON.stringify({
-              version: change.version,
-              fields: [{ fieldKey: change.fieldKey, value: change.value }],
-            }),
+            body: JSON.stringify(change),
           }
         : {}),
       headers: change
@@ -373,7 +368,9 @@ async function requestCustomerFields(
   if (
     change &&
     (data.version < change.version ||
-      !fields.some((field) => field.key === change.fieldKey))
+      change.fields.some(
+        (row) => !fields.some((field) => field.key === row.fieldKey),
+      ))
   )
     throw new Error("Invalid saved intake fields");
   return { version: data.version, fields };
@@ -387,28 +384,27 @@ export function getCustomerFields(
   return requestCustomerFields(inquiryId, token, signal);
 }
 
-export function saveCustomerField(
+export function saveCustomerFields(
   inquiryId: number,
   token: string,
   version: number,
-  fieldKey: CustomerFieldKey,
-  input: string,
+  changes: Partial<Record<CustomerFieldKey, string>>,
   signal: AbortSignal,
 ) {
-  const value = input.trim();
-  if (
-    !Object.hasOwn(customerFieldSpecs, fieldKey) ||
-    !value ||
-    value.length > customerFieldSpecs[fieldKey].maxLength ||
-    !Number.isSafeInteger(version) ||
-    version < 0
-  )
-    throw new Error("Invalid intake field update");
-  return requestCustomerFields(inquiryId, token, signal, {
-    version,
-    fieldKey,
-    value,
+  const fields = Object.entries(changes).map(([key, input]) => {
+    const fieldKey = key as CustomerFieldKey;
+    const value = input.trim();
+    if (
+      !Object.hasOwn(customerFieldSpecs, key) ||
+      !value ||
+      value.length > customerFieldSpecs[fieldKey].maxLength
+    )
+      throw new Error("Invalid intake field update");
+    return { fieldKey, value };
   });
+  if (!fields.length || !Number.isSafeInteger(version) || version < 0)
+    throw new Error("Invalid intake field update");
+  return requestCustomerFields(inquiryId, token, signal, { version, fields });
 }
 
 export async function getCustomerVisitSnapshot(

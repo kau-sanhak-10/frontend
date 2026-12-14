@@ -150,18 +150,35 @@
   text-align: start;
   padding-inline: 0;
 }
-.reviewContent {
-  padding-top: 24px;
-  gap: 16px;
+.reviewStatus {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--selection-surface);
+  word-break: keep-all;
+  font-size: 15px;
 }
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.reviewStatus h2 {
+  font-size: 21px;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+}
+.reviewStatus p {
+  color: #493a2b;
+}
+.reviewStatus .reviewHint {
+  font-size: 14px;
+}
+.reviewStatus .textButton {
+  justify-self: start;
+  padding-inline: 0;
+  color: #853600;
+  font-weight: 700;
+}
+.reviewContent {
+  padding-top: 16px;
+  gap: 16px;
 }
 .reviewContent :is(.panel, .subtlePanel) {
   border-radius: 14px;
@@ -171,7 +188,7 @@
   line-height: 23px;
 }
 .reviewContent .sectionHeading .textButton {
-  min-height: 24px;
+  min-height: 44px;
   padding-block: 0;
   color: #853600;
   font-weight: 700;
@@ -194,6 +211,8 @@
 }
 .reviewSymptom {
   grid-column: 1 / -1;
+}
+.reviewSymptom:not(:last-child) {
   padding-bottom: 12px;
   border-bottom: 1px solid #eeeeef;
 }
@@ -425,8 +444,7 @@
   background: #f7f7f8;
 }
 .intakeEdit {
-  margin-block-start: 12px;
-  gap: 8px;
+  gap: 12px;
 }
 .footer {
   position: sticky;

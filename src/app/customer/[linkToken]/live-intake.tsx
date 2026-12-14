@@ -242,21 +242,11 @@ function LiveConsultation({
     !photoTurn &&
     !!currentDetail?.intakeComplete &&
     messages.at(-1)?.id === guidanceId;
-  // 사진을 보낸 직후에는 자동 이관이나 일정 안내로 대화를 가리지 않는다.
+  // 접수 완료 요약만 전체 항목을 사용한다. 사진 판독 결과는 해당 사진을 처리한 AI 답변에 있다.
   const reviewKey =
-    !ended &&
-    (photoTurn || intakeComplete) &&
-    lastCustomerMessage &&
-    !ownerRequested &&
-    (needsOwnerReview || currentDetail?.readyForVisit) &&
-    messages.at(-1)?.role !== "OWNER" &&
-    // 고객용 상세에는 안전 플래그가 없다. 긴급 안내 뒤에는 질문을 덧붙이지 않는다.
-    !(
-      guidanceId &&
-      /119|가스 공급업체|안전한 곳/.test(lastAssistantMessage?.content ?? "")
-    )
-      ? lastCustomerMessage.id
-      : "";
+    !ended && intakeComplete && !ownerRequested
+      ? lastCustomerMessage?.id
+      : undefined;
   const [review, setReview] = useState<{ id: string; lines: string[] }>();
   useEffect(() => {
     if (!reviewKey) return;
@@ -480,28 +470,36 @@ function LiveConsultation({
           ),
         }))
       : messages;
-  let photoQuestion: CustomerMessage | undefined;
-  if (photoTurn && reviewKey && review?.id === reviewKey) {
-    const description = messages.findLast(
-      (message) => message.role === "CUSTOMER" && message.content.trim(),
-    )?.content;
-    const summary =
-      review.lines.join("\n") || (description && `“${description}”`);
-    photoQuestion = {
-      id: `review-${reviewKey}`,
+  const forwardedPhoto =
+    !ended &&
+    photoTurn &&
+    !guidanceId &&
+    messages.at(-1)?.role === "CUSTOMER" &&
+    (ownerRequested || needsOwnerReview || waitingAfter === null);
+  const offerPhoto =
+    !ended &&
+    photoDemo &&
+    photoConsent &&
+    !photoIdsKey &&
+    !ownerRequested &&
+    !needsOwnerReview &&
+    currentDetail?.askingForInfo &&
+    messages.at(-1)?.id === guidanceId &&
+    messages.filter((m) => m.role === "CUSTOMER").length === 1;
+  if (forwardedPhoto || offerPhoto) {
+    chatMessages.push({
+      id: `photo-note-${lastCustomerMessage?.id}`,
       role: "SYSTEM",
-      content: !summary
-        ? "사진을 받았어요. 보일러를 쓰실 때 어떤 점이 불편하신가요?"
-        : currentDetail?.readyForVisit && !needsOwnerReview
-          ? `${summary}\n\n이 내용이 맞나요? 맞으면 위의 ‘접수’를 눌러 주세요. 다르면 채팅으로 알려 주세요.`
-          : `${summary}\n\n이 내용이 맞나요? 다르면 채팅으로 알려 주세요.`,
-    };
+      content: forwardedPhoto
+        ? "보내주신 사진은 사장님께 함께 전달할게요."
+        : "조절기 표시창이나 보일러 라벨 사진이 있으면 +로 함께 보내 주세요. 사진 없이도 괜찮아요.",
+    });
   }
   return (
     <CustomerConsultation
       onBack={onExit}
       businessName={business.name}
-      messages={photoQuestion ? [...chatMessages, photoQuestion] : chatMessages}
+      messages={chatMessages}
       fields={[]}
       handler={ownerRequested || needsOwnerReview ? "OWNER" : "AI"}
       photoConsent={photoConsent}
@@ -521,7 +519,7 @@ function LiveConsultation({
       handoffTime={currentDetail?.requestedAt}
       handoffSummary={
         intakeComplete && !ownerRequested
-          ? review?.id === reviewKey
+          ? review && review.id === reviewKey
             ? review.lines.join("\n")
             : ""
           : undefined
@@ -562,7 +560,7 @@ function LiveConsultation({
             ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
             : ownerRequested
               ? "사장님에게 직접 상담 요청을 전달했어요."
-              : needsOwnerReview
+              : needsOwnerReview && !forwardedPhoto
                 ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
                 : loadFailed
                   ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."

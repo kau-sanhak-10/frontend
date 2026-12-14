@@ -104,6 +104,11 @@ try {
         fieldWrites++;
         const body = request.postDataJSON();
         assert.equal(body.version, version);
+        assert.deepEqual(body.fields, [
+          { fieldKey: "symptom", value: "온수가 차갑고 난방도 안 돼요" },
+          { fieldKey: "controller_model", value: "NR-40" },
+          { fieldKey: "error_code", value: "03" },
+        ]);
         fields = body.fields.map((f) => ({
           ...f,
           status: "CONFIRMED",
@@ -201,16 +206,17 @@ try {
     .getByRole("button", { name: "boiler-example.png 첨부 취소", exact: true })
     .click();
   await openVisit();
+  await page.getByRole("button", { name: "추가·수정", exact: true }).click();
   await page
-    .getByRole("button", { name: "사진·증상 수정", exact: true })
-    .click();
-  await page
-    .getByLabel("수정 내용", { exact: true })
+    .getByLabel("증상", { exact: true })
     .fill("온수가 차갑고 난방도 안 돼요");
+  await page.getByLabel("조절기 모델명", { exact: true }).fill("NR-40");
+  await page.getByLabel("오류코드", { exact: true }).fill("03");
   await page
-    .getByRole("button", { name: "수정 내용 저장", exact: true })
+    .getByRole("button", { name: "변경 내용 저장", exact: true })
     .click();
   await page.getByText("접수 정보가 저장됐어요.", { exact: true }).waitFor();
+  await page.getByText("NR-40", { exact: true }).waitFor();
   assert.equal(fieldWrites, 1);
   // Field edits changed the inquiry version; load fresh visit snapshot by reopening.
   await page
