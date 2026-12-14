@@ -456,6 +456,7 @@ function LiveConsultation({
       handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
       showHandoff={!ended && !handoffAcknowledged}
       delayHandoff={waitingAfter !== null && messages.at(-1)?.role === "AI"}
+      thinking={waitingForReply}
       movingNotice={
         movingToVisit ? "방문정보 입력 화면으로 이동하고 있어요…" : undefined
       }
@@ -488,10 +489,8 @@ function LiveConsultation({
                 ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
                 : loadFailed
                   ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
-                  : waitingForReply
-                    ? slowAfter === waitingAfter
-                      ? "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
-                      : "메시지를 보냈어요. 답변을 기다리고 있어요."
+                  : waitingForReply && slowAfter === waitingAfter
+                    ? "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
                     : undefined
       }
       onSend={ended ? undefined : send}

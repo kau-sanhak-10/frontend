@@ -707,7 +707,7 @@ try {
   const input = page.getByRole("textbox", { name: "메시지", exact: true });
   await input.fill("방이 춥다고요");
   await click("메시지 보내기");
-  await seen("답변을 기다리고 있어요");
+  await seen("덕구가 맞는 답변을 고민하고있어요!");
   await page.clock.runFor(4000);
   const status = page
     .getByRole("status")
