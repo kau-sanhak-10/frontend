@@ -189,9 +189,10 @@
   cursor: not-allowed;
 }
 
+/* 피그마 Mobile / Button · Primary: 주황 바탕에 진한 글자 (흰 글자보다 대비가 높아요) */
 .primary {
   background: var(--primary);
-  color: #ffffff;
+  color: var(--text);
 }
 
 .primary:disabled {
@@ -330,4 +331,127 @@
   .installGuide {
     display: none;
   }
+}
+
+/* ── FE-25 피그마 A01 · 사장님 · 시작하기 ── */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.loginPage {
+  gap: 16px;
+  padding-bottom: 0;
+}
+
+.loginHero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 144px;
+}
+
+.loginIntro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.loginSlogan {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.loginCaption {
+  margin: 0;
+  color: var(--sub);
+  font-size: 0.875rem;
+  line-height: 21px;
+}
+
+.loginArt {
+  position: relative;
+  flex-shrink: 0;
+  width: 118px;
+  height: 144px;
+}
+
+.loginArtBg {
+  position: absolute;
+  top: 18px;
+  left: 2px;
+}
+
+.loginArtMotif {
+  position: absolute;
+  top: 14px;
+  left: 0;
+}
+
+.loginArtDuck {
+  position: absolute;
+  top: 0;
+  left: 7px;
+  object-fit: contain;
+}
+
+.loginForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.loginFormTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.loginForm .label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.loginForm .field {
+  gap: 4px;
+}
+
+.medium {
+  font-weight: 500;
+}
+
+/* 피그마 Mobile / Button · Quiet */
+.quiet {
+  background: var(--soft);
+  color: var(--text);
+}
+
+.compact {
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.divider {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.stickyAction {
+  position: sticky;
+  bottom: 0;
+  margin: 4px -20px 0;
+  padding: 12px 20px calc(24px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: #ffffff;
 }

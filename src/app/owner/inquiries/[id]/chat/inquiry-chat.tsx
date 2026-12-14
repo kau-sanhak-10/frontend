@@ -40,7 +40,7 @@ function ChatBody({
   );
 
   return (
-    <main className={auth.page}>
+    <main className={`${auth.page} ${styles.ownerDetail}`}>
       <header className={styles.detailHeader}>
         <Link
           href={`/owner/inquiries/${inquiryId}`}
@@ -140,7 +140,6 @@ function MessageList({
   return (
     <ol className={styles.messages} aria-label="대화 내용">
       {inquiry.messages.map((m) => {
-        const photo = m.photoId ? photoById.get(m.photoId) : undefined;
         return (
           <li
             key={m.id}
@@ -154,11 +153,16 @@ function MessageList({
                 {m.text}
               </p>
             ) : null}
-            {photo ? (
-              <OwnerPhoto key={photo.url} photo={photo} />
-            ) : m.photoId ? (
-              <p className={styles.bubble}>사진을 불러오지 못했어요.</p>
-            ) : null}
+            {m.photoIds?.map((id) => {
+              const photo = photoById.get(id);
+              return photo ? (
+                <OwnerPhoto key={id + ":" + photo.url} photo={photo} />
+              ) : (
+                <p key={id} className={styles.bubble}>
+                  사진을 불러오지 못했어요.
+                </p>
+              );
+            })}
             {m.delivery === "FAILED" ? (
               <span className={styles.sendFailed}>
                 전송되지 않은 메시지예요.

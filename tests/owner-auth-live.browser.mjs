@@ -317,6 +317,7 @@ try {
   );
   await page.goto(`${base}/owner`);
   await page.reload();
+  await page.getByRole("link", { name: "업체", exact: true }).click();
   await page.getByRole("link", { name: "내 계정" }).click();
   await page.getByText("로그인 번호 010-••••-0000").waitFor();
   const manifestResponse = await page.request.get(

@@ -7,6 +7,7 @@ import {
   mapIntakeLink,
   mapListItem,
   mapMessage,
+  homeVisits,
   mergeTodayVisits,
   type ServerClose,
   type ServerDetail,
@@ -23,6 +24,7 @@ import type {
   HandlingResult,
   InquiryDetail,
   InquiryMessage,
+  HomeVisit,
   InquirySummary,
   IntakeLink,
   LoadResult,
@@ -52,7 +54,7 @@ function loadFailure(error: unknown): {
 /** 문의 목록 + 오늘 방문. 서버가 로그인한 업체 문의만 돌려줍니다. */
 export async function fetchInquiriesLive(
   token: string,
-): Promise<LoadResult<InquirySummary[]>> {
+): Promise<LoadResult<{ inquiries: InquirySummary[]; visits: HomeVisit[] }>> {
   try {
     const items = [];
     for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -70,7 +72,10 @@ export async function fetchInquiriesLive(
       items.map(mapListItem),
       home.todayVisits,
     ).sort((a, b) => b.receivedAt - a.receivedAt);
-    return { ok: true, data };
+    return {
+      ok: true,
+      data: { inquiries: data, visits: homeVisits(data, home.todayVisits) },
+    };
   } catch (error) {
     return loadFailure(error);
   }

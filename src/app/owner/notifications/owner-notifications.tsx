@@ -51,7 +51,7 @@ export function OwnerNotifications() {
             </Link>
           </header>
           <NotificationsBody source={source} />
-          <OwnerTabBar current="today" />
+          <OwnerTabBar />
         </main>
       )}
     </OwnerGate>

@@ -98,7 +98,7 @@ export type InquiryMessage = {
   id: string;
   from: "CUSTOMER" | "DUKGU" | "OWNER";
   text?: string;
-  photoId?: string;
+  photoIds?: string[];
   sentAt: number;
   /** 서버가 알려 준 전송 상태. FAILED면 보낸 것처럼 보이지 않게 표시합니다. (C-11) */
   delivery?: "PENDING" | "SENT" | "FAILED";
@@ -141,12 +141,19 @@ export type HandlingResult<T> =
     };
 
 export type Reservation = {
+  id?: number;
+  status?: string;
   startAt: number;
   endAt: number;
   address: string;
   /** 고객이 시간 변경을 요청했다면 요청 내용 */
   changeRequest?: { requestedLabel: string };
 };
+
+export type HomeVisit = Pick<
+  InquirySummary,
+  "id" | "customerLabel" | "title"
+> & { reservation: Reservation };
 
 /** 접수함 목록에 쓰는 요약 정보 */
 export type InquirySummary = {

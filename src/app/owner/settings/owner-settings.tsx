@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { ApiError } from "@/lib/api";
 import { getOwnerMe } from "@/lib/owner-auth/api";
@@ -79,6 +79,7 @@ function currentSessionMatches(token: string) {
 
 function LiveSettings({ token }: { token: string }) {
   const router = useRouter();
+  const params = useSearchParams();
   const expire = useCallback(() => {
     if (!currentSessionMatches(token)) return;
     clearSession();
@@ -149,6 +150,7 @@ function LiveSettings({ token }: { token: string }) {
   if (result?.ok)
     return (
       <SettingsForm
+        initialSection={params.get("section") === "hours" ? "hours" : null}
         initialData={result.data}
         onSave={save}
         onSearchLocation={async (kind, input, signal) => {

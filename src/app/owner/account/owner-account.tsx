@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { StatusPanel } from "../_components/status-panel";
+import { InstallGuide } from "../_components/install-guide";
 import { useLoad } from "../_components/use-load";
 import styles from "../_components/owner-auth.module.css";
 import { ApiError } from "@/lib/api";
@@ -114,7 +115,11 @@ function LiveAccount({ token }: { token: string }) {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <Link href="/owner" className={styles.backLink} aria-label="뒤로 가기">
+        <Link
+          href="/owner/business"
+          className={styles.backLink}
+          aria-label="뒤로 가기"
+        >
           ‹
         </Link>
         <h1 className={styles.headerTitle}>내 계정</h1>
@@ -122,10 +127,12 @@ function LiveAccount({ token }: { token: string }) {
       {!result ? (
         <p role="status">계정 정보를 불러오고 있어요…</p>
       ) : result.ok ? (
-        <section className={styles.section}>
+        <section className={styles.card}>
           <h2 className={styles.sectionTitle}>{result.data.businessName}</h2>
-          {result.data.ownerName && <p>{result.data.ownerName}</p>}
-          <p>로그인 번호 {maskPhone(result.data.phone)}</p>
+          {result.data.ownerName && <span>{result.data.ownerName}</span>}
+          <span className={styles.description}>
+            로그인 번호 {maskPhone(result.data.phone)}
+          </span>
         </section>
       ) : (
         <StatusPanel
@@ -143,6 +150,12 @@ function LiveAccount({ token }: { token: string }) {
         </StatusPanel>
       )}
       <InstallGuide />
+      <Link
+        href="/owner/account/phone-change"
+        className={`${styles.button} ${styles.quiet} ${styles.full}`}
+      >
+        로그인 번호 변경 요청
+      </Link>
       {error && (
         <p className={styles.error} role="alert">
           {error}
@@ -302,24 +315,5 @@ function AccountDetails({
         </button>
       </div>
     </main>
-  );
-}
-
-function InstallGuide() {
-  return (
-    <details className={`${styles.section} ${styles.installGuide}`}>
-      <summary className={styles.sectionTitle}>홈 화면에 일로 추가</summary>
-      <p>
-        <strong>iPhone Safari</strong> — 공유 → 홈 화면에 추가. ‘웹 앱으로
-        열기’가 보이면 켠 뒤 ‘추가’를 눌러 주세요.
-      </p>
-      <p>
-        <strong>Android Chrome</strong> — 메뉴 → 홈 화면에 추가 → 설치.
-      </p>
-      <p className={styles.hint}>
-        설치 메뉴가 없어도 지금 브라우저에서 계속 사용할 수 있어요. 알림 권한은
-        앱 설치와 별개예요.
-      </p>
-    </details>
   );
 }

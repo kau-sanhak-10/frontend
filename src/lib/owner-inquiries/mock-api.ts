@@ -323,7 +323,12 @@ function baseInquiries(): BaseInquiry[] {
           todayAt(9, 42),
           "보일러가 켜지는데 온수가 안 나와요.",
         ),
-        { id: "m2", from: "CUSTOMER", photoId: "p1", sentAt: todayAt(9, 43) },
+        {
+          id: "m2",
+          from: "CUSTOMER",
+          photoIds: ["p1"],
+          sentAt: todayAt(9, 43),
+        },
         msg(
           "m3",
           "DUKGU",

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnerGate } from "../_components/owner-gate";
@@ -49,6 +50,7 @@ export function InquiryList() {
 }
 
 function InquiryListBody({ source }: { source: InquirySource }) {
+  const [search, setSearch] = useState<string | null>(null);
   const [tab, setTab] = useState<InquiryTab>("ALL");
   const [result, setResult] = useState<LoadResult<InquirySummary[]> | null>(
     null,
@@ -78,10 +80,30 @@ function InquiryListBody({ source }: { source: InquirySource }) {
   }, [load]);
 
   return (
-    <main className={`${auth.page} ${styles.withTabBar}`}>
-      <header className={auth.header}>
+    <main className={`${auth.page} ${styles.withTabBar} ${styles.homePage}`}>
+      <header className={styles.appBar}>
         <h1 className={auth.headerTitle}>접수함</h1>
+        <button
+          type="button"
+          aria-label="접수 검색"
+          aria-expanded={search !== null}
+          onClick={() => setSearch(search === null ? "" : null)}
+          className={styles.iconButton}
+        >
+          <Image src="/owner/common/search.svg" width={22} height={22} alt="" />
+        </button>
       </header>
+      {search !== null && (
+        <input
+          type="search"
+          autoFocus
+          aria-label="접수 검색어"
+          className={auth.input}
+          placeholder="고객명, 증상, 최근 메시지 검색"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      )}
 
       {result === null ? (
         <ListSkeleton />
@@ -104,6 +126,7 @@ function InquiryListBody({ source }: { source: InquirySource }) {
       ) : (
         <InquiryTabs
           inquiries={result.data}
+          query={search?.trim().toLowerCase() ?? ""}
           tab={tab}
           now={loadedAt}
           onTabChange={setTab}
@@ -116,18 +139,27 @@ function InquiryListBody({ source }: { source: InquirySource }) {
 }
 
 function InquiryTabs({
+  query,
   inquiries,
   tab,
   now,
   onTabChange,
 }: {
   inquiries: InquirySummary[];
+  query: string;
   tab: InquiryTab;
   now: number;
   onTabChange: (tab: InquiryTab) => void;
 }) {
-  const counts = countByTab(inquiries);
-  const visible = filterByTab(inquiries, tab);
+  const matches = query
+    ? inquiries.filter((i) =>
+        [i.customerLabel, i.title, i.note, i.reservation?.address].some((v) =>
+          v?.toLowerCase().includes(query),
+        ),
+      )
+    : inquiries;
+  const counts = countByTab(matches);
+  const visible = filterByTab(matches, tab);
 
   return (
     <>
@@ -156,14 +188,21 @@ function InquiryTabs({
       >
         {visible.length === 0 ? (
           <p className={auth.info}>
-            {tab === "OWNER_CHECK"
-              ? "지금 사장님이 확인할 접수는 없어요."
-              : "지금 처리 중인 접수는 없어요."}
+            {query
+              ? "검색 결과가 없어요."
+              : tab === "OWNER_CHECK"
+                ? "지금 사장님이 확인할 접수는 없어요."
+                : "지금 처리 중인 접수는 없어요."}
           </p>
         ) : (
           GROUP_ORDER.map(({ key, title }) => {
             const items = visible.filter((i) => groupOf(i) === key);
             if (items.length === 0) return null;
+            const collapsed =
+              key === "AI_INTAKE" &&
+              tab === "ALL" &&
+              !query &&
+              items.length > 1;
             return (
               <section key={key} className={styles.group}>
                 <div className={styles.groupHeader}>
@@ -171,12 +210,24 @@ function InquiryTabs({
                   <span className={styles.groupCount}>{items.length}건</span>
                 </div>
                 <ul className={styles.cardList}>
-                  {items.map((inquiry) => (
-                    <li key={inquiry.id}>
-                      <InquiryCard inquiry={inquiry} now={now} />
-                    </li>
-                  ))}
+                  {items
+                    .slice(0, collapsed ? 1 : items.length)
+                    .map((inquiry) => (
+                      <li key={inquiry.id}>
+                        <InquiryCard inquiry={inquiry} now={now} />
+                      </li>
+                    ))}
                 </ul>
+                {collapsed && (
+                  <details className={styles.more}>
+                    <summary>
+                      덕구가 접수 중인 나머지 {items.length - 1}건
+                    </summary>
+                    {items.slice(1).map((i) => (
+                      <InquiryCard key={i.id} inquiry={i} now={now} />
+                    ))}
+                  </details>
+                )}
               </section>
             );
           })
@@ -199,43 +250,76 @@ function InquiryCard({
       ? OWNER_CHECK_REASON_LABEL[inquiry.ownerCheckReason]
       : STATUS_LABEL[group];
 
+  const reservation = inquiry.reservation;
+  const active = group === "AI_INTAKE" || group === "OWNER_HANDLING";
   return (
     <Link
       href={`/owner/inquiries/${inquiry.id}`}
-      className={`${styles.inquiryCard} ${group === "OWNER_CHECK" ? styles.attention : ""}`}
+      className={active ? styles.intakeRow : styles.inquiryCard}
     >
-      <span className={styles.cardTop}>
+      {active && (
+        <span className={styles.rowIcon}>
+          <Image
+            src={
+              group === "AI_INTAKE"
+                ? "/owner/common/deokgu-intake.png"
+                : "/owner/common/phone.svg"
+            }
+            width={group === "AI_INTAKE" ? 34 : 22}
+            height={group === "AI_INTAKE" ? 48 : 22}
+            alt=""
+          />
+        </span>
+      )}
+      <span className={styles.cardBody}>
         <span className={styles.cardTitle}>
           {inquiry.customerLabel} · {inquiry.title}
         </span>
-        <span
-          className={`${styles.badge} ${group === "OWNER_CHECK" ? styles.badgeAttention : group === "RESERVED" ? styles.badgeSuccess : ""}`}
-        >
-          {badge}
+        {group === "OWNER_CHECK" && (
+          <span className={styles.unconfirmed}>{badge}</span>
+        )}
+        {reservation?.changeRequest ? (
+          <span className={styles.compare}>
+            <span className={styles.compareBox}>
+              <span className={styles.compareLabel}>현재 예약 유지</span>
+              {formatVisitRange(reservation.startAt, reservation.endAt, now)}
+            </span>
+            <Image
+              src="/owner/common/next-16.svg"
+              width={16}
+              height={16}
+              alt="→"
+            />
+            <span className={`${styles.compareBox} ${styles.compareRequested}`}>
+              <span className={styles.compareLabel}>변경 요청</span>
+              {reservation.changeRequest.requestedLabel}
+            </span>
+          </span>
+        ) : (
+          reservation && (
+            <span className={styles.cardMeta}>
+              방문{" "}
+              {formatVisitRange(reservation.startAt, reservation.endAt, now)}
+            </span>
+          )
+        )}
+        {inquiry.note && (
+          <span className={styles.cardNote}>{inquiry.note}</span>
+        )}
+        {inquiry.unconfirmedLabels.length > 0 && (
+          <span className={styles.unconfirmed}>
+            {inquiry.unconfirmedLabels.join(", ")} 미확인
+          </span>
+        )}
+        <span className={styles.cardTime}>
+          {formatReceivedAt(inquiry.receivedAt, now)} 접수
         </span>
       </span>
-      <span className={styles.cardNote}>{inquiry.note}</span>
-      {inquiry.reservation ? (
-        <span className={styles.cardMeta}>
-          방문{" "}
-          {formatVisitRange(
-            inquiry.reservation.startAt,
-            inquiry.reservation.endAt,
-            now,
-          )}
-          {inquiry.reservation.changeRequest
-            ? ` → 요청 ${inquiry.reservation.changeRequest.requestedLabel}`
-            : ""}
-        </span>
-      ) : null}
-      {inquiry.unconfirmedLabels.length > 0 ? (
-        <span className={styles.unconfirmed}>
-          {inquiry.unconfirmedLabels.join(", ")} 미확인
-        </span>
-      ) : null}
-      <span className={styles.cardTime}>
-        {formatReceivedAt(inquiry.receivedAt, now)} 접수
-      </span>
+      {active ? (
+        <Image src="/owner/common/next-18.svg" width={18} height={18} alt="" />
+      ) : (
+        <span className={styles.checkCardAction}>접수 내용 보기</span>
+      )}
     </Link>
   );
 }
@@ -243,17 +327,34 @@ function InquiryCard({
 /** B17 · 접수함 · 새 접수 없음 */
 function EmptyInbox() {
   return (
-    <StatusPanel
-      title="아직 새 접수가 없어요."
-      body="문의 링크를 보내면 덕구가 사진과 증상을 받아 둘게요."
-    >
+    <>
+      <div className={styles.intakeRow}>
+        <Image src="/customer/deokgu.png" width={90} height={126} alt="" />
+        <div>
+          <h2 className={auth.sectionTitle}>아직 새 접수가 없어요.</h2>
+          <p className={styles.cardNote}>
+            문의 링크를 보내면 덕구가 사진과 증상을 받아둘게요.
+          </p>
+        </div>
+      </div>
       <Link
         href="/owner/link"
         className={`${auth.button} ${auth.primary} ${auth.full}`}
       >
         우리 업체 문의 링크
       </Link>
-    </StatusPanel>
+      <h2 className={auth.sectionTitle}>기존 예약</h2>
+      <Link href="/owner/schedule" className={styles.menuRow}>
+        <Image
+          src="/owner/schedule/calendar.svg"
+          width={22}
+          height={22}
+          alt=""
+        />
+        방문할 현장 확인하기
+        <Image src="/owner/common/next-18.svg" width={18} height={18} alt="" />
+      </Link>
+    </>
   );
 }
 

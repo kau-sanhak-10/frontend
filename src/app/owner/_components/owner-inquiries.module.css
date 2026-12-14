@@ -1,6 +1,7 @@
 /* 사장님 접수함·접수 상세 공통 스타일 (피그마 B02·B03 기준) */
+.homePage.withTabBar,
 .withTabBar {
-  padding-bottom: 96px;
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
 }
 
 /* 접수함 탭 */
@@ -71,9 +72,8 @@
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px;
-  border: 1px solid #e4e4e4;
   border-radius: 12px;
-  background: #ffffff;
+  background: #f7f7f8;
   color: #242527;
   text-decoration: none;
 }
@@ -83,9 +83,79 @@
   outline-offset: 2px;
 }
 
-.attention {
-  border-color: transparent;
-  background: #f7f7f8;
+.cardBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.intakeRow,
+.businessCard,
+.menuRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.intakeRow {
+  padding: 4px 0;
+}
+.rowIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.more summary {
+  padding-block: 10px;
+  cursor: pointer;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.businessCard {
+  background: var(--soft);
+  padding: 16px;
+  border-radius: 12px;
+  gap: 20px;
+}
+.menuRow {
+  min-height: 68px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.menuRow + .menuRow {
+  border-top: 1px solid var(--border);
+}
+.menuRow img:last-child {
+  margin-left: auto;
+}
+.businessCard .cardTime,
+.menuRow .cardTime {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.cardBody .cardNote,
+.checkCardSubject,
+.checkCardNote,
+.timelineNote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.cardBody .cardTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .cardTop {
@@ -137,8 +207,8 @@
 }
 
 .cardTime {
-  color: #8a8d90;
-  font-size: 0.75rem;
+  color: #56595c;
+  font-size: 0.8125rem;
 }
 
 /* 불러오는 중 */
@@ -179,13 +249,14 @@
 /* 아래 탭 */
 .tabBar {
   position: fixed;
+  z-index: 5;
   right: 0;
   bottom: 0;
   left: 0;
   display: flex;
   max-width: 430px;
   margin: 0 auto;
-  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  padding: 8px 8px calc(20px + env(safe-area-inset-bottom));
   border-top: 1px solid #e4e4e4;
   background: #ffffff;
 }
@@ -193,12 +264,16 @@
 .tabBarItem {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
+  gap: 4px;
+  min-height: 54px;
+  padding: 5px 0;
   border-radius: 10px;
   color: #56595c;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  line-height: 18px;
   text-decoration: none;
 }
 
@@ -208,14 +283,41 @@
   font-weight: 700;
 }
 
-.tabBarItem:has(img) {
-  flex-direction: column;
-  gap: 2px;
-  min-height: 54px;
+.ownerDetail {
+  gap: 12px;
+  padding-bottom: 0;
+  overflow-wrap: anywhere;
 }
-
-.tabBarDisabled {
-  color: #b9bbbd;
+.ownerDetail .infoCard {
+  padding: 12px;
+  gap: 8px;
+}
+.ownerDetail .fieldValue,
+.ownerDetail .quote {
+  font-size: 0.875rem;
+}
+.ownerDetail .detailName {
+  font-size: 1rem;
+}
+.ownerDetail .detailHeader,
+.homePage .appBar {
+  min-height: 56px;
+  margin: -24px -20px 0;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+.ownerDetail h1,
+.homePage h1:not(.bizName) {
+  font-size: 1.25rem;
+}
+.ownerDetail .fieldList {
+  min-width: 0;
+}
+.ownerDetail > :last-child {
+  margin-top: auto;
+}
+.ownerDetail .handling {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
 
 /* 접수 상세 (B03) */
@@ -407,14 +509,17 @@
 
 /* 고객과 대화 (B04) */
 .chatStatus {
+  background-image: url("/owner/common/phone.svg");
+  background-size: 22px;
+  background-position: 12px center;
+  background-repeat: no-repeat;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 14px 16px;
+  padding: 12px 12px 12px 46px;
   border-radius: 12px;
-  background: #f7f7f8;
+  background-color: #f7f7f8;
 }
-
 .chatStatus p {
   margin: 0;
 }
@@ -451,6 +556,8 @@
 }
 
 .bubble {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 10px 14px;
   border-radius: 14px;
@@ -458,13 +565,20 @@
   color: #242527;
 }
 
-.fromCustomer .bubble {
-  background: #fff7eb;
+.messages .photoThumb {
+  width: min(170px, 100%);
+  height: 150px;
 }
 
 /* 사진 옆 좁은 칸에서는 이름 아래에 값을 둡니다. */
 .productRow .field {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 2px 6px;
+}
+@media (max-width: 365px) {
+  .productRow .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 홈 (B01) */
@@ -582,6 +696,70 @@
   gap: 10px;
 }
 
+/* ── FE-25 피그마 '02 · 사장님' 적용: 상단 탐색 (B01 상단 탐색) ── */
+.appBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  margin: -24px -20px 0;
+  padding: 0 20px;
+  border-bottom: 1px solid #e4e4e4;
+}
+
+.iconButton {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  border-radius: 10px;
+}
+
+.iconButton:focus-visible {
+  outline: 3px solid #b35300;
+  outline-offset: 2px;
+}
+
+/* ── 홈 (B01 · 오늘) ── */
+.homePage {
+  overflow-wrap: anywhere;
+  gap: 16px;
+}
+
+.bizRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -4px;
+}
+
+.bizName {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.bizDate {
+  margin: 0;
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+.homeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* 응대 전환 실패: 답장 전송 실패(.sendFailed)와 다르게 박스로 보여 줍니다. */
 .switchFailed {
   margin: 0;
@@ -621,23 +799,40 @@
 
 .composer {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 4px;
+  align-items: center;
+  margin: 0 -20px;
+  padding: 12px 20px;
+  background: white;
+  border-top: 1px solid var(--border);
 }
-
 .composerInput {
-  width: 100%;
-  min-height: 84px;
-  padding: 12px 14px;
-  border: 1px solid #e4e4e4;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #242527;
+  min-width: 0;
+  flex: 1;
+  min-height: 52px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--soft);
+  color: var(--text);
   font: inherit;
   font-size: 1rem;
+  line-height: 24px;
   resize: vertical;
 }
-
+.send {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  cursor: pointer;
+  background: var(--soft) url("/owner/common/send.svg") center/22px no-repeat;
+  border: none;
+  border-radius: 50%;
+}
+.send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .composerInput:focus-visible {
   outline: 2px solid #ff9200;
   outline-offset: 1px;
@@ -647,9 +842,317 @@
   border-color: #b60c0c;
 }
 
-.composerRow {
+.homeSectionHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 44px;
+  margin-bottom: -10px;
+}
+
+.homeSectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.homeSectionLink,
+.homeSectionCount {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.homeSectionLink {
+  color: #b35300;
+}
+
+.homeSectionCount {
+  color: #56595c;
+}
+
+.checkScroller {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  align-items: flex-start;
+  scroll-snap-type: x mandatory;
+}
+
+.checkScrollerItem {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+
+.checkCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #f7f7f8;
+}
+
+.checkCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.checkCardTitle {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.checkCardCustomer {
+  color: #56595c;
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.checkCardSubject {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.checkCardNote {
+  margin: 0;
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+.compare {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compareBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 124px;
+  min-height: 68px;
+}
+
+.compareRequested {
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.compareLabel {
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+.compareRequested .compareLabel {
+  color: #b35300;
+}
+
+.compareDay {
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.compareTime {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.checkCardAction {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #242527;
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.checkCardAction::after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-left: auto;
+  background: url("/owner/common/next-18.svg") center/contain no-repeat;
+}
+.checkCardAction:focus-visible,
+.timelineItem:focus-visible,
+.intakeCard:focus-visible {
+  outline: 3px solid #b35300;
+  outline-offset: 2px;
+}
+
+/* 오늘 방문 순서 (시간 · 축 · 현장) */
+.timeline {
+  margin: 0;
+  padding: 12px 0;
+  list-style: none;
+}
+
+.timelineItem {
+  display: grid;
+  grid-template-columns: 64px 12px 1fr;
+  gap: 8px;
+  padding-bottom: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.timelineTime {
+  display: flex;
+  flex-direction: column;
+}
+
+.timelineTime strong {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.timelineTime span {
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+/* 점 + 다음 방문까지 이어지는 세로 선 */
+.timelineAxis {
+  position: relative;
+}
+
+.timelineAxis::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #56595c;
+}
+
+.timelineAxis::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  bottom: -12px;
+  left: 5.5px;
+  width: 1px;
+  background: #e4e4e4;
+}
+
+li:last-child > .timelineItem .timelineAxis::after {
+  display: none;
+}
+
+.timelineNext::before {
+  background: #ff9200;
+}
+
+.timelineBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.timelineTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 27px;
+}
+
+.timelineArea {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.timelineChange {
+  color: #b35300;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.statusConfirmed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #e5faf0;
+  color: #006b2b;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.timelinePlace {
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+.timelineNote {
+  color: #56595c;
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+/* 덕구가 맡고 있는 접수 */
+.intakeCard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 68px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff7eb;
+  color: inherit;
+  text-decoration: none;
+}
+
+.intakeText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.intakeTitle {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.intakeNote {
+  color: #56595c;
+  font-size: 0.8125rem;
+  line-height: 20px;
 }

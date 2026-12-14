@@ -22,14 +22,27 @@ import {
   updateInquiryFieldsLive,
 } from "./live-api";
 import type { FieldChange } from "./types";
+import { todayVisits } from "./rules";
 
 export type InquirySource =
   { kind: "mock"; businessId: string } | { kind: "live"; token: string };
 
-export function loadInquiries(source: InquirySource) {
-  return source.kind === "live"
-    ? fetchInquiriesLive(source.token)
-    : fetchInquiries(source.businessId);
+export async function loadOverview(source: InquirySource) {
+  if (source.kind === "live") return fetchInquiriesLive(source.token);
+  const result = await fetchInquiries(source.businessId);
+  if (!result.ok) return result;
+  const visits = todayVisits(result.data, Date.now()).map((i) => ({
+    ...i,
+    reservation: i.reservation!,
+  }));
+  return { ok: true as const, data: { inquiries: result.data, visits } };
+}
+
+export async function loadInquiries(source: InquirySource) {
+  const result = await loadOverview(source);
+  return result.ok
+    ? { ok: true as const, data: result.data.inquiries }
+    : result;
 }
 
 export function loadInquiryDetail(source: InquirySource, inquiryId: string) {

@@ -51,7 +51,7 @@ function DetailBody({
   );
 
   return (
-    <main className={auth.page}>
+    <main className={`${auth.page} ${styles.ownerDetail}`}>
       <header className={styles.detailHeader}>
         <Link
           href="/owner/inquiries"
@@ -187,10 +187,12 @@ function DetailContent({
         </section>
       ) : null}
 
-      <section className={styles.quoteBlock}>
-        <h3 className={styles.quoteLabel}>고객 설명</h3>
-        <p className={styles.quote}>“{inquiry.customerDescription}”</p>
-      </section>
+      {inquiry.customerDescription && (
+        <section className={styles.quoteBlock}>
+          <h3 className={styles.quoteLabel}>고객 설명</h3>
+          <p className={styles.quote}>“{inquiry.customerDescription}”</p>
+        </section>
+      )}
 
       {inquiry.visitAddress && !inquiry.reservation && (
         <section className={styles.infoCard}>
@@ -205,7 +207,11 @@ function DetailContent({
           <dl className={styles.fieldList}>
             <div className={styles.field}>
               <dt className={styles.fieldLabel}>
-                {inquiry.reservation.changeRequest ? "현재 예약" : "확정 시간"}
+                {inquiry.reservation.changeRequest
+                  ? "현재 예약"
+                  : inquiry.reservation.status === "REQUESTED"
+                    ? "요청 시간"
+                    : "방문 시간"}
               </dt>
               <dd className={styles.fieldValue}>
                 {formatVisitRange(
@@ -226,29 +232,32 @@ function DetailContent({
             <div className={styles.field}>
               <dt className={styles.fieldLabel}>주소</dt>
               <dd className={styles.fieldValue}>
-                {inquiry.reservation.address}
+                {inquiry.visitAddress ?? inquiry.reservation.address}
               </dd>
             </div>
           </dl>
           <p className={auth.hint}>
             {inquiry.reservation.changeRequest
               ? "변경 시간이 확정되기 전까지 기존 예약은 유지돼요."
-              : "예약은 확정됐어요."}
+              : inquiry.reservation.status === "COMPLETED"
+                ? "작업을 완료했어요."
+                : inquiry.reservation.status === "CANCELED"
+                  ? "취소된 예약이에요."
+                  : inquiry.reservation.status === "REQUESTED"
+                    ? "예약 확정 전이에요."
+                    : "예약은 확정됐어요."}
           </p>
+          {inquiry.reservation.id != null && (
+            <Link
+              className={styles.checkCardAction}
+              href={`/owner/visits/${inquiry.reservation.id}`}
+            >
+              예약 확인
+            </Link>
+          )}
         </section>
       ) : null}
-
-      <div className={auth.footer}>
-        <Link
-          href={`/owner/inquiries/${inquiry.id}/chat`}
-          className={`${auth.button} ${auth.secondary} ${auth.full} ${styles.plainLink}`}
-        >
-          {inquiry.closed
-            ? "대화 기록 보기"
-            : inquiry.handler === "OWNER"
-              ? "고객과 대화 · 답장하기"
-              : "고객과 대화 · 직접 응대"}
-        </Link>
+      <div className={auth.stickyAction}>
         <Link
           href={`/owner/inquiries/${inquiry.id}/edit`}
           className={`${auth.button} ${auth.primary} ${auth.full} ${styles.plainLink}`}

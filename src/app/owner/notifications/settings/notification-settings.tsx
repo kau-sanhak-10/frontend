@@ -1,5 +1,7 @@
 "use client";
 
+import { InstallGuide } from "../../_components/install-guide";
+
 // 알림 수신 설정 (B-27)
 // - 이 브라우저가 Web Push를 지원하는지, 권한이 어떤 상태인지 보여 줍니다.
 // - 알림 종류별로 외부 알림을 켜고 끕니다. 중요 알림을 끄면 경고합니다.
@@ -58,6 +60,7 @@ export function NotificationSettings() {
             </Link>
             <h1 className={auth.headerTitle}>알림 설정</h1>
           </header>
+          <InstallGuide />
           {source.kind === "live" ? (
             <DevicePush token={source.token} />
           ) : (
