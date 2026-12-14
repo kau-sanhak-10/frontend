@@ -18,6 +18,8 @@ import base from "./intake.module.css";
 import styles from "./consultation.module.css";
 import { Progress } from "./intake";
 
+const HANDOFF_DELAY_MS = 3000;
+
 type Attachment = {
   id: string;
   file: File;
@@ -36,6 +38,7 @@ type Props = {
   };
   handler?: "AI" | "OWNER";
   showHandoff?: boolean;
+  delayHandoff?: boolean;
   handoffTime?: string;
   handoffAppointmentUnknown?: boolean;
   onHandoffAcknowledged?: () => void;
@@ -63,6 +66,7 @@ export default function CustomerConsultation({
   photoRequest,
   handler = "AI",
   showHandoff = true,
+  delayHandoff = false,
   handoffTime,
   handoffAppointmentUnknown,
   onHandoffAcknowledged,
@@ -83,11 +87,16 @@ export default function CustomerConsultation({
   const [view, setView] = useState<
     "chat" | "photo" | "fields" | "photo-failure"
   >("chat");
-  const [handoffSeen, setHandoffSeen] = useState(false);
-  const displayedView =
-    view === "chat" && handler === "OWNER" && showHandoff && !handoffSeen
-      ? "handoff"
-      : view;
+  const [handoffStage, setHandoffStage] = useState<
+    "initial" | "ready" | "seen"
+  >("initial");
+  const handoffDue =
+    view === "chat" &&
+    handler === "OWNER" &&
+    showHandoff &&
+    handoffStage !== "seen";
+  const transferring = handoffDue && delayHandoff && handoffStage === "initial";
+  const displayedView = handoffDue && !transferring ? "handoff" : view;
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sentPreviews, setSentPreviews] = useState<
@@ -140,7 +149,12 @@ export default function CustomerConsultation({
   }, [displayedView]);
   useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
-  }, [displayedView, messages.length]);
+  }, [displayedView, messages.length, transferring]);
+  useEffect(() => {
+    if (!transferring) return;
+    const timer = setTimeout(() => setHandoffStage("ready"), HANDOFF_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [transferring]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -331,7 +345,7 @@ export default function CustomerConsultation({
   const showIntake = () => (textOnly ? onContinue?.() : setView("fields"));
   const goBack = () => {
     if (displayedView === "handoff") {
-      setHandoffSeen(true);
+      setHandoffStage("seen");
       onHandoffAcknowledged?.();
     } else if (displayedView === "chat") onBack?.();
     else setView("chat");
@@ -389,6 +403,7 @@ export default function CustomerConsultation({
                   : "덕구와 상담"}
         </h1>
         {displayedView === "chat" &&
+          !transferring &&
           (!textOnly || (canContinue && onContinue)) && (
             <button
               type="button"
@@ -412,7 +427,7 @@ export default function CustomerConsultation({
       {displayedView === "chat" ? (
         <>
           <div ref={feed} className={styles.feed}>
-            {handler === "OWNER" ? (
+            {handler === "OWNER" && !transferring ? (
               <div className={styles.notice} role="status">
                 <strong>
                   {liveNotice ? "사장님 확인 단계" : "사장님과 직접 상담 중"}
@@ -545,11 +560,24 @@ export default function CustomerConsultation({
                 </details>
               </div>
             )}
-            {!showPhotoGuidance && handoffButton}
-            {!showPhotoGuidance && callback}
-            {!showPhotoGuidance && continueButton}
+            {!showPhotoGuidance && !transferring && (
+              <>
+                {handoffButton}
+                {callback}
+                {continueButton}
+              </>
+            )}
           </div>
-          <footer className={styles.composer}>
+          {transferring && (
+            <div className={styles.transferStatus} role="status">
+              <span
+                aria-hidden="true"
+                style={{ animationDuration: `${HANDOFF_DELAY_MS}ms` }}
+              />
+              사장님께 상담 내용을 전달하고 있어요…
+            </div>
+          )}
+          <footer className={styles.composer} hidden={transferring}>
             {attachments.length > 0 && (
               <ul className={styles.attachments} aria-label="보낼 사진">
                 {attachments.map((a) => (

@@ -437,6 +437,7 @@ function LiveConsultation({
       handoffTime={currentDetail?.requestedAt}
       handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
       showHandoff={!ended && !handoffAcknowledged}
+      delayHandoff={waitingAfter !== null && messages.at(-1)?.role === "AI"}
       onHandoffAcknowledged={() => setHandoffAcknowledged(true)}
       onPhotoUnavailable={(id) => {
         setMessagePhotos((current) =>
