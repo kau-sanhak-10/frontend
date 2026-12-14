@@ -412,6 +412,23 @@ try {
   await page
     .getByRole("textbox", { name: "메시지", exact: true })
     .fill("온수가 안 나와요");
+  const phoneMenu = page.getByRole("button", { name: "전화 메뉴" });
+  const directCall = page.getByRole("link", { name: "업체로 전화하기" });
+  await page
+    .locator("main > header")
+    .getByRole("button", { name: "전화 메뉴" })
+    .waitFor();
+  await phoneMenu.click();
+  assert.equal(await directCall.getAttribute("href"), "tel:020000000");
+  for (const width of [320, 1280, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    const box = await directCall.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width && box.height >= 44);
+    await page.screenshot({ path: `${shots}/chat-phone-${width}.png` });
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await directCall.isVisible(), false);
+  assert.equal(sentCallback, null);
   assert.match(startKeys[0], /^[0-9a-f-]{36}$/);
   assert.deepEqual(startKeys, [startKeys[0], startKeys[0]]);
   await click("메시지 보내기");
@@ -650,6 +667,13 @@ try {
   assert.equal(await closed.isDisabled(), true);
   await page.getByRole("button", { name: /온수가 안 나와요/ }).click();
   await seen("복구된 테스트 대화입니다");
+  const callback = page.getByRole("button", {
+    name: "전화 회신 요청",
+    exact: true,
+  });
+  assert.equal(await callback.isVisible(), false);
+  await phoneMenu.click();
+  assert.equal(sentCallback, null);
   await click("전화 회신 요청");
   await page.getByRole("dialog", { name: "사장님 연락받기" }).waitFor();
   const callbackPhone = page.getByLabel("회신받을 휴대전화번호");
@@ -666,6 +690,13 @@ try {
   await seen("전화 회신을 요청했어요");
   await seen("복구된 테스트 대화입니다");
   assert.deepEqual(sentCallback, { name: "테스트", phone: "01000001111" });
+  await phoneMenu.click();
+  assert.equal(await directCall.isVisible(), true);
+  assert.equal(
+    await page.getByRole("button", { name: "회신 요청 완료" }).isDisabled(),
+    true,
+  );
+  await page.keyboard.press("Escape");
   assert.equal(visit.phone, "01000000000");
   ownerReview = true;
   const readsBeforeLookup = slotReads;

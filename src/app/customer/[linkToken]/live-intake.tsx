@@ -500,16 +500,13 @@ function LiveConsultation({
                     : undefined
       }
       onSend={ended ? undefined : send}
-      callback={
-        !ended && !callbackRequested && !visitDemo ? (
+      phoneActions={
+        !ended && !visitDemo ? (
           <CustomerCallback
             inquiryId={inquiryId}
             token={inquiryToken}
-            triggerLabel={
-              needsOwnerReview && !handoffAcknowledged
-                ? "전화 회신 요청하기"
-                : undefined
-            }
+            businessPhone={business.phone}
+            requested={callbackRequested}
             onSent={() => {
               setWaitingAfter(null);
               setOwnerRequested(true);
