@@ -163,7 +163,37 @@
 .secondary:disabled {
   opacity: 0.6;
 }
-.composer {
+.transferStatus {
+  flex: none;
+  padding: 0 20px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--secondary);
+}
+.transferStatus span {
+  display: block;
+  height: 3px;
+  margin: 0 -20px 16px;
+  background: var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .transferStatus span::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: var(--action);
+    transform-origin: left;
+    animation: transfer linear;
+    animation-duration: inherit;
+  }
+}
+@keyframes transfer {
+  from {
+    transform: scaleX(0);
+  }
+}
+.composer:not([hidden]) {
   flex: none;
   padding: 12px 20px max(24px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
