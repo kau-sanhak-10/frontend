@@ -101,11 +101,30 @@ export const ACTOR_LABEL: Record<string, string> = {
   INQUIRY: "고객(문의 링크)",
 };
 
-export const TARGET_LABEL: Record<string, string> = {
+const targets: Record<string, string> = {
   INQUIRY: "문의",
   "INQUIRY.FIELDS": "접수 항목",
+  "INQUIRY.LIST": "문의 목록",
+  "INQUIRY.MESSAGES": "대화 내용",
+  "INQUIRY.STATUS": "문의 상태",
+  "INQUIRY.HANDLER": "문의 담당자",
+  PHOTO: "문의 사진",
+  HANDOFF_REQUEST: "상담 인계 요청",
+  RESERVATION: "예약",
   OWNER: "업체",
+  "OWNER.HOME": "사장님 홈",
   PRIVACY_DELETION: "개인정보 삭제 요청",
+};
+
+export const TARGET_LABEL: Record<string, string> = {
+  ...targets,
+  ACCESS_LOG: "접근 기록 전체 조회",
+  ...Object.fromEntries(
+    Object.entries(targets).map(([key, label]) => [
+      `ACCESS_LOG.${key}`,
+      `접근 기록 조회 · ${label}`,
+    ]),
+  ),
 };
 
 export const RESULT_LABEL: Record<string, string> = {
@@ -117,10 +136,10 @@ export const RESULT_LABEL: Record<string, string> = {
 /** 접근 기록 조회에서 고를 수 있는 대상 (서버는 대문자로 돌려줘요) */
 export const TARGET_OPTIONS = [
   { value: "", label: "전체" },
-  { value: "inquiry", label: "문의" },
-  { value: "inquiry.fields", label: "접수 항목" },
-  { value: "owner", label: "업체" },
-  { value: "privacy_deletion", label: "개인정보 삭제 요청" },
+  ...Object.entries(TARGET_LABEL).map(([key, label]) => ({
+    value: key.toLowerCase(),
+    label,
+  })),
 ];
 
 /**
@@ -153,6 +172,18 @@ export const PRIVACY_ERROR_MESSAGE: Partial<Record<PrivacyErrorCode, string>> =
 
 const MAX_IDS = 50;
 const MAX_DAYS = 31;
+const positiveId = /^[1-9]\d{0,17}$/;
+const validDeletionId = (id: string) =>
+  positiveId.test(id) && Number.isSafeInteger(Number(id));
+
+export function targetError({ targetId, targetType }: AccessLogFilter) {
+  const id = targetId?.trim();
+  if (!id) return null;
+  if (!targetType) return "번호로 찾으려면 조회 대상을 먼저 선택해 주세요.";
+  return positiveId.test(id)
+    ? null
+    : "대상 번호는 0으로 시작하지 않는 18자리 이내의 숫자로 적어 주세요.";
+}
 
 /** '101, 102 103' 같은 입력 → 중복을 뺀 문의 번호 목록 */
 export function parseInquiryIds(
@@ -164,11 +195,12 @@ export function parseInquiryIds(
     .filter(Boolean);
   if (parts.length === 0)
     return { ok: false, error: "지울 문의 번호를 입력해 주세요." };
-  const bad = parts.find((p) => !/^[1-9]\d{0,17}$/.test(p));
+  const bad = parts.find((p) => !validDeletionId(p));
   if (bad)
     return {
       ok: false,
-      error: `'${bad}'는 문의 번호가 아니에요. 숫자만 쉼표나 띄어쓰기로 나눠 입력해 주세요.`,
+      error:
+        "올바른 문의 번호가 아니에요. 각 번호의 숫자와 자릿수를 확인해 주세요.",
     };
   const ids = [...new Set(parts)];
   if (ids.length > MAX_IDS)
@@ -263,7 +295,7 @@ export function mapAccessLogs(r: ServerAccessLogPage): AccessLogPage {
       actorType: i.actorType,
       actorId: i.actorId == null ? null : String(i.actorId),
       action: i.action,
-      targetType: i.targetType,
+      targetType: i.targetType.toUpperCase(),
       targetId: i.targetId == null ? null : String(i.targetId),
       result: i.result,
     })),
@@ -315,6 +347,12 @@ export async function deletePrivacyLive(
   token: string,
   input: { inquiryIds: string[]; basis: DeletionBasis; reference?: string },
 ): Promise<PrivacyResult<DeletionResult>> {
+  if (
+    !input.inquiryIds.length ||
+    input.inquiryIds.length > MAX_IDS ||
+    !input.inquiryIds.every(validDeletionId)
+  )
+    return { ok: false, code: "INVALID" };
   try {
     const res = await requestApi<ServerDeletionResponse>(
       "/api/v1/admin/privacy/deletions",
@@ -338,6 +376,7 @@ export async function fetchAccessLogsLive(
   token: string,
   filter: AccessLogFilter,
 ): Promise<PrivacyResult<AccessLogPage>> {
+  if (targetError(filter)) return { ok: false, code: "INVALID" };
   try {
     const res = await requestApi<ServerAccessLogPage>(accessLogQuery(filter), {
       headers: { Authorization: `Bearer ${token}` },

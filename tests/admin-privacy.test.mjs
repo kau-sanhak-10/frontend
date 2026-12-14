@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import {
   accessLogQuery,
+  targetError,
+  TARGET_LABEL,
+  TARGET_OPTIONS,
   deletePrivacyLive,
   deletePrivacyMock,
   deleteReasonText,
@@ -53,6 +56,56 @@ test("문의 번호: 비었거나 숫자가 아니거나 50건을 넘으면 막�
   assert.equal(parseInquiryIds("0").ok, false);
   const many = Array.from({ length: 51 }, (_, i) => i + 1).join(",");
   assert.match(parseInquiryIds(many).error, /50건/);
+});
+
+test("접근 기록: 번호만 조회하거나 18자리를 넘으면 전송하지 않는다", async () => {
+  assert.ok(targetError({ targetId: "1" }));
+  assert.equal(
+    targetError({ targetType: "photo", targetId: " 123456789012345678 " }),
+    null,
+  );
+  for (const targetId of ["01", "0", "1234567890123456789"]) {
+    const result = await fetchAccessLogsLive("test", {
+      targetType: "inquiry",
+      targetId,
+    });
+    assert.equal(result.code, "INVALID");
+  }
+  assert.equal(calls.length, 0);
+  for (const target of [
+    "inquiry.messages",
+    "photo",
+    "handoff_request",
+    "owner.home",
+    "reservation",
+    "inquiry.status",
+    "inquiry.handler",
+    "inquiry.list",
+    "access_log",
+    "access_log.inquiry.messages",
+  ]) {
+    assert.ok(
+      TARGET_OPTIONS.some(
+        (o) =>
+          o.value === target && o.label === TARGET_LABEL[target.toUpperCase()],
+      ),
+    );
+  }
+});
+
+test("삭제할 문의 번호가 다른 숫자로 반올림될 때 요청을 보내지 않는다", async () => {
+  const id = "9007199254740993";
+  assert.equal(parseInquiryIds(id).ok, false);
+  assert.equal(
+    (
+      await deletePrivacyLive("test", {
+        inquiryIds: [id],
+        basis: "CUSTOMER_REQUEST",
+      })
+    ).code,
+    "INVALID",
+  );
+  assert.equal(calls.length, 0);
 });
 
 test("참조 값: 영문·숫자·-·_만, 이름·전화번호 같은 값은 막는다", () => {

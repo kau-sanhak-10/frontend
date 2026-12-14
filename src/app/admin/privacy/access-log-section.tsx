@@ -16,6 +16,7 @@ import {
   TARGET_LABEL,
   TARGET_OPTIONS,
   rangeError,
+  targetError,
   type AccessLogFilter,
   type PrivacyErrorCode,
 } from "@/lib/admin/privacy";
@@ -50,10 +51,8 @@ export function AccessLogSection({ session }: { session: AdminSession }) {
 
   function search(e: React.FormEvent) {
     e.preventDefault();
-    const err = rangeError(form.from, form.to);
+    const err = rangeError(form.from, form.to) ?? targetError(form);
     if (err) return setFormError(err);
-    if (form.targetId && !/^\d+$/.test(form.targetId.trim()))
-      return setFormError("대상 번호는 숫자만 적어 주세요.");
     setFormError(null);
     setFilter({ ...form, page: 0 });
   }
