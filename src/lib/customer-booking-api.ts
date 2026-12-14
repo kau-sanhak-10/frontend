@@ -165,20 +165,6 @@ export async function getCustomerReservation(
   };
 }
 
-export async function getCustomerReservationChanges(
-  reservationId: number,
-  token: string,
-  signal: AbortSignal,
-) {
-  const { path, headers } = reservationAccess(reservationId, token);
-  const raw = asRecord(
-    await requestApi(`${path}/changes`, { headers, signal }),
-  );
-  if (raw.reservationId !== reservationId || !Array.isArray(raw.changes))
-    throw new Error("예약 변경 이력을 확인하지 못했어요.");
-  return raw.changes.map(readReservationChange);
-}
-
 export type ReservationAddressChange = {
   address: string;
   addressDetail?: string;

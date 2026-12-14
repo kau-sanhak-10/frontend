@@ -713,6 +713,14 @@ try {
   });
   await page.getByRole("button", { name: /· 확정/ }).click();
   await seen("테스트 방문 주소");
+  assert.equal(
+    await page
+      .getByRole("button", {
+        name: /최신 예약 다시 확인|변경 이력 보기|예약 다시 불러오기/,
+      })
+      .count(),
+    0,
+  );
   await click("예약 변경 요청");
   await page.getByRole("heading", { name: "예약을 변경할까요?" }).waitFor();
   await page.screenshot({
@@ -757,7 +765,7 @@ try {
   await click("주소·시간 변경 수락");
   await seen("최신 예약을 확인한 뒤");
   assert.equal(adjustedSlot, null);
-  await click("최신 예약 다시 확인");
+  await click("예약 다시 불러오기");
   await seen("새 희망 시간을 골라 주세요");
   await page.getByRole("button", { name: "다시 변경 요청 보내기" }).waitFor();
   await page.screenshot({
