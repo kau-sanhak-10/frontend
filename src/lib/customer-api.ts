@@ -719,6 +719,7 @@ export async function getCustomerMessages(
       sender: CustomerMessage["role"];
       content: string | null;
       photoIds?: number[];
+      ownerOnly?: boolean;
       deliveryStatus: string;
     }[];
     hasMore: boolean;
@@ -750,6 +751,7 @@ export async function getCustomerMessages(
       messages.push({
         id: String(row.messageId),
         role: row.sender,
+        ...(row.ownerOnly === true ? { ownerOnly: true as const } : {}),
         content,
         ...(photoIds?.length ? { photoIds } : {}),
       });
@@ -857,23 +859,31 @@ export async function requestCustomerCallback(
 export async function sendCustomerMessage(
   inquiryId: number,
   token: string,
-  input: SendCustomerInput,
+  input: SendCustomerInput & { ownerOnly?: true },
   signal?: AbortSignal,
 ) {
   const { path, headers } = inquiryAccess(inquiryId, token);
   const content = input.content.trim();
   if (
     !input.clientMsgId ||
+    (input.ownerOnly && content) ||
     (!content && !input.photoIds.length) ||
     input.photoIds.some((id) => !Number.isSafeInteger(id) || id <= 0)
   )
     throw new Error("Invalid message");
-  const value = await requestApi<unknown>(`${path}/messages`, {
-    method: "POST",
-    signal,
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, content: content || null }),
-  });
+  const value = await requestApi<unknown>(
+    `${path}/messages${input.ownerOnly ? "/owner-photos" : ""}`,
+    {
+      method: "POST",
+      signal,
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientMsgId: input.clientMsgId,
+        photoIds: input.photoIds,
+        content: content || null,
+      }),
+    },
+  );
   if (
     !value ||
     typeof value !== "object" ||

@@ -27,6 +27,31 @@ type Attachment = {
   photoId?: number;
   error?: string;
 };
+export async function preparePhotos(selected: File[], count: number) {
+  const added: Attachment[] = [];
+  const failures: string[] = [];
+  for (const file of selected) {
+    const issue = validatePhoto(file, count + added.length);
+    if (issue) {
+      failures.push(`${file.name}: ${issue}`);
+      continue;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      bitmap.close();
+    } catch {
+      failures.push(
+        `${file.name}: 사진을 읽지 못했어요. 다른 사진을 선택해 주세요.`,
+      );
+      continue;
+    }
+    const id = createClientId();
+    const url = URL.createObjectURL(file);
+    added.push({ id, file, url });
+  }
+  return { added, failures };
+}
+
 type Props = {
   businessName: string;
   messages: CustomerMessage[];
@@ -178,8 +203,6 @@ export default function CustomerConsultation({
     if (!photoConsent || pending || choosing.current) return;
     choosing.current = true;
     setPicking(true);
-    const added: Attachment[] = [];
-    const failures: string[] = [];
     const persistedPhotoCount = new Set([
       ...messages.flatMap(
         (m) => m.photoIds ?? m.photos?.map((p) => p.id) ?? [],
@@ -187,31 +210,12 @@ export default function CustomerConsultation({
       ...uploaded.current.values(),
     ]).size;
     try {
-      for (const file of selected) {
-        const issue = validatePhoto(
-          file,
-          persistedPhotoCount +
-            attachments.filter((a) => !uploaded.current.has(a.id)).length +
-            added.length,
-        );
-        if (issue) {
-          failures.push(`${file.name}: ${issue}`);
-          continue;
-        }
-        try {
-          const bitmap = await createImageBitmap(file);
-          bitmap.close();
-        } catch {
-          failures.push(
-            `${file.name}: 사진을 읽지 못했어요. 다른 사진을 선택해 주세요.`,
-          );
-          continue;
-        }
-        const id = createClientId();
-        const url = URL.createObjectURL(file);
-        urls.current.add(url);
-        added.push({ id, file, url });
-      }
+      const { added, failures } = await preparePhotos(
+        selected,
+        persistedPhotoCount +
+          attachments.filter((a) => !uploaded.current.has(a.id)).length,
+      );
+      for (const item of added) urls.current.add(item.url);
       setError(failures.join("\n"));
       if (added.length) {
         setAttachments((current) => [...current, ...added]);

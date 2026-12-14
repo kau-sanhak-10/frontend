@@ -562,7 +562,7 @@ try {
   );
   assert.equal(await page.getByText(/최신 방문정보:/).count(), 0);
   await click("접수 내용 확인");
-  await seen("방문정보가 저장됐어요");
+  await seen("원하는 방문시간을 선택해 주세요.");
   collecting = true;
   await click("상담으로 돌아가기");
   await openVisit();

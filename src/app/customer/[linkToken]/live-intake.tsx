@@ -189,7 +189,9 @@ function LiveConsultation({
   const [photoUploader] = useState(() =>
     createCustomerPhotoUploader(inquiryId, inquiryToken),
   );
-  const [messages, setMessages] = useState<CustomerMessage[]>([]);
+  const [history, setMessages] = useState<CustomerMessage[]>([]);
+  // 접수에서 추가한 사진은 덕구의 질문/답변 순서를 바꾸지 않는다.
+  const messages = history.filter((message) => !message.ownerOnly);
   const [loadFailed, setLoadFailed] = useState(false);
   const [ended, setEnded] = useState(false);
   const [showVisit, setShowVisit] = useState(false);
@@ -211,7 +213,7 @@ function LiveConsultation({
   const renewedPhotoBatch = useRef("");
   const photoIdsKey =
     photoDemo && photoConsent
-      ? [...new Set(messages.flatMap((message) => message.photoIds ?? []))]
+      ? [...new Set(history.flatMap((message) => message.photoIds ?? []))]
           .slice(0, 10)
           .join(",")
       : "";
@@ -418,7 +420,7 @@ function LiveConsultation({
     };
   }, [inquiryId, inquiryToken, expiresAt]);
 
-  async function send(input: SendCustomerInput) {
+  async function send(input: SendCustomerInput & { ownerOnly?: true }) {
     const { messageId, aiStatus } = await sendCustomerMessage(
       inquiryId,
       inquiryToken,
@@ -430,14 +432,24 @@ function LiveConsultation({
         role: "CUSTOMER",
         content: input.content,
         photoIds: input.photoIds,
+        ownerOnly: input.ownerOnly,
       },
     ]);
+    if (input.ownerOnly) return;
     if (aiStatus === "PROCESSING") setOwnerWillReview(false);
     else if (needsOwnerReview) {
       setOwnerWillReview(true);
       setHandoffAcknowledged(true);
     }
     setWaitingAfter(aiStatus === "PROCESSING" ? messageId : null);
+  }
+
+  function refreshPhoto(id: number) {
+    setMessagePhotos((current) => current.filter((photo) => photo.id !== id));
+    if (renewedPhotoBatch.current !== photoIdsKey) {
+      renewedPhotoBatch.current = photoIdsKey;
+      setPhotoRetry((current) => current + 1);
+    }
   }
 
   if (showVisit && !ended)
@@ -453,6 +465,18 @@ function LiveConsultation({
         inquiryId={inquiryId}
         inquiryToken={inquiryToken}
         draft={visitDraft}
+        attachments={
+          photoDemo && photoConsent
+            ? {
+                photos: messagePhotos,
+                count: photoIdsKey ? photoIdsKey.split(",").length : 0,
+                uploader: photoUploader,
+                onUnavailable: refreshPhoto,
+                send: (clientMsgId, photoIds) =>
+                  send({ clientMsgId, photoIds, content: "", ownerOnly: true }),
+              }
+            : undefined
+        }
         bookingEnabled={bookingEnabled}
         onBack={(draft) => {
           setVisitDraft(draft);
@@ -463,7 +487,7 @@ function LiveConsultation({
 
   const chatMessages: CustomerMessage[] =
     !ended && photoDemo && photoConsent
-      ? messages.map((message) => ({
+      ? history.map((message) => ({
           ...message,
           photos: messagePhotos.filter((photo) =>
             message.photoIds?.includes(photo.id),
@@ -532,15 +556,7 @@ function LiveConsultation({
       thinking={waitingForReply}
       visitPromptId={suggestVisit ? guidanceId : undefined}
       onHandoffAcknowledged={() => setHandoffAcknowledged(true)}
-      onPhotoUnavailable={(id) => {
-        setMessagePhotos((current) =>
-          current.filter((photo) => photo.id !== id),
-        );
-        if (renewedPhotoBatch.current !== photoIdsKey) {
-          renewedPhotoBatch.current = photoIdsKey;
-          setPhotoRetry((current) => current + 1);
-        }
-      }}
+      onPhotoUnavailable={refreshPhoto}
       textOnly
       canContinue={
         !ended && messages.some((message) => message.role === "CUSTOMER")

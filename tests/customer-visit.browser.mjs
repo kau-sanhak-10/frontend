@@ -20,12 +20,29 @@ try {
   await page.addInitScript(() => {
     const decode = window.createImageBitmap.bind(window);
     window.createImageBitmap = async (...args) => {
-      await new Promise((resolve) => {
-        window.finishPhotoRead = resolve;
-      });
+      if (!window.finishPhotoRead)
+        await new Promise((resolve) => {
+          window.finishPhotoRead = resolve;
+        });
       return decode(...args);
     };
   });
+  const image = "public/owner/examples/boiler-example.png";
+  const storage = "https://test.s3.amazonaws.com/review";
+  let photoWrites = 0,
+    ownerMessages = 0;
+  await page.route(storage, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ path: image, contentType: "image/png" })
+      : route.fulfill({
+          status: 200,
+          headers: {
+            "access-control-allow-origin": base,
+            "access-control-allow-methods": "PUT, OPTIONS",
+            "access-control-allow-headers": "content-type",
+          },
+        }),
+  );
   let creates = 0,
     writes = 0,
     fieldWrites = 0,
@@ -95,6 +112,43 @@ try {
       );
     }
     assert.equal(request.headers().authorization, "Bearer inq_private");
+    if (pathname.endsWith("/photos")) {
+      const expiresAt = new Date(Date.now() + 600000).toISOString();
+      if (request.method() === "GET")
+        return reply({
+          photos: new URL(request.url()).searchParams
+            .get("ids")
+            .split(",")
+            .map((id) => ({ photoId: Number(id), url: storage, expiresAt })),
+        });
+      photoWrites++;
+      return reply(
+        {
+          photoId: 16 + photoWrites,
+          uploadUrl: storage,
+          method: "PUT",
+          headers: {},
+          expiresAt,
+        },
+        201,
+      );
+    }
+    if (pathname.endsWith("/photos/" + (16 + photoWrites) + "/complete"))
+      return reply({ photoId: 16 + photoWrites, uploadStatus: "DONE" });
+    if (pathname.endsWith("/messages/owner-photos")) {
+      const body = request.postDataJSON();
+      assert.deepEqual(body.photoIds, [17 + ownerMessages]);
+      assert.equal(body.content, null);
+      ownerMessages++;
+      return reply(
+        {
+          messageId: 2 + ownerMessages,
+          deliveryStatus: "SENT",
+          aiStatus: "NONE",
+        },
+        201,
+      );
+    }
     if (pathname.endsWith("/messages"))
       return request.method() === "POST"
         ? reply({ messageId: 2, deliveryStatus: "SENT", aiStatus: "NONE" }, 201)
@@ -212,12 +266,28 @@ try {
     .fill("온수가 차갑고 난방도 안 돼요");
   await page.getByLabel("조절기 모델명", { exact: true }).fill("NR-40");
   await page.getByLabel("오류코드", { exact: true }).fill("03");
-  await page
-    .getByRole("button", { name: "변경 내용 저장", exact: true })
-    .click();
-  await page.getByText("접수 정보가 저장됐어요.", { exact: true }).waitFor();
+  const attachPhoto = page.getByLabel("사장님께 보낼 사진 선택");
+  await attachPhoto.setInputFiles(image);
+  await page.getByRole("button", { name: /첨부 취소/ }).waitFor();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await page.getByText("수정한 내용을 반영했어요.", { exact: true }).waitFor();
   await page.getByText("NR-40", { exact: true }).waitFor();
   assert.equal(fieldWrites, 1);
+  const editInfo = page.getByRole("button", { name: "추가·수정", exact: true });
+  const sentPhotos = page.getByRole("img", { name: "상담에 보낸 사진" });
+  await sentPhotos.first().waitFor();
+  await editInfo.click();
+  await page.getByText(/사장님께만 전달해요/).waitFor();
+  await attachPhoto.setInputFiles(image);
+  await page.getByRole("button", { name: /첨부 취소/ }).waitFor();
+  await page.getByRole("button", { name: "취소", exact: true }).click();
+  assert.deepEqual([photoWrites, ownerMessages], [1, 1]);
+  await editInfo.click();
+  await attachPhoto.setInputFiles(image);
+  await page.getByRole("button", { name: /첨부 취소/ }).waitFor();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await sentPhotos.nth(1).waitFor();
+  assert.deepEqual([photoWrites, ownerMessages, fieldWrites], [2, 2, 1]);
   // Field edits changed the inquiry version; load fresh visit snapshot by reopening.
   await page
     .getByRole("button", { name: "상담으로 돌아가기", exact: true })
@@ -296,7 +366,7 @@ try {
     .click();
   await name.fill("새 테스트 이름");
   await save.click();
-  await page.getByText(/방문정보가 저장됐어요/).waitFor();
+  await page.getByRole("region", { name: "방문 정보" }).waitFor();
   const savedVisit = page.getByRole("region", { name: "방문 정보" });
   await savedVisit.getByText("새 테스트 이름 · 010-••••-0000").waitFor();
   await page.screenshot({
@@ -351,7 +421,7 @@ try {
     .click();
   await name.fill("주소 변경 전 이름");
   await save.click();
-  await page.getByText(/방문정보가 저장됐어요/).waitFor();
+  await page.getByRole("region", { name: "방문 정보" }).waitFor();
   assert.equal(writes, 6);
   assert.equal(visit.accessNote, "사장님이 바꾼 출입 안내");
   await page
@@ -391,7 +461,7 @@ try {
   );
   await name.fill("최신 정보 확인한 이름");
   await save.click();
-  await page.getByText(/방문정보가 저장됐어요/).waitFor();
+  await page.getByRole("region", { name: "방문 정보" }).waitFor();
   assert.equal(writes, 7);
   assert.equal(visit.accessNote, "사장님이 바꾼 출입 안내");
   await page

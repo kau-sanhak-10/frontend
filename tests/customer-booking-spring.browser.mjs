@@ -204,7 +204,7 @@ async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
     click("접수 내용 확인", tab),
   ]);
   assert.equal(saved.status(), 200);
-  await seen("방문정보가 저장됐어요", tab);
+  await seen("원하는 방문시간을 선택해 주세요.", tab);
   await click("방문시간 선택", tab);
   await tab.getByRole("radio").first().check();
   await click("선택한 시간 확인", tab);
