@@ -55,7 +55,7 @@ type Props = {
   onCancelUpload?: (file: File) => Promise<void>;
   onPhotoUnavailable?: (id: number) => void;
   onHandoff?: () => Promise<void>;
-  callback?: ReactNode;
+  phoneActions?: ReactNode;
   onContinue?: () => void;
   continueLabel?: string;
   onBack?: () => void;
@@ -85,7 +85,7 @@ export default function CustomerConsultation({
   onCancelUpload,
   onPhotoUnavailable,
   onHandoff,
-  callback,
+  phoneActions,
   onContinue,
   continueLabel,
   onBack,
@@ -425,6 +425,7 @@ export default function CustomerConsultation({
               접수
             </button>
           )}
+        {view === "chat" && !transferring && phoneActions}
       </header>
       <input
         ref={files}
@@ -572,7 +573,6 @@ export default function CustomerConsultation({
                       사진을 더 찍기 어려워요
                     </button>
                     {handoffButton}
-                    {callback}
                     {continueButton}
                   </div>
                 </details>
@@ -581,7 +581,6 @@ export default function CustomerConsultation({
             {!showPhotoGuidance && !transferring && (
               <>
                 {handoffButton}
-                {callback}
                 {continueButton}
               </>
             )}
@@ -757,7 +756,6 @@ export default function CustomerConsultation({
                 {handoffAppointmentUnknown &&
                   " 아직 방문 예약은 잡히지 않았어요."}
               </p>
-              {callback}
             </div>
           </section>
           <footer className={base.footer}>

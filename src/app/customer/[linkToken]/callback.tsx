@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import {
   getCustomerVisitInfo,
@@ -14,13 +14,18 @@ export default function CustomerCallback({
   inquiryId,
   token,
   onSent,
-  triggerLabel = "전화 회신 요청",
+  businessPhone,
+  requested,
 }: {
   inquiryId: number;
   token: string;
   onSent: () => void;
-  triggerLabel?: string;
+  businessPhone: string;
+  requested: boolean;
 }) {
+  const menuId = useId();
+  const contact = businessPhone.replace(/[\s()-]/g, "");
+  const canCall = /^\+?\d{7,15}$/.test(contact);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
@@ -52,7 +57,10 @@ export default function CustomerCallback({
     try {
       if (submit) {
         await requestCustomerCallback(inquiryId, token, name, phone, signal);
-        if (!controller.signal.aborted) onSent();
+        if (!controller.signal.aborted) {
+          close();
+          onSent();
+        }
       } else {
         const { visit } = await getCustomerVisitInfo(inquiryId, token, signal);
         if (!controller.signal.aborted) {
@@ -80,15 +88,39 @@ export default function CustomerCallback({
     <>
       <button
         type="button"
-        className={styles.textButton}
-        onClick={() => {
-          setOpen(true);
-          setPrefilled(false);
-          void run(false);
-        }}
+        className={`${styles.back} ${ui.phoneButton}`}
+        aria-label="전화 메뉴"
+        popoverTarget={menuId}
       >
-        {triggerLabel}
+        <Image src="/owner/common/phone.svg" width={22} height={22} alt="" />
       </button>
+      <div id={menuId} className={ui.phoneMenu} popover="auto">
+        {canCall ? (
+          <a
+            href={`tel:${contact}`}
+            onClick={(e) => e.currentTarget.parentElement?.hidePopover()}
+          >
+            업체로 전화하기
+          </a>
+        ) : (
+          <button type="button" disabled>
+            업체 전화번호 없음
+          </button>
+        )}
+        <button
+          type="button"
+          popoverTarget={menuId}
+          popoverTargetAction="hide"
+          disabled={requested}
+          onClick={() => {
+            setOpen(true);
+            setPrefilled(false);
+            void run(false);
+          }}
+        >
+          {requested ? "회신 요청 완료" : "전화 회신 요청"}
+        </button>
+      </div>
       {open && (
         <dialog
           ref={dialog}
@@ -100,7 +132,7 @@ export default function CustomerCallback({
           }}
         >
           <div className={styles.shell}>
-            <header className={styles.header}>
+            <div className={styles.header}>
               <button
                 type="button"
                 className={styles.back}
@@ -111,7 +143,7 @@ export default function CustomerCallback({
                 <Image src="/customer/back.svg" width={22} height={22} alt="" />
               </button>
               <h1 id="callback-title">사장님 연락받기</h1>
-            </header>
+            </div>
             <form
               className={`${styles.content} ${ui.pageContent} ${ui.callback}`}
               onSubmit={(e) => {

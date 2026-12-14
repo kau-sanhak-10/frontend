@@ -289,6 +289,44 @@
   gap: 14px;
 }
 
+.phoneButton {
+  margin-inline-end: -10px;
+  border-radius: 50%;
+}
+
+.phoneMenu {
+  inset: 56px max(16px, 50% - 199px) auto auto;
+  margin: 0;
+  padding: 6px;
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgb(36 37 39 / 16%);
+  background: white;
+  min-width: min(184px, 100% - 32px);
+}
+
+.phoneMenu :is(a, button) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.phoneButton:is(:hover, :active),
+.phoneMenu :is(a, button:enabled):is(:hover, :active) {
+  background: var(--selection-surface);
+}
+
+.phoneMenu button:disabled {
+  color: var(--secondary);
+}
+
 .callbackDialog {
   inset: 0;
   width: min(100%, 430px);

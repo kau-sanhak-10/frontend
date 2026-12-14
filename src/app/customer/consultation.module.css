@@ -369,12 +369,6 @@
   margin: 0;
   font-size: 15px;
 }
-.shell .handoffHelp > button {
-  justify-self: start;
-  padding: 0;
-  color: #853600;
-  font-weight: 700;
-}
 .shell .workflowLink {
   width: fit-content;
   min-height: 44px;
