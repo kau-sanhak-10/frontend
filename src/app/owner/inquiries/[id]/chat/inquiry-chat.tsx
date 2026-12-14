@@ -95,15 +95,15 @@ function ChatStatus({ inquiry }: { inquiry: InquiryDetail }) {
     : inquiry.handler === "OWNER"
       ? "덕구의 자동 답변과 자동 예약은 멈춰 있어요."
       : inquiry.status === "OWNER_CHECK"
-        ? "덕구가 접수를 멈추고 사장님 확인을 기다리고 있어요."
-        : "덕구가 고객에게 답하고 있어요.";
+        ? "덕구가 접수를 잠시 멈췄어요."
+        : null;
 
   return (
     <section className={styles.chatStatus} aria-live="polite">
       <p className={styles.cardTitle}>
         {inquiry.customerLabel} · {title}
       </p>
-      <p className={styles.cardNote}>{note}</p>
+      {note && <p className={styles.cardNote}>{note}</p>}
       {handoff ? (
         <p className={styles.handoffNote}>
           {handoff.type === "CALLBACK" ? (
@@ -139,13 +139,18 @@ function MessageList({
 
   return (
     <ol className={styles.messages} aria-label="대화 내용">
-      {inquiry.messages.map((m) => {
+      {inquiry.messages.map((m, i) => {
+        const previous = inquiry.messages[i - 1];
+        const continued =
+          previous?.from === m.from && m.sentAt - previous.sentAt < 5 * 60_000;
         return (
           <li
             key={m.id}
             className={`${styles.message} ${m.from === "CUSTOMER" ? styles.fromCustomer : styles.fromUs}`}
           >
-            <span className={styles.sender}>{SENDER_LABEL[m.from]}</span>
+            <span className={continued ? styles.srOnly : styles.sender}>
+              {SENDER_LABEL[m.from]}
+            </span>
             {m.text ? (
               <p
                 className={`${styles.bubble} ${m.from === "OWNER" ? styles.ownerBubble : ""}`}

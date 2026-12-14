@@ -102,7 +102,29 @@
   overflow-wrap: anywhere;
 }
 .intakeRow {
-  padding: 4px 0;
+  padding: 10px 0;
+  word-break: keep-all;
+  line-height: 1.5;
+}
+.intakeRow + .intakeRow {
+  border-top: 1px solid var(--border);
+}
+.intakeRow .compareBox {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.9375rem;
+}
+.intakeRow .compareRequested {
+  background: var(--warm);
+}
+.intakeRow:focus-visible {
+  outline: 2px solid var(--primary-deep);
+  outline-offset: 2px;
+}
+.intakeRow:hover .cardTitle {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .rowIcon {
   display: grid;
@@ -126,8 +148,8 @@
   gap: 20px;
 }
 .menuRow {
-  min-height: 68px;
-  font-size: 0.875rem;
+  min-height: 56px;
+  font-size: 1rem;
   font-weight: 500;
 }
 .menuRow + .menuRow {
@@ -136,8 +158,7 @@
 .menuRow img:last-child {
   margin-left: auto;
 }
-.businessCard .cardTime,
-.menuRow .cardTime {
+.businessCard .cardTime {
   display: block;
   margin-top: 4px;
   font-weight: 400;
@@ -190,6 +211,7 @@
 }
 
 .cardNote {
+  margin: 0;
   color: #56595c;
   font-size: 0.875rem;
 }
@@ -207,6 +229,7 @@
 }
 
 .cardTime {
+  margin: 0;
   color: #56595c;
   font-size: 0.8125rem;
 }
@@ -284,7 +307,9 @@
 }
 
 .ownerDetail {
-  gap: 12px;
+  gap: 16px;
+  word-break: keep-all;
+  line-height: 1.5;
   padding-bottom: 0;
   overflow-wrap: anywhere;
 }
@@ -294,11 +319,9 @@
 }
 .ownerDetail .fieldValue,
 .ownerDetail .quote {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
-.ownerDetail .detailName {
-  font-size: 1rem;
-}
+
 .ownerDetail .detailHeader,
 .homePage .appBar {
   min-height: 56px;
@@ -312,6 +335,27 @@
 }
 .ownerDetail .fieldList {
   min-width: 0;
+  gap: 8px;
+}
+.ownerDetail .field {
+  grid-template-columns: 5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.ownerDetail .fieldLabel {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.ownerDetail .fieldNote {
+  font-size: 0.875rem;
+  word-break: keep-all;
+}
+.ownerDetail .field + .field {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ownerDetail .evidence summary {
+  padding-block: 4px;
 }
 .ownerDetail > :last-child {
   margin-top: auto;
@@ -362,10 +406,11 @@
   font-size: 1rem;
 }
 
-.productRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
+.fieldSource {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--sub);
+  font-weight: 400;
 }
 
 .fieldList {
@@ -457,6 +502,18 @@
   outline-offset: 3px;
 }
 
+.customerPhotos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.customerPhotos .photoThumb {
+  width: 100px;
+  height: 100px;
+}
+.customerPhotos .photoGallery {
+  gap: 12px;
+}
 .photoGallery {
   display: flex;
   flex-wrap: wrap;
@@ -570,17 +627,6 @@
   height: 150px;
 }
 
-/* 사진 옆 좁은 칸에서는 이름 아래에 값을 둡니다. */
-.productRow .field {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: 2px 6px;
-}
-@media (max-width: 365px) {
-  .productRow .field {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* 홈 (B01) */
 .cardLink {
   align-self: flex-end;
@@ -617,6 +663,9 @@
   flex: 1;
 }
 
+.toast:empty {
+  display: none;
+}
 .toast {
   margin: 0;
   color: #1a7f43;

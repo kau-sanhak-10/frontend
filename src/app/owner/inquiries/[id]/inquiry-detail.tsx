@@ -94,11 +94,17 @@ function DetailContent({
   const { product, intake } = splitSummary(inquiry.summary);
   const group = groupOf(inquiry);
   const photoById = new Map(inquiry.photos.map((p) => [p.id, p]));
-  const productVisible =
-    inquiry.summaryUpdatedAt !== null && product.length > 0;
-  const additionalPhotos = productVisible
-    ? inquiry.photos.slice(1)
-    : inquiry.photos;
+  const address = inquiry.visitAddress ?? inquiry.reservation?.address;
+  const addressField = intake.find(
+    (f) =>
+      inquiry.summaryUpdatedAt !== null &&
+      f.key === "address" &&
+      f.state === "CONFIRMED" &&
+      f.value === address,
+  );
+  const otherFields = intake.filter(
+    (f) => !inquiry.reservation || f !== addressField,
+  );
 
   return (
     <>
@@ -114,22 +120,21 @@ function DetailContent({
           </span>
         </div>
         <p className={styles.cardTime}>
-          {formatReceivedAt(inquiry.receivedAt, now)} 접수 ·{" "}
+          {formatReceivedAt(inquiry.receivedAt, now)} 접수
           {inquiry.closed
-            ? "종료된 문의"
-            : inquiry.handler === "OWNER"
-              ? "사장님이 직접 응대 중"
-              : inquiry.status === "OWNER_CHECK"
-                ? "덕구가 사장님 확인을 기다려요"
-                : "덕구가 응대 중"}
+            ? " · 문의 종료"
+            : inquiry.handler === "OWNER" && group !== "OWNER_HANDLING"
+              ? " · 직접 응대 중"
+              : null}
+          {inquiry.summaryUpdatedAt !== null && (
+            <> · 요약 갱신 {formatClock(inquiry.summaryUpdatedAt)}</>
+          )}
         </p>
       </section>
 
       {needsOwnerCheck(inquiry) && inquiry.ownerCheckReason ? (
         <p className={auth.notice} role="status">
-          <strong>
-            {OWNER_CHECK_REASON_LABEL[inquiry.ownerCheckReason]}이 필요해요.
-          </strong>{" "}
+          <strong>{OWNER_CHECK_REASON_LABEL[inquiry.ownerCheckReason]}</strong>{" "}
           {inquiry.note}
         </p>
       ) : null}
@@ -142,45 +147,38 @@ function DetailContent({
         <>
           {product.length > 0 ? (
             <section className={styles.infoCard}>
-              <h3 className={styles.infoCardTitle}>제품 정보</h3>
-              <div className={styles.productRow}>
-                <OwnerPhoto
-                  key={inquiry.photos[0]?.url}
-                  photo={inquiry.photos[0]}
-                />
-                <dl className={styles.fieldList}>
-                  {product.map((f) => (
-                    <SummaryRow key={f.key} field={f} photoById={photoById} />
-                  ))}
-                </dl>
+              <div className={styles.cardTop}>
+                <h3 className={styles.infoCardTitle}>제품 정보</h3>
+                {!inquiry.photos.length && (
+                  <span className={styles.cardTime}>사진 없음</span>
+                )}
               </div>
-            </section>
-          ) : null}
-
-          {intake.length > 0 ? (
-            <section className={styles.infoCard}>
-              <h3 className={styles.infoCardTitle}>접수 정보</h3>
               <dl className={styles.fieldList}>
-                {intake.map((f) => (
+                {product.map((f) => (
                   <SummaryRow key={f.key} field={f} photoById={photoById} />
                 ))}
               </dl>
             </section>
           ) : null}
 
-          <p className={styles.cardTime}>
-            요약 갱신 {formatClock(inquiry.summaryUpdatedAt)}
-          </p>
+          {otherFields.length > 0 ? (
+            <section className={styles.infoCard}>
+              <h3 className={styles.infoCardTitle}>접수 정보</h3>
+              <dl className={styles.fieldList}>
+                {otherFields.map((f) => (
+                  <SummaryRow key={f.key} field={f} photoById={photoById} />
+                ))}
+              </dl>
+            </section>
+          ) : null}
         </>
       )}
 
-      {additionalPhotos.length > 0 ? (
-        <section className={styles.infoCard} aria-label="고객 사진">
-          <h3 className={styles.infoCardTitle}>
-            {productVisible ? "추가 사진" : "고객 사진"}
-          </h3>
+      {inquiry.photos.length > 0 ? (
+        <section className={styles.customerPhotos} aria-label="고객 사진">
+          <h3 className={styles.infoCardTitle}>고객 사진</h3>
           <div className={styles.photoGallery}>
-            {additionalPhotos.map((photo) => (
+            {inquiry.photos.map((photo) => (
               <OwnerPhoto key={`${photo.id}:${photo.url}`} photo={photo} />
             ))}
           </div>
@@ -194,7 +192,7 @@ function DetailContent({
         </section>
       )}
 
-      {inquiry.visitAddress && !inquiry.reservation && (
+      {inquiry.visitAddress && !inquiry.reservation && !addressField && (
         <section className={styles.infoCard}>
           <h3 className={styles.infoCardTitle}>방문 주소</h3>
           <p className={styles.fieldValue}>{inquiry.visitAddress}</p>
@@ -229,24 +227,31 @@ function DetailContent({
                 </dd>
               </div>
             ) : null}
-            <div className={styles.field}>
-              <dt className={styles.fieldLabel}>주소</dt>
-              <dd className={styles.fieldValue}>
-                {inquiry.visitAddress ?? inquiry.reservation.address}
-              </dd>
-            </div>
+            {addressField ? (
+              <SummaryRow field={addressField} photoById={photoById} />
+            ) : (
+              <div className={styles.field}>
+                <dt className={styles.fieldLabel}>주소</dt>
+                <dd className={styles.fieldValue}>{address}</dd>
+              </div>
+            )}
           </dl>
-          <p className={auth.hint}>
-            {inquiry.reservation.changeRequest
-              ? "변경 시간이 확정되기 전까지 기존 예약은 유지돼요."
-              : inquiry.reservation.status === "COMPLETED"
-                ? "작업을 완료했어요."
-                : inquiry.reservation.status === "CANCELED"
-                  ? "취소된 예약이에요."
-                  : inquiry.reservation.status === "REQUESTED"
-                    ? "예약 확정 전이에요."
-                    : "예약은 확정됐어요."}
-          </p>
+          {(inquiry.reservation.changeRequest ||
+            (inquiry.reservation.status &&
+              inquiry.reservation.status !== "CONFIRMED") ||
+            group !== "RESERVED") && (
+            <p className={auth.hint}>
+              {inquiry.reservation.changeRequest
+                ? "변경 시간이 확정되기 전까지 기존 예약은 유지돼요."
+                : inquiry.reservation.status === "COMPLETED"
+                  ? "작업을 완료했어요."
+                  : inquiry.reservation.status === "CANCELED"
+                    ? "취소된 예약이에요."
+                    : inquiry.reservation.status === "REQUESTED"
+                      ? "예약 확정 전이에요."
+                      : "예약은 확정됐어요."}
+            </p>
+          )}
           {inquiry.reservation.id != null && (
             <Link
               className={styles.checkCardAction}
@@ -283,7 +288,14 @@ function SummaryRow({
     <div className={styles.field}>
       <dt className={styles.fieldLabel}>
         {field.label}
-        {field.conflict ? null : ` · ${SOURCE_LABEL[field.source]}`}
+        {!field.conflict &&
+          !interpretation &&
+          !field.evidence &&
+          field.source !== "NONE" && (
+            <span className={styles.fieldSource}>
+              {SOURCE_LABEL[field.source]}
+            </span>
+          )}
       </dt>
       <dd
         className={`${styles.fieldValue} ${unconfirmed ? styles.unconfirmed : ""}`}
@@ -320,7 +332,13 @@ function SummaryRow({
             </details>
           ) : field.evidence ? (
             <details className={styles.evidence}>
-              <summary>근거 보기</summary>
+              <summary>
+                {field.evidence.type === "MESSAGE"
+                  ? "고객 메시지"
+                  : field.evidence.type === "MANUAL"
+                    ? "매뉴얼 근거"
+                    : "사진 근거"}
+              </summary>
               <EvidenceText evidence={field.evidence} photoById={photoById} />
             </details>
           ) : null}

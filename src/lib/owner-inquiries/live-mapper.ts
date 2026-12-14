@@ -229,15 +229,6 @@ function titleOf(
   return "새 문의";
 }
 
-function noteOf(item: ServerListItem, status: InquiryStatus): string {
-  if (item.safetyFlag) return "안전 신호가 있어 덕구가 접수를 멈췄어요.";
-  if (item.lastMessage?.preview) return item.lastMessage.preview;
-  if (status === "AI_INTAKE") return "덕구가 증상과 정보를 받고 있어요.";
-  if (status === "OWNER_HANDLING") return "사장님이 응대 중이에요.";
-  if (status === "RESERVED") return "방문 예약이 있어요.";
-  return "처리를 마쳤어요.";
-}
-
 /** 목록 한 건 */
 export function mapListItem(item: ServerListItem): InquirySummary {
   const status = mapStatus(item.status, item.handlerMode);
@@ -250,7 +241,9 @@ export function mapListItem(item: ServerListItem): InquirySummary {
     receivedAt: time(item.createdAt),
     status,
     ownerCheckReason: item.ownerCheckReason ?? undefined,
-    note: noteOf(item, status),
+    note: item.safetyFlag
+      ? "안전 신호가 있어 덕구가 접수를 멈췄어요."
+      : (item.lastMessage?.preview ?? ""),
     // 목록 응답에는 항목별 확인 여부가 없습니다. 상세에서 보여 줍니다.
     unconfirmedLabels: [],
   };

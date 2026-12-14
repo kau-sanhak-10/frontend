@@ -21,7 +21,6 @@ import { getSessionSnapshot } from "@/lib/owner-auth/session";
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 import { NOTIFICATION_PAGE_SIZE } from "@/lib/owner-work/live-api";
 import {
-  NOTIFICATION_KIND_LABEL,
   notificationHref,
   splitNotifications,
   unreadCount,
@@ -110,10 +109,7 @@ function NotificationsBody({ source }: { source: InquirySource }) {
 
   return (
     <div className={styles.groups}>
-      <p className={auth.hint}>
-        안 읽은 알림 {unreadCount(list)}건 · 읽음 표시는 업무 처리와 별개예요.
-        실제 처리는 상세 화면에서 해 주세요.
-      </p>
+      <p className={auth.hint}>안 읽은 알림 {unreadCount(list)}건</p>
       {safety.length > 0 ? (
         <NotificationGroup
           title="안전 확인 요청"
@@ -172,13 +168,10 @@ function NotificationGroup({
                   ) : null}
                   {n.title}
                 </span>
-                <span
-                  className={`${styles.badge} ${n.safety ? work.badgeSafety : ""}`}
-                >
-                  {n.safety ? "안전" : NOTIFICATION_KIND_LABEL[n.event]}
-                </span>
               </span>
-              <span className={styles.cardNote}>{n.body}</span>
+              {n.body && n.body !== n.title && (
+                <span className={styles.cardNote}>{n.body}</span>
+              )}
               <span className={styles.cardTime}>
                 {formatReceivedAt(n.createdAt, now)}
               </span>

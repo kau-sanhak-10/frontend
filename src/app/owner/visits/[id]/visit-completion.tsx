@@ -77,7 +77,7 @@ export function VisitCompletion({
   return (
     <section className={auth.section} aria-labelledby="visit-complete">
       <h2 id="visit-complete" className={auth.sectionTitle}>
-        작업 완료
+        작업 상태
       </h2>
 
       {message ? (
@@ -110,7 +110,7 @@ export function VisitCompletion({
             setMode("confirmComplete");
           }}
         >
-          작업 완료로 바꾸기
+          작업 완료 처리
         </button>
       ) : null}
 

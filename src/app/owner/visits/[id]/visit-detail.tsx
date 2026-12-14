@@ -122,7 +122,7 @@ function VisitBody({
               {visit.address}
               {visit.addressDetail ? ` ${visit.addressDetail}` : ""}
               <span className={work.blockNote}>
-                주소가 틀렸다면 예약 변경 절차로 고쳐 주세요.
+                주소는 예약 변경에서 수정해 주세요.
               </span>
             </dd>
           </div>
@@ -238,7 +238,7 @@ function InquiryInfo({
               >
                 {displayValue(f)}
                 {f.state === "INTERPRETATION" ? (
-                  <span className={styles.interpretTag}>추정 · 확정 아님</span>
+                  <span className={styles.interpretTag}>추정</span>
                 ) : null}
               </dd>
             </div>
@@ -249,7 +249,7 @@ function InquiryInfo({
           <dd className={styles.fieldValue}>
             {inquiry.photos.length > 0 ? (
               <Link href={`/owner/inquiries/${encodeURIComponent(inquiry.id)}`}>
-                {inquiry.photos.length}장 · 접수 상세에서 보기
+                {inquiry.photos.length}장 보기
               </Link>
             ) : (
               "없음"
@@ -257,10 +257,6 @@ function InquiryInfo({
           </dd>
         </div>
       </dl>
-      <p className={styles.fieldNote}>
-        접수 정보에서 고친 최신 내용이에요. 확인되지 않은 값은 미확인으로
-        보여요.
-      </p>
     </section>
   );
 }

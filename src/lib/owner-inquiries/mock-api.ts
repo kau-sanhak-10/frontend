@@ -128,7 +128,7 @@ function baseInquiries(): BaseInquiry[] {
       receivedAt: now - 26 * HOUR,
       status: "OWNER_CHECK",
       ownerCheckReason: "SCHEDULE_CHANGE",
-      note: "고객이 방문시간 변경을 요청했어요. 확정 전까지 기존 예약은 유지돼요.",
+      note: "",
       unconfirmedLabels: [],
       reservation: {
         startAt: todayAt(16),
@@ -239,7 +239,7 @@ function baseInquiries(): BaseInquiry[] {
       title: "온수 온도 문제",
       receivedAt: now - 3 * HOUR,
       status: "OWNER_HANDLING",
-      note: "사장님이 응대 중이에요. 덕구 자동 답변은 멈춰 있어요.",
+      note: "덕구의 자동 답변을 멈췄어요.",
       unconfirmedLabels: [],
       customerDescription: "온수가 미지근하게만 나와요.",
       summary: [
@@ -261,7 +261,7 @@ function baseInquiries(): BaseInquiry[] {
       title: "온수 작동 불량",
       receivedAt: todayAt(9, 42),
       status: "RESERVED",
-      note: "방문 예약 확정. 모델명은 미확인이에요.",
+      note: "",
       unconfirmedLabels: ["모델명"],
       thumbnailPhotoId: "p1",
       reservation: {
@@ -288,7 +288,7 @@ function baseInquiries(): BaseInquiry[] {
           source: "PHOTO",
           state: "UNCONFIRMED",
           required: false,
-          reason: "사진에서 모델명을 읽지 못했어요. 미확인 상태로 접수했어요.",
+          reason: "사진에서 모델명을 읽지 못했어요.",
           evidence: { type: "PHOTO", photoId: "p1" },
         },
         {
@@ -345,7 +345,7 @@ function baseInquiries(): BaseInquiry[] {
       title: "보일러 교체 상담",
       receivedAt: now - 72 * HOUR,
       status: "COMPLETED",
-      note: "처리를 마쳤어요.",
+      note: "",
       unconfirmedLabels: [],
       customerDescription: "오래된 보일러 교체 비용이 궁금해요.",
       summary: [field("symptom", "문의", "교체 상담", "CUSTOMER", true)],

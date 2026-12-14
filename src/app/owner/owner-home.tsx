@@ -359,15 +359,7 @@ function CheckCard({ inquiry }: { inquiry: InquirySummary }) {
         className={styles.checkCardAction}
         aria-label={`${inquiry.customerLabel} 문의 확인하기`}
       >
-        {isSchedule
-          ? "변경 요청 확인"
-          : reason === "SAFETY"
-            ? "안전 내용 확인"
-            : reason === "CUSTOMER_REQUEST"
-              ? "상담 요청 확인"
-              : reason === "REQUIRED_INFO_MISSING"
-                ? "필수정보 확인"
-                : "접수 내용 확인"}
+        {isSchedule ? "예약 조율하기" : "접수 열기"}
       </Link>
     </div>
   );

@@ -181,8 +181,7 @@ function EditForm({
           {inquiry.customerLabel} · {inquiry.title}
         </h2>
         <p className={auth.description}>
-          고친 값은 &lsquo;사장님 확인&rsquo;으로 저장돼요. 원래 고객 설명과
-          사진에서 읽은 값은 이전 값으로 남아요.
+          수정한 항목은 ‘사장님 확인’으로 표시하고 이전 값도 남겨요.
         </p>
       </div>
 
@@ -230,8 +229,8 @@ function EditForm({
       })}
 
       <p className={auth.hint}>
-        미확인 항목은 비워 둬도 돼요. 주소·연락처·방문 시간은 예약과 연결돼 있어
-        여기서 바꾸지 않아요.
+        모르는 항목은 비워 두세요. 주소·연락처·방문 시간은 여기서 변경할 수
+        없어요.
       </p>
 
       <div className={auth.footer}>
@@ -283,10 +282,11 @@ function FieldNow({
   const last = field.history?.at(-1);
   return (
     <p id={id} className={auth.hint}>
-      지금: {SOURCE_LABEL[field.source]}
-      {unconfirmed ? " · 미확인" : ""}
-      {field.state === "INTERPRETATION" ? " · 매뉴얼 해석" : ""}
-      {unconfirmed && field.reason ? ` (${field.reason})` : ""}
+      {unconfirmed
+        ? field.reason || "미확인"
+        : field.state === "INTERPRETATION"
+          ? "매뉴얼 해석"
+          : SOURCE_LABEL[field.source]}
       {last ? (
         <>
           <br />

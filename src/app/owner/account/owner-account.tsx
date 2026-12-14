@@ -273,8 +273,8 @@ function AccountDetails({
           <p className={styles.cardValue}>{maskPhone(session.loginPhone)}</p>
         </div>
         <p className={styles.hint}>
-          로그인 번호는 운영팀이 본인과 업체를 확인한 뒤 새 번호 인증을 거쳐
-          바꿀 수 있어요. 변경 전까지는 지금 번호로 로그인해요.
+          운영팀 확인과 새 번호 인증이 끝날 때까지는 기존 번호로 로그인해
+          주세요.
         </p>
         <Link
           href="/owner/account/phone-change"
@@ -299,8 +299,7 @@ function AccountDetails({
           </p>
         </div>
         <p className={styles.hint}>
-          업체 대표 연락처는 로그인 번호와 별개예요. 업체 정보에서 바꿔도 로그인
-          번호는 바뀌지 않아요.
+          대표 연락처를 바꿔도 로그인 번호는 그대로예요.
         </p>
       </section>
 
