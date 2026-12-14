@@ -24,7 +24,7 @@ import {
 } from "../src/lib/customer-api.ts";
 import {
   demoVisitLocations,
-  isVisitDemoLink,
+  customerTestLinkMode,
   saveCustomerDemoVisit,
 } from "../src/lib/customer-visit-demo.ts";
 
@@ -43,13 +43,16 @@ test("only edits controller model when the server exposes the field", () => {
 test("방문 시연은 지정된 테스트 링크와 개발 서버에서만 열린다", () => {
   const link = "demo".padEnd(43, "0");
   const dev = "https://dev-api.illo.ai.kr";
-  assert.equal(isVisitDemoLink(link, link, dev), true);
-  assert.equal(isVisitDemoLink(link, link, "http://127.0.0.1:35112"), true);
-  assert.equal(isVisitDemoLink(link, undefined, dev), false);
-  assert.equal(isVisitDemoLink(link, "other".padEnd(43, "0"), dev), false);
-  assert.equal(isVisitDemoLink("invalid", "invalid", dev), false);
+  assert.equal(customerTestLinkMode(link, link, dev), "demo");
+  assert.equal(
+    customerTestLinkMode(link, link, "http://127.0.0.1:35112"),
+    "demo",
+  );
+  assert.equal(customerTestLinkMode(link, undefined, dev), null);
+  assert.equal(customerTestLinkMode(link, "other".padEnd(43, "0"), dev), null);
+  assert.equal(customerTestLinkMode("invalid", "invalid", dev), null);
   for (const url of [undefined, "https://api.illo.ai.kr", `${dev}.example`]) {
-    assert.equal(isVisitDemoLink(link, link, url), false);
+    assert.equal(customerTestLinkMode(link, link, url), null);
   }
 });
 
@@ -208,7 +211,7 @@ test("방문정보 저장 응답이 끊겨도 중복 저장하거나 다른 방�
   assert.equal(writes, 1);
 });
 
-test("짧은 Dev 업체 링크는 지정된 시연 경로에서만 조회한다", async () => {
+test("짧은 업체 링크 중 공유 Dev에 지정된 하나만 실제 예약을 연다", async () => {
   const link = "dev-test-qa";
   const dev = "https://dev-api.illo.ai.kr";
   process.env.NEXT_PUBLIC_API_BASE_URL = dev;
@@ -228,10 +231,21 @@ test("짧은 Dev 업체 링크는 지정된 시연 경로에서만 조회한다"
   );
   await assert.rejects(getCustomerIntake(link), /Invalid intake link/);
   assert.equal(fetchMock.mock.callCount(), 0);
-  assert.equal(isVisitDemoLink(link, link, dev), true);
-  assert.equal(isVisitDemoLink(link, "dev-test-other", dev), false);
-  assert.equal(isVisitDemoLink(link, link, "https://api.illo.ai.kr"), false);
-  assert.equal(isVisitDemoLink("dev-test-../qa", "dev-test-../qa", dev), false);
+  assert.equal(customerTestLinkMode(link, link, dev), "booking");
+  assert.equal(
+    customerTestLinkMode(link, link, "http://localhost:8080"),
+    "demo",
+  );
+  assert.equal(customerTestLinkMode(link, "dev-test-other", dev), null);
+  assert.equal(customerTestLinkMode(link, undefined, dev), null);
+  assert.equal(
+    customerTestLinkMode(link, link, "https://api.illo.ai.kr"),
+    null,
+  );
+  assert.equal(
+    customerTestLinkMode("dev-test-../qa", "dev-test-../qa", dev),
+    null,
+  );
   const { business, available } = await getCustomerIntake(
     link,
     undefined,

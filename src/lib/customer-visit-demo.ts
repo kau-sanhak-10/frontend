@@ -60,17 +60,21 @@ export async function saveCustomerDemoVisit(
   return "saved";
 }
 
-export function isVisitDemoLink(
+export function customerTestLinkMode(
   linkToken: string,
   configuredToken: string | undefined,
   apiBase: string | undefined,
 ) {
   if (linkToken !== configuredToken || !isIntakeLinkToken(linkToken, true))
-    return false;
+    return null;
   const url = URL.parse(apiBase ?? "");
-  return (
-    url?.origin === "https://dev-api.illo.ai.kr" ||
-    (url?.protocol === "http:" &&
-      (url.hostname === "localhost" || url.hostname === "127.0.0.1"))
-  );
+  // 공유 Dev에 지정한 짧은 업체 링크 한 개만 실제 방문정보·예약을 사용한다.
+  if (url?.origin === "https://dev-api.illo.ai.kr")
+    return isIntakeLinkToken(linkToken) ? "demo" : "booking";
+  if (
+    url?.protocol === "http:" &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+  )
+    return "demo";
+  return null;
 }

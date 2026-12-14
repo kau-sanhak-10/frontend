@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { isVisitDemoLink } from "@/lib/customer-visit-demo";
+import { customerTestLinkMode } from "@/lib/customer-visit-demo";
 import CustomerLiveIntake from "./live-intake";
 
 export const metadata: Metadata = {
@@ -16,7 +16,7 @@ export default async function Page({
 }) {
   if (process.env.CUSTOMER_LIVE_ENABLED !== "true") notFound();
   const { linkToken } = await params;
-  const visitDemo = isVisitDemoLink(
+  const testMode = customerTestLinkMode(
     linkToken,
     process.env.CUSTOMER_VISIT_DEMO_LINK_TOKEN,
     process.env.NEXT_PUBLIC_API_BASE_URL,
@@ -25,17 +25,20 @@ export default async function Page({
     <CustomerLiveIntake
       key={linkToken}
       linkToken={linkToken}
-      visitDemo={visitDemo}
+      testMode={testMode}
       photoDemo={
         process.env.CUSTOMER_PHOTO_ENABLED === "true" ||
-        (visitDemo && process.env.CUSTOMER_PHOTO_DEMO_ENABLED === "true")
+        (testMode !== null &&
+          process.env.CUSTOMER_PHOTO_DEMO_ENABLED === "true")
       }
       photoCancel={process.env.CUSTOMER_PHOTO_CANCEL_ENABLED === "true"}
       bookingEnabled={
-        !visitDemo && process.env.CUSTOMER_BOOKING_ENABLED === "true"
+        testMode === "booking" ||
+        (testMode === null && process.env.CUSTOMER_BOOKING_ENABLED === "true")
       }
       recoveryEnabled={
-        !visitDemo && process.env.CUSTOMER_INQUIRY_RECOVERY_ENABLED === "true"
+        testMode === null &&
+        process.env.CUSTOMER_INQUIRY_RECOVERY_ENABLED === "true"
       }
     />
   );

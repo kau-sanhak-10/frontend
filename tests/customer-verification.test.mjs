@@ -84,6 +84,30 @@ test("고객 인증 대상별 요청 범위와 OTP 응답을 검증한다", asyn
   );
 });
 
+test("Dev 단축 링크는 허용된 예약 조회에만 쓰고 문자 요청에는 제어값을 보내지 않는다", async () => {
+  const call = respond({
+    verificationId: 11,
+    expiresAt: expiration,
+    resendAvailableAt: expiration,
+  });
+  process.env.NEXT_PUBLIC_API_BASE_URL = "https://dev-api.illo.ai.kr";
+  const short = { ...lookup, linkToken: "dev-test-qa" };
+  const allowed = { ...short, allowDevLink: true };
+  const send = (target) =>
+    sendCustomerVerification(target, "01000000000", signal);
+  await assert.rejects(send(short), /업체 접수 링크/);
+  await assert.rejects(
+    send({ ...allowed, purpose: "INQUIRY_ACCESS" }),
+    /업체 접수 링크/,
+  );
+  await send(allowed);
+  assert.equal(call.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(call.mock.calls[0].arguments[1].body), {
+    ...short,
+    phone: "01000000000",
+  });
+});
+
 test("알림 미발송·번호 불일치·시도 제한과 예약 저장 상태를 각각 처리한다", async () => {
   const code = (value, result) => new ApiError(400, value, "", result);
   assert.match(

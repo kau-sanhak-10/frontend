@@ -30,10 +30,10 @@ type IntakeResponse = {
   termsVersion: string;
 };
 
-export function isIntakeLinkToken(token: string, visitDemo = false) {
+export function isIntakeLinkToken(token: string, allowDevLink = false) {
   return (
     /^[A-Za-z0-9_-]{43}$/.test(token) ||
-    (visitDemo && /^dev-test-[A-Za-z0-9_-]{1,34}$/.test(token))
+    (allowDevLink && /^dev-test-[A-Za-z0-9_-]{1,34}$/.test(token))
   );
 }
 
@@ -516,9 +516,9 @@ export async function saveCustomerVisitInfo(
 export async function getCustomerIntake(
   linkToken: string,
   signal?: AbortSignal,
-  visitDemo = false,
+  allowDevLink = false,
 ) {
-  if (!isIntakeLinkToken(linkToken, visitDemo))
+  if (!isIntakeLinkToken(linkToken, allowDevLink))
     throw new Error("Invalid intake link");
   const value = await requestApi<IntakeResponse>(
     `/api/v1/public/intake/${encodeURIComponent(linkToken)}`,

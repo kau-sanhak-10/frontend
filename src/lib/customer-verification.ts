@@ -1,10 +1,11 @@
 import { ApiError, requestApi } from "./api.ts";
+import { isIntakeLinkToken } from "./customer-api.ts";
 
 export type InquiryAccess = { inquiryId: number; inquiryToken: string };
 export type RecoveryPurpose = "INQUIRY_ACCESS" | "RESERVATION_LOOKUP";
 type Target =
   | (InquiryAccess & { purpose: "CUSTOMER_VERIFY" })
-  | { purpose: RecoveryPurpose; linkToken: string };
+  | { purpose: RecoveryPurpose; linkToken: string; allowDevLink?: boolean };
 
 export const validId = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v > 0;
@@ -34,7 +35,12 @@ export async function sendCustomerVerification(
     )
       throw new Error("문의 접근 권한을 확인해 주세요.");
     headers.set("Authorization", `Bearer ${target.inquiryToken}`);
-  } else if (!/^[A-Za-z0-9_-]{43}$/.test(target.linkToken)) {
+  } else if (
+    !isIntakeLinkToken(
+      target.linkToken,
+      target.purpose === "RESERVATION_LOOKUP" && target.allowDevLink,
+    )
+  ) {
     throw new Error("업체 접수 링크를 확인해 주세요.");
   }
   const response = asRecord(
