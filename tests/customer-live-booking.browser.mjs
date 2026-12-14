@@ -366,13 +366,17 @@ await page.route(`${api}/**`, async (route) => {
       content:
         photoReview === "safety"
           ? "안전한 곳에서 119 또는 가스 공급업체에 연락해 주세요."
-          : photoReview === "ready"
-            ? "사진에서 읽은 정보가 맞는지 확인해 주세요.\n보일러 제조사: 귀뚜라미\n다르면 접수에서 수정할 수 있어요."
-            : autoVisit
-              ? "방문 정보를 확인해 주세요."
-              : intakeComplete
-                ? completedReply
-                : finalReply,
+          : photoReview === "failed"
+            ? "사진을 분석하지 못했어요. 사진 없이도 상담을 이어갈 수 있어요. 불편한 증상을 알려주세요."
+            : photoReview === "ready"
+              ? "사진에서 읽은 정보가 맞는지 확인해 주세요.\n보일러 제조사: 귀뚜라미\n다르면 접수에서 수정할 수 있어요."
+              : collecting && autoVisit
+                ? "난방만 안 되나요, 아니면 온수도 안 나오나요?"
+                : autoVisit
+                  ? "방문 정보를 확인해 주세요."
+                  : intakeComplete
+                    ? completedReply
+                    : finalReply,
       deliveryStatus: "SENT",
     };
     return respond({
@@ -980,8 +984,9 @@ try {
   await page.clock.runFor(4000);
   await seen("사진 없이도 괜찮아요.");
   collecting = false;
-  for (photoReview of ["owner", "ready", "timeout", "safety"]) {
-    autoVisit = photoReview === "ready";
+  for (photoReview of ["owner", "ready", "timeout", "failed", "safety"]) {
+    collecting = photoReview === "failed" || photoReview === "timeout";
+    autoVisit = photoReview === "ready" || collecting;
     autoHandoff = !autoVisit;
     ownerReview = replied = false;
     await open();
@@ -1004,7 +1009,17 @@ try {
     }
     if (photoReview !== "ready") {
       await page.clock.runFor(16000);
-      await seen("보내주신 사진은 사장님께 함께 전달할게요.");
+      await seen(
+        photoReview === "owner"
+          ? "사장님이 확인할 예정이에요."
+          : photoReview === "failed"
+            ? "사진을 분석하지 못했어요."
+            : "사진 확인이 늦어지고 있어요.",
+      );
+      assert.equal(
+        await page.getByText(/사진은 사장님께 함께 전달/).count(),
+        0,
+      );
       assert.equal(
         await page.getByText(/제조사: 귀뚜라미|증상:|이 내용이 맞나요/).count(),
         0,
