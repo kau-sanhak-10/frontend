@@ -49,20 +49,22 @@ function linkStatus(error: unknown): IntakeStatus {
 
 export default function CustomerLiveIntake({
   linkToken,
-  visitDemo,
+  testMode,
   photoDemo,
   photoCancel,
   bookingEnabled,
   recoveryEnabled,
 }: {
   linkToken: string;
-  visitDemo: boolean;
+  testMode: "demo" | "booking" | null;
   photoDemo: boolean;
   photoCancel: boolean;
   bookingEnabled: boolean;
   recoveryEnabled: boolean;
 }) {
-  const validLink = isIntakeLinkToken(linkToken, visitDemo);
+  const allowDevLink = testMode !== null;
+  const visitDemo = testMode === "demo";
+  const validLink = isIntakeLinkToken(linkToken, allowDevLink);
   const [status, setStatus] = useState<IntakeStatus>(
     validLink ? "loading" : "invalid",
   );
@@ -76,7 +78,7 @@ export default function CustomerLiveIntake({
   useEffect(() => {
     if (!validLink) return;
     const controller = new AbortController();
-    void getCustomerIntake(linkToken, controller.signal, visitDemo)
+    void getCustomerIntake(linkToken, controller.signal, allowDevLink)
       .then(({ business, available }) => {
         if (controller.signal.aborted) return;
         setBusiness(business);
@@ -86,7 +88,7 @@ export default function CustomerLiveIntake({
         if (!controller.signal.aborted) setStatus(linkStatus(error));
       });
     return () => controller.abort();
-  }, [linkToken, attempt, validLink, visitDemo]);
+  }, [linkToken, attempt, validLink, allowDevLink]);
 
   if (inquiry)
     return (
@@ -104,6 +106,7 @@ export default function CustomerLiveIntake({
     return (
       <CustomerLookup
         linkToken={linkToken}
+        allowDevLink={testMode === "booking"}
         businessName={business.name}
         bookingEnabled={bookingEnabled}
         recoveryEnabled={recoveryEnabled}

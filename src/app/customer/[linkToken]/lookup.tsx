@@ -38,6 +38,7 @@ type Item = {
 
 export default function CustomerLookup({
   linkToken,
+  allowDevLink,
   bookingEnabled,
   recoveryEnabled,
   businessName,
@@ -45,6 +46,7 @@ export default function CustomerLookup({
   onRestore,
 }: {
   linkToken: string;
+  allowDevLink: boolean;
   bookingEnabled: boolean;
   recoveryEnabled: boolean;
   businessName?: string;
@@ -327,7 +329,7 @@ export default function CustomerLookup({
             </div>
             <CustomerVerificationForm
               key={purpose}
-              target={{ purpose, linkToken }}
+              target={{ purpose, linkToken, allowDevLink }}
               confirmInFooter
               onVerified={(result) => {
                 if (
