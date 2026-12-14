@@ -206,13 +206,58 @@
     transform: scaleX(0);
   }
 }
+.exitDialog {
+  width: min(340px, 100% - 32px);
+  margin: auto;
+  padding: 24px 20px 20px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--ink);
+  text-align: center;
+}
+.exitDialog::backdrop {
+  background: rgb(36 37 39 / 45%);
+}
+.exitDialog p {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.exitDialog > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 24px;
+}
+.exitDialog button {
+  padding-inline: 6px;
+}
 .composer:not([hidden]) {
+  position: relative;
   flex: none;
   padding: 12px 20px max(24px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: #fff;
   display: grid;
   gap: 8px;
+}
+.photoToast {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  inset-inline: 16px;
+  width: fit-content;
+  margin: auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: white;
+  font-size: 14px;
+  text-align: center;
+  word-break: keep-all;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.photoToast:empty {
+  padding: 0;
 }
 .composeRow {
   display: flex;

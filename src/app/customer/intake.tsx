@@ -66,6 +66,7 @@ export default function CustomerIntake({
   onSelectAddress,
 }: Props) {
   const [step, setStep] = useState<Step>(initialStep);
+  const [privacy, setPrivacy] = useState(false);
   const [photo, setPhoto] = useState(false);
   const [visit, setVisit] = useState<VisitInfo>({ ...initialVisit });
   const [addressOptions, setAddressOptions] = useState<
@@ -128,7 +129,7 @@ export default function CustomerIntake({
   }
 
   async function start() {
-    if (busy.current) return;
+    if (busy.current || !privacy) return;
     if (!preview && !onStart) return;
     busy.current = true;
     setPending(true);
@@ -272,6 +273,17 @@ export default function CustomerIntake({
     );
   }
 
+  const photoOption = photosEnabled && (
+    <label className={styles.consent}>
+      <input
+        type="checkbox"
+        checked={photo}
+        disabled={pending}
+        onChange={(e) => setPhoto(e.target.checked)}
+      />
+      <span>사진 수집·분석 동의 (선택)</span>
+    </label>
+  );
   const title =
     step === "terms"
       ? "상담 전 확인"
@@ -406,20 +418,34 @@ export default function CustomerIntake({
                 </div>
                 {!textOnly && <Progress current={1} />}
                 <div className={styles.entryConsent}>
-                  <p>
-                    {textOnly
-                      ? "문의 시작 전, 상담에 필요한"
-                      : "문의 시작 전, 상담·예약에 필요한"}
-                    <br />
-                    개인정보 수집·이용 내용을 확인해 주세요.
-                  </p>
-                  <button
-                    type="button"
-                    className={styles.termsLink}
-                    onClick={() => move("terms")}
-                  >
-                    수집 항목·이용 목적·보관 기간 보기
-                  </button>
+                  <div className={styles.consentRow}>
+                    <label className={styles.consent}>
+                      <input
+                        type="checkbox"
+                        required
+                        checked={privacy}
+                        disabled={pending}
+                        onChange={(e) => setPrivacy(e.target.checked)}
+                      />
+                      <span>개인정보 수집·이용 동의 (필수)</span>
+                    </label>
+                    <button
+                      type="button"
+                      className={styles.termsLink}
+                      aria-label="수집 항목·이용 목적·보관 기간 보기"
+                      disabled={pending}
+                      onClick={() => move("terms")}
+                    >
+                      보기
+                      <Image
+                        src="/customer/back.svg"
+                        alt=""
+                        width={16}
+                        height={16}
+                      />
+                    </button>
+                  </div>
+                  {photoOption}
                 </div>
                 {!preview && !onStart && (
                   <p className={styles.hint}>
@@ -486,16 +512,7 @@ export default function CustomerIntake({
                   고객 대화·사진은 별도 동의 없이 AI 학습에 사용하지 않아요.
                   필수 동의 전에는 접수를 시작하지 않습니다.
                 </p>
-                {photosEnabled && (
-                  <label className={styles.photoConsent}>
-                    <input
-                      type="checkbox"
-                      checked={photo}
-                      onChange={(e) => setPhoto(e.target.checked)}
-                    />
-                    <span>사진 수집·분석 동의 (선택)</span>
-                  </label>
-                )}
+                {photoOption}
               </div>
             )}
 
@@ -717,7 +734,7 @@ export default function CustomerIntake({
               <button
                 type="button"
                 className={styles.primary}
-                disabled={pending || (!preview && !onStart)}
+                disabled={!privacy || pending || (!preview && !onStart)}
                 onClick={start}
               >
                 {pending ? "상담 시작 중…" : "동의하고 문의 시작"}

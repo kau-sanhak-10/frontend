@@ -106,14 +106,15 @@ try {
     buffer: await readFile("public/customer/boiler-example.png"),
   };
   await open("?fail=visit");
+  await page.getByLabel("개인정보 수집·이용 동의 (필수)").check();
   await page.getByRole("button", { name: "동의하고 문의 시작" }).click();
   await page.getByRole("heading", { name: "덕구와 상담" }).waitFor();
-  assert.equal(
-    await page
-      .getByRole("button", { name: "사진 첨부", exact: true })
-      .isDisabled(),
-    true,
-  );
+  const notice = page.getByText(/사진 전송에 동의하지 않았어요/);
+  assert.equal(await notice.isVisible(), false);
+  await page.getByRole("button", { name: "사진 첨부", exact: true }).click();
+  await notice.waitFor();
+  assert.ok(await page.getByLabel("사진 파일 선택").isDisabled());
+  await notice.waitFor({ state: "hidden", timeout: 6000 });
   await page
     .getByRole("textbox", { name: "메시지", exact: true })
     .fill("온수가 안 나와요");

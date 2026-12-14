@@ -76,8 +76,10 @@ try {
     await page.goto(`${base}/customer/preview${query}`);
     await page.getByRole("heading", { level: 1 }).waitFor();
   }
+  const privacy = page.getByLabel("개인정보 수집·이용 동의 (필수)");
   async function goVisit(query = "") {
     await open(query);
+    await privacy.check();
     await page.getByRole("button", { name: "동의하고 문의 시작" }).click();
     await page.getByRole("button", { name: "방문정보 화면 확인" }).click();
     await page.getByLabel("이름", { exact: true }).waitFor();
@@ -98,7 +100,16 @@ try {
     );
   }
   await open();
-  assert.equal(await page.locator("input").count(), 0);
+  assert.equal(await privacy.isChecked(), false);
+  const start = page.getByRole("button", { name: "동의하고 문의 시작" });
+  assert.ok(await start.isDisabled());
+  const photoConsent = page.getByLabel("사진 수집·분석 동의 (선택)");
+  assert.equal(await photoConsent.isChecked(), false);
+  await photoConsent.check();
+  assert.ok(await start.isDisabled());
+  await photoConsent.uncheck();
+  await privacy.check();
+  assert.ok(await start.isEnabled());
   assert.equal(
     await page
       .getByText("화면 확인용 · 실제 접수·저장·문자 인증은 하지 않아요.")
@@ -106,7 +117,7 @@ try {
     1,
   );
   assert.equal(await page.getByText("방문정보 화면 확인").count(), 0);
-  results.push("첫 화면에서 별도 입력 없이 동의 CTA 전까지 접수하지 않음");
+  results.push("첫 화면에서 필수·선택 동의 분리, 필수 동의 전 시작 차단");
   await page
     .getByRole("button", { name: "수집 항목·이용 목적·보관 기간 보기" })
     .click();
@@ -117,7 +128,6 @@ try {
     path: path.join(output, "mobile-terms.png"),
     fullPage: true,
   });
-  const photoConsent = page.getByLabel("사진 수집·분석 동의 (선택)");
   assert.equal(await photoConsent.isChecked(), false);
   await photoConsent.check();
   await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
@@ -240,6 +250,7 @@ try {
   }
   results.push("통신 실패·주소 확인 실패·서비스 지역 밖에서 입력 유지");
   await open("?fail=start");
+  await privacy.check();
   await page.getByRole("button", { name: "동의하고 문의 시작" }).click();
   await page.locator('main [role="alert"]').waitFor();
   assert.equal(

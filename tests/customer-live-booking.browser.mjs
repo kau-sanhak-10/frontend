@@ -400,6 +400,11 @@ await page.route(`${api}/**`, async (route) => {
 try {
   const open = () => page.goto(`${base}/customer/${link}`);
   await open();
+  const privacy = page.getByLabel("개인정보 수집·이용 동의 (필수)");
+  const start = page.getByRole("button", { name: "동의하고 문의 시작" });
+  await start.waitFor();
+  assert.ok(await start.isDisabled());
+  await privacy.check();
   await click("동의하고 문의 시작");
   await seen("상담 시작 결과를 확인하지 못했어요");
   assert.equal(
@@ -412,6 +417,13 @@ try {
   await page
     .getByRole("textbox", { name: "메시지", exact: true })
     .fill("온수가 안 나와요");
+  await click("이전 화면");
+  await seen("문의를 종료하시겠어요?");
+  await click("계속 상담하기");
+  assert.equal(
+    await page.getByLabel("메시지", { exact: true }).inputValue(),
+    "온수가 안 나와요",
+  );
   const phoneMenu = page.getByRole("button", { name: "전화 메뉴" });
   const directCall = page.getByRole("link", { name: "업체로 전화하기" });
   await page
@@ -676,6 +688,10 @@ try {
   assert.equal(sentCallback, null);
   await click("전화 회신 요청");
   await page.getByRole("dialog", { name: "사장님 연락받기" }).waitFor();
+  assert.equal(
+    await page.getByText("상담으로 돌아가기", { exact: true }).count(),
+    0,
+  );
   const callbackPhone = page.getByLabel("회신받을 휴대전화번호");
   await callbackPhone.and(page.locator("input:not(:disabled)")).waitFor();
   assert.equal(await page.getByLabel("회신받을 이름").inputValue(), "테스트");
@@ -734,6 +750,7 @@ try {
   await page.clock.install({ time: new Date(now) });
   await page.clock.pauseAt(new Date(now + 1000));
   await open();
+  await privacy.check();
   await click("동의하고 문의 시작");
   const input = page.getByRole("textbox", { name: "메시지", exact: true });
   await input.fill("방이 춥다고요");
@@ -769,6 +786,11 @@ try {
   assert.ok(await input.isEditable());
   assert.ok(await reply.isVisible());
   assert.equal(await status.isVisible(), false);
+  await click("이전 화면");
+  await click("예, 나가기");
+  await start.waitFor();
+  assert.ok(await start.isDisabled());
+  assert.equal(await privacy.isChecked(), false);
   assert.deepEqual(issues, []);
   console.log(
     "PASS: AI stage gates, 3-second chat handoff and return, booking, SMS retry, recovery, callback, reservation change and cancellation.",

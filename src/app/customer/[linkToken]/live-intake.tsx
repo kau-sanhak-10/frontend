@@ -94,6 +94,7 @@ export default function CustomerLiveIntake({
     return (
       <LiveConsultation
         key={inquiry.inquiryToken}
+        onExit={() => setInquiry(null)}
         business={business}
         inquiry={inquiry}
         visitDemo={visitDemo}
@@ -170,6 +171,7 @@ export default function CustomerLiveIntake({
 function LiveConsultation({
   business,
   inquiry,
+  onExit,
   visitDemo,
   photoDemo,
   photoCancel,
@@ -177,6 +179,7 @@ function LiveConsultation({
 }: {
   business: IntakeBusiness;
   inquiry: Inquiry;
+  onExit: () => void;
   visitDemo: boolean;
   photoDemo: boolean;
   photoCancel: boolean;
@@ -431,6 +434,7 @@ function LiveConsultation({
 
   return (
     <CustomerConsultation
+      onBack={onExit}
       businessName={business.name}
       messages={
         !ended && photoDemo && photoConsent
