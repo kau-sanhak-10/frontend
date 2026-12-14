@@ -31,7 +31,7 @@ import styles from "../intake.module.css";
 
 export type VisitDraft = {
   visit: VisitInfo;
-  version: number;
+  source: string;
   addressMatch?: CustomerAddress | null;
 };
 
@@ -68,7 +68,6 @@ export default function CustomerVisit({
   const [manageBusy, setManageBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [conflict, setConflict] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const request = useRef<AbortController | null>(null);
   const readBookingPhone = useCallback(
@@ -108,7 +107,6 @@ export default function CustomerVisit({
       (data) => {
         if (!controller.signal.aborted) {
           setSnapshot(data);
-          setConflict(!!initialDraft && initialDraft.version !== data.version);
           setLoadError(false);
         }
       },
@@ -123,127 +121,115 @@ export default function CustomerVisit({
     snapshot?.visit.name && snapshot.visit.phone && snapshot.visit.address,
   );
 
-  if ((editing ?? !hasVisit) && snapshot)
+  if ((editing ?? !hasVisit) && snapshot) {
+    // 채팅도 문의 버전을 올린다. 실제 방문정보와 좌표가 바뀐 경우에만 덮어쓰기를 막는다.
+    const source = JSON.stringify([snapshot.visit, snapshot.coordinates]);
+    const conflict = draft && draft.source !== source;
     return (
-      <>
-        {conflict && (
-          <div className={styles.preview} role="status">
-            최신 방문정보: {snapshot.visit.name || "이름 미입력"} ·{" "}
-            {snapshot.visit.phone || "번호 미입력"}
-            <br />
-            {snapshot.visit.address || "주소 미입력"}{" "}
-            {snapshot.visit.addressDetail}
-            <br />
-            {snapshot.visit.accessNote}
-            <button
-              type="button"
-              className={styles.textButton}
-              onClick={() => {
-                setDraft({ visit: snapshot.visit, version: snapshot.version });
+      <CustomerIntake
+        key={formKey}
+        onReloadVisit={
+          conflict
+            ? () => {
+                setDraft(null);
                 setAddressMatch(null);
                 setFormKey((v) => v + 1);
-                setConflict(false);
-              }}
-            >
-              내 입력 대신 최신 방문정보 가져오기
-            </button>
-          </div>
-        )}
-        <CustomerIntake
-          key={formKey}
-          business={business}
-          initialStep="visit"
-          initialVisit={draft?.visit ?? snapshot.visit}
-          onSearchAddresses={(query, signal) =>
-            searchCustomerAddresses(inquiryId, inquiryToken, query, signal)
-          }
-          onSelectAddress={setAddressMatch}
-          onBackToChat={(value) => {
-            const nextDraft = {
-              visit: value,
-              version: draft?.version ?? snapshot.version,
-              addressMatch,
-            };
-            if (!hasVisit) onBack(nextDraft);
-            else {
-              setDraft(nextDraft);
-              setEditing(false);
-            }
-          }}
-          onSaveVisit={async (value) => {
-            setDraft({
-              visit: value,
-              version: draft?.version ?? snapshot.version,
-              addressMatch,
-            });
-            if (conflict)
-              throw new VisitInputError(
-                "최신 방문정보를 확인한 뒤 가져와 주세요. 작성하던 내용은 그대로 있어요.",
-              );
-            const coordinates =
-              addressMatch?.address === value.address.trim()
-                ? { lat: addressMatch.lat, lng: addressMatch.lng }
-                : value.address.trim() === snapshot.visit.address.trim()
-                  ? snapshot.coordinates
-                  : null;
-            if (!coordinates)
-              throw new VisitInputError(
-                "주소 검색 결과가 있어야 방문정보를 저장할 수 있어요. 입력은 남겨 뒀어요.",
-                { address: "주소 검색 결과에서 방문 주소를 선택해 주세요." },
-              );
-            const controller = new AbortController();
-            request.current = controller;
-            try {
-              const version = await saveCustomerVisitInfo(
-                inquiryId,
-                inquiryToken,
-                draft?.version ?? snapshot.version,
-                value,
-                coordinates,
-                controller.signal,
-              );
-              if (controller.signal.aborted) return;
-              setSnapshot({
-                ...snapshot,
-                version,
-                visit: value,
-                coordinates,
-                phoneVerified:
-                  snapshot.phoneVerified &&
-                  snapshot.visit.phone.replace(/\D/g, "") ===
-                    value.phone.replace(/\D/g, ""),
-              });
-              setDraft({ visit: value, version });
-              setSaved(true);
-              setEditing(false);
-              setConflict(false);
-            } catch (error) {
-              if (
-                error instanceof ApiError &&
-                error.code === "INQUIRY_VERSION_CONFLICT"
-              ) {
-                try {
-                  const latest = await getCustomerVisitInfo(
-                    inquiryId,
-                    inquiryToken,
-                    controller.signal,
-                  );
-                  if (!controller.signal.aborted) {
-                    setSnapshot(latest);
-                    setConflict(true);
-                  }
-                } catch {
-                  /* 현재 입력과 기준 버전을 유지한다. 덮어쓰기 재시도는 하지 않는다. */
-                }
               }
-              throw visitSaveError(error);
-            } finally {
-              request.current = null;
+            : undefined
+        }
+        business={business}
+        initialStep="visit"
+        initialVisit={draft?.visit ?? snapshot.visit}
+        onSearchAddresses={(query, signal) =>
+          searchCustomerAddresses(inquiryId, inquiryToken, query, signal)
+        }
+        onSelectAddress={setAddressMatch}
+        onBackToChat={(value) => {
+          const nextDraft = {
+            visit: value,
+            source: draft?.source ?? source,
+            addressMatch,
+          };
+          if (!hasVisit) onBack(nextDraft);
+          else {
+            setDraft(nextDraft);
+            setEditing(false);
+          }
+        }}
+        onSaveVisit={async (value) => {
+          setDraft({
+            visit: value,
+            source: draft?.source ?? source,
+            addressMatch,
+          });
+          if (conflict)
+            throw new VisitInputError(
+              "다른 곳에서 방문 정보가 변경됐어요. 저장된 정보를 불러오면 지금 입력한 내용이 바뀌어요.",
+            );
+          const coordinates =
+            addressMatch?.address === value.address.trim()
+              ? { lat: addressMatch.lat, lng: addressMatch.lng }
+              : value.address.trim() === snapshot.visit.address.trim()
+                ? snapshot.coordinates
+                : null;
+          if (!coordinates)
+            throw new VisitInputError(
+              "주소 검색 결과가 있어야 방문정보를 저장할 수 있어요. 입력은 남겨 뒀어요.",
+              { address: "주소 검색 결과에서 방문 주소를 선택해 주세요." },
+            );
+          const controller = new AbortController();
+          request.current = controller;
+          try {
+            const version = await saveCustomerVisitInfo(
+              inquiryId,
+              inquiryToken,
+              snapshot.version,
+              value,
+              coordinates,
+              controller.signal,
+            );
+            if (controller.signal.aborted) return;
+            setSnapshot({
+              ...snapshot,
+              version,
+              visit: value,
+              coordinates,
+              phoneVerified:
+                snapshot.phoneVerified &&
+                snapshot.visit.phone.replace(/\D/g, "") ===
+                  value.phone.replace(/\D/g, ""),
+            });
+            setDraft(null);
+            setAddressMatch(null);
+            setSaved(true);
+            setEditing(false);
+          } catch (error) {
+            if (
+              error instanceof ApiError &&
+              error.code === "INQUIRY_VERSION_CONFLICT"
+            ) {
+              try {
+                const latest = await getCustomerVisitInfo(
+                  inquiryId,
+                  inquiryToken,
+                  controller.signal,
+                );
+                if (!controller.signal.aborted) {
+                  setEditing(true);
+                  setSnapshot(latest);
+                }
+              } catch {
+                /* 현재 입력과 기준 버전을 유지한다. 덮어쓰기 재시도는 하지 않는다. */
+              }
             }
-          }}
-        />
-      </>
+            throw visitSaveError(error);
+          } finally {
+            request.current = null;
+          }
+        }}
+      />
     );
+  }
 
   if (manageId && detail)
     return (

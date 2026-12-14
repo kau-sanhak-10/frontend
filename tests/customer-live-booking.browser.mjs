@@ -27,6 +27,8 @@ let purpose,
 let version = 3;
 let ownerReview = false;
 let autoHandoff = false;
+let autoVisit = false;
+let replied = false;
 const finalReply =
   "지금은 증상을 확인하기 어려워 사장님 확인이 필요해요. 남겨주신 내용을 바탕으로 상담을 이어가 주세요.";
 let collecting = false;
@@ -284,9 +286,10 @@ await page.route(`${api}/**`, async (route) => {
       201,
     );
   }
-  if (autoHandoff && path.endsWith("/messages")) {
+  if ((autoHandoff || autoVisit) && path.endsWith("/messages")) {
     if (method === "POST") {
-      ownerReview = true;
+      ownerReview = autoHandoff;
+      replied = true;
       return respond(
         { messageId: 3, aiStatus: "PROCESSING", deliveryStatus: "SENT" },
         201,
@@ -295,11 +298,11 @@ await page.route(`${api}/**`, async (route) => {
     const reply = {
       messageId: 4,
       sender: "AI",
-      content: finalReply,
+      content: autoVisit ? "방문 정보를 확인해 주세요." : finalReply,
       deliveryStatus: "SENT",
     };
     return respond({
-      messages: ownerReview && !url.searchParams.has("afterId") ? [reply] : [],
+      messages: replied && !url.searchParams.has("afterId") ? [reply] : [],
       hasMore: false,
     });
   }
@@ -399,11 +402,23 @@ await page.route(`${api}/**`, async (route) => {
 });
 try {
   const open = () => page.goto(`${base}/customer/${link}`);
+  const openVisit = async () => {
+    await click("접수");
+    await seen("접수 화면으로 넘어갈까요?");
+    await click("접수로 이동");
+  };
   await open();
   const privacy = page.getByLabel("개인정보 수집·이용 동의 (필수)");
   const start = page.getByRole("button", { name: "동의하고 문의 시작" });
   await start.waitFor();
   assert.ok(await start.isDisabled());
+  await click("사진 수집·분석 동의 내용 보기");
+  await seen("사진 전송은 선택이에요");
+  await click("내용 확인 · 돌아가기");
+  assert.equal(
+    await page.getByLabel("사진 수집·분석 동의 (선택)").isChecked(),
+    false,
+  );
   await privacy.check();
   await click("동의하고 문의 시작");
   await seen("상담 시작 결과를 확인하지 못했어요");
@@ -444,17 +459,34 @@ try {
   assert.match(startKeys[0], /^[0-9a-f-]{36}$/);
   assert.deepEqual(startKeys, [startKeys[0], startKeys[0]]);
   await click("메시지 보내기");
-  await click("접수 내용·방문정보 확인");
+  await click("접수");
+  await click("계속 상담하기");
+  assert.equal(
+    await page.getByRole("button", { name: "접수 내용·방문정보 확인" }).count(),
+    0,
+  );
+  assert.ok(
+    await page.getByRole("button", { name: "사장님과 직접 상담" }).isVisible(),
+  );
+  await openVisit();
   await page.getByLabel("이름", { exact: true }).fill("테스트");
   await page.getByLabel("휴대전화", { exact: true }).fill("01000000000");
   await page.getByLabel("방문 주소", { exact: true }).fill("테스트로 10");
   await click("주소 검색");
   await click("테스트 방문 주소");
+  await click("이전 화면");
+  version++;
+  await openVisit();
+  assert.equal(
+    await page.getByLabel("방문 주소", { exact: true }).inputValue(),
+    "테스트 방문 주소",
+  );
+  assert.equal(await page.getByText(/최신 방문정보:/).count(), 0);
   await click("접수 내용 확인");
   await seen("방문정보가 저장됐어요");
   collecting = true;
   await click("상담으로 돌아가기");
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await seen("접수 내용을 확인 중이에요");
   assert.equal(
     await page
@@ -471,7 +503,7 @@ try {
     .waitFor();
   ownerReview = true;
   await click("상담으로 돌아가기");
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await page
     .getByRole("button", { name: "방문 정보 수정", exact: true })
     .and(page.locator("button:not(:disabled)"))
@@ -487,7 +519,7 @@ try {
   await click("상담으로 돌아가기");
   ownerReview = false;
   emptySlots = true;
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await click("방문시간 선택");
   await click("상담에서 사장님께 문의하기");
   const preferredDate = new Date(Date.now() + 3 * 86400_000)
@@ -514,7 +546,7 @@ try {
   ]);
   assert.equal(keys.length, 0);
   await click("상담으로 돌아가기");
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await seen("사장님이 방문시간을 확인할 예정이에요.");
   emptySlots = false;
   for (const width of [390, 1440]) {
@@ -532,7 +564,7 @@ try {
   await page.setViewportSize({ width: 390, height: 850 });
   await click("상담으로 돌아가기");
   ownerReview = false;
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await click("방문시간 선택");
   await page.getByRole("radio").first().check();
   await click("선택한 시간 확인");
@@ -557,11 +589,11 @@ try {
   await seen("사장님이 직접 확인 중인 문의예요");
   assert.equal(keys.length, 0);
   await click("상담으로 돌아가기");
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await seen("사장님이 방문시간을 확인할 예정이에요.");
   await click("상담으로 돌아가기");
   ownerReview = false;
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await click("방문시간 선택");
   await page.getByRole("radio").first().check();
   await click("선택한 시간 확인");
@@ -716,7 +748,7 @@ try {
   assert.equal(visit.phone, "01000000000");
   ownerReview = true;
   const readsBeforeLookup = slotReads;
-  await click("접수 내용·방문정보 확인");
+  await openVisit();
   await click("내 예약");
   await page.getByRole("heading", { name: "예약 상세" }).waitFor();
   await seen("14:00");
@@ -742,7 +774,7 @@ try {
   assert.equal(slotReads, readsBeforeLookup);
   assert.equal(keys.length, 2);
 
-  autoHandoff = true;
+  autoVisit = true;
   booked = false;
   ownerReview = false;
   await page.setViewportSize({ width: 320, height: 360 });
@@ -753,6 +785,31 @@ try {
   await privacy.check();
   await click("동의하고 문의 시작");
   const input = page.getByRole("textbox", { name: "메시지", exact: true });
+  await input.fill("방이 춥다고요");
+  await click("메시지 보내기");
+  await seen("덕구가 맞는 답변을 고민하고 있어요!");
+  await page.clock.runFor(4000);
+  const ready = page.getByRole("dialog", {
+    name: "필수 정보가 모두 수집됐어요",
+  });
+  await ready.waitFor();
+  await page.clock.runFor(4500);
+  assert.ok(await ready.isVisible());
+  await click("계속 상담하기");
+  await page.clock.runFor(4000);
+  assert.ok(await input.isEditable());
+  assert.equal(await ready.isVisible(), false);
+  await openVisit();
+  await click("상담으로 돌아가기");
+  await page.clock.runFor(4000);
+  assert.equal(await ready.isVisible(), false);
+
+  autoVisit = false;
+  replied = false;
+  autoHandoff = true;
+  await open();
+  await privacy.check();
+  await click("동의하고 문의 시작");
   await input.fill("방이 춥다고요");
   await click("메시지 보내기");
   await seen("덕구가 맞는 답변을 고민하고 있어요!");

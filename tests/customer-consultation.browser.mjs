@@ -123,14 +123,16 @@ try {
     .getByRole("log")
     .getByText("온수가 안 나와요", { exact: true })
     .waitFor();
-  await page.getByRole("button", { name: "정리된 접수 정보 확인" }).click();
+  await page.getByRole("button", { name: "접수", exact: true }).click();
+  await page.getByRole("button", { name: "접수로 이동" }).click();
   assert.ok((await page.getByText("미확인", { exact: true }).count()) >= 3);
   await page
     .getByRole("button", { name: "방문정보 입력", exact: true })
     .click();
   await page.getByLabel("이름", { exact: true }).fill("입력보존테스트");
   await page.getByRole("button", { name: "이전 화면", exact: true }).click();
-  await page.getByRole("button", { name: "정리된 접수 정보 확인" }).click();
+  await page.getByRole("button", { name: "접수", exact: true }).click();
+  await page.getByRole("button", { name: "접수로 이동" }).click();
   await page
     .getByRole("button", { name: "방문정보 입력", exact: true })
     .click();
@@ -210,11 +212,11 @@ try {
     name: "사장님과 직접 상담",
     exact: true,
   });
-  assert.equal(await handoffAction.isVisible(), false);
+  assert.ok(await handoffAction.isVisible());
   await otherWays.press("Enter");
   await handoffAction.waitFor();
   await otherWays.press("Enter");
-  await handoffAction.waitFor({ state: "hidden" });
+  assert.ok(await handoffAction.isVisible());
   await page.screenshot({
     path: path.join(output, "mobile.png"),
     fullPage: true,

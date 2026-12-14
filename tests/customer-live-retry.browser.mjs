@@ -199,7 +199,8 @@ try {
     workTypeId: "",
   };
   const version = await getCustomerInquiryVersion(inquiryId, inquiryToken);
-  await page.getByRole("button", { name: "시연용 방문정보 입력" }).click();
+  await page.getByRole("button", { name: "접수", exact: true }).click();
+  await page.getByRole("button", { name: "접수로 이동" }).click();
   await page.getByRole("heading", { name: "시연용 방문정보" }).waitFor();
   await page.getByText(origin.address, { exact: false }).waitFor();
   await page.getByText(destination.address, { exact: false }).waitFor();

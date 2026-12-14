@@ -180,7 +180,10 @@ async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
     .fill("온수가 나오지 않습니다. 테스트 수리 문의입니다.");
   await click("메시지 보내기", tab);
   await seen("방문 가능한 시간을 골라 주세요", tab);
-  await click("접수 내용·방문정보 확인", tab);
+  await tab
+    .getByRole("dialog", { name: "필수 정보가 모두 수집됐어요" })
+    .waitFor();
+  await click("접수로 이동", tab);
   await tab.getByLabel("이름", { exact: true }).fill("검증고객");
   await tab.getByLabel("휴대전화", { exact: true }).fill(customerPhone);
   await tab.getByRole("combobox").selectOption("REPAIR");
