@@ -14,6 +14,7 @@ import {
   SOURCE_LABEL,
   STATUS_LABEL,
   displayValue,
+  groupMissing,
   groupOf,
   needsOwnerCheck,
   splitSummary,
@@ -64,7 +65,7 @@ function DetailBody({
         {result?.ok ? (
           <Link
             href={`/owner/inquiries/${inquiryId}/chat`}
-            className={styles.headerAction}
+            className={`${styles.headerAction} ${styles.headerActionOutlined}`}
           >
             대화
           </Link>
@@ -153,22 +154,14 @@ function DetailContent({
                   <span className={styles.cardTime}>사진 없음</span>
                 )}
               </div>
-              <dl className={styles.fieldList}>
-                {product.map((f) => (
-                  <SummaryRow key={f.key} field={f} photoById={photoById} />
-                ))}
-              </dl>
+              <FieldList fields={product} photoById={photoById} />
             </section>
           ) : null}
 
           {otherFields.length > 0 ? (
             <section className={styles.infoCard}>
               <h3 className={styles.infoCardTitle}>접수 정보</h3>
-              <dl className={styles.fieldList}>
-                {otherFields.map((f) => (
-                  <SummaryRow key={f.key} field={f} photoById={photoById} />
-                ))}
-              </dl>
+              <FieldList fields={otherFields} photoById={photoById} />
             </section>
           ) : null}
         </>
@@ -271,6 +264,38 @@ function DetailContent({
         </Link>
       </div>
     </>
+  );
+}
+
+/** 항목 목록. 단순 미확인 항목은 '아직 못 받은 정보' 한 줄로 묶습니다. */
+function FieldList({
+  fields,
+  photoById,
+}: {
+  fields: SummaryField[];
+  photoById: Map<string, InquiryPhoto>;
+}) {
+  const { rows, missing } = groupMissing(fields);
+  const oneReason = missing.reasons.length === 1;
+  return (
+    <dl className={styles.fieldList}>
+      {rows.map((f) => (
+        <SummaryRow key={f.key} field={f} photoById={photoById} />
+      ))}
+      {missing.labels.length > 0 ? (
+        <div className={styles.field}>
+          <dt className={styles.fieldLabel}>아직 못 받은 정보</dt>
+          <dd className={`${styles.fieldValue} ${styles.unconfirmed}`}>
+            {missing.labels.join(" · ")}
+          </dd>
+          {missing.reasons.map(({ reason, labels }) => (
+            <dd key={reason} className={styles.fieldNote}>
+              {oneReason ? reason : `${labels.join("·")}: ${reason}`}
+            </dd>
+          ))}
+        </div>
+      ) : null}
+    </dl>
   );
 }
 

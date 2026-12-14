@@ -4,6 +4,7 @@ import {
   countByTab,
   displayValue,
   filterByTab,
+  groupMissing,
   groupOf,
   needsOwnerCheck,
   onlyBusiness,
@@ -339,4 +340,52 @@ test("수정 화면은 실제로 바뀐 항목만 저장하고 값을 지우면 
   const result = collectChanges(res.data.summary, cleared);
   assert.deepEqual(result.changes, []);
   assert.ok(result.errors.manufacturer);
+});
+
+test("접수 상세는 단순 미확인 항목만 '아직 못 받은 정보'로 묶는다", () => {
+  const f = (key, label, over = {}) => ({
+    key,
+    label,
+    value: null,
+    source: "NONE",
+    state: "UNCONFIRMED",
+    required: false,
+    reason: "아직 고객이 알려 주지 않았어요.",
+    ...over,
+  });
+  const { rows, missing } = groupMissing([
+    f("manufacturer", "제조사", {
+      value: "경동나비엔",
+      source: "CUSTOMER",
+      state: "CONFIRMED",
+      reason: undefined,
+    }),
+    f("model", "본체 모델명"),
+    f("boilerType", "보일러 종류"),
+    f("controllerModel", "조절기 모델명", {
+      reason: "사진에서 읽지 못했어요.",
+    }),
+    // 고객 메시지 근거가 있는 미확인은 근거를 볼 수 있게 따로 남긴다
+    f("errorCode", "오류코드", {
+      reason: "고객이 잘 모르겠다고 했어요.",
+      evidence: { type: "MESSAGE", messageId: "1", quote: "에러코드가 떠요" },
+    }),
+  ]);
+
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ["manufacturer", "errorCode"],
+  );
+  assert.deepEqual(missing.labels, [
+    "본체 모델명",
+    "보일러 종류",
+    "조절기 모델명",
+  ]);
+  assert.deepEqual(missing.reasons, [
+    {
+      reason: "아직 고객이 알려 주지 않았어요.",
+      labels: ["본체 모델명", "보일러 종류"],
+    },
+    { reason: "사진에서 읽지 못했어요.", labels: ["조절기 모델명"] },
+  ]);
 });

@@ -381,6 +381,14 @@
   text-decoration: none;
 }
 
+/* 접수 상세의 '대화'처럼 눈에 잘 띄어야 하는 머리 버튼 */
+.headerActionOutlined {
+  padding: 6px 14px;
+  border: 1px solid #e3e5e8;
+  border-radius: 999px;
+  background: #fff;
+}
+
 .detailTitle {
   display: flex;
   flex-direction: column;
