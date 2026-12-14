@@ -289,10 +289,6 @@ export default function CustomerVisit({
           setAttempt((value) => value + 1);
         }}
         onConsultation={() => onBack(draft)}
-        onEditVisit={() => {
-          setShowBooking(false);
-          setEditing(true);
-        }}
         onRequestVisitTime={async (date, period, key, signal) => {
           await requestCustomerHandoff(inquiryId, inquiryToken);
           signal.throwIfAborted();

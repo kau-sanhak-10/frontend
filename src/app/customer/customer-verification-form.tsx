@@ -224,12 +224,10 @@ export default function CustomerVerificationForm({
           >
             {busy
               ? "확인 중…"
-              : challenge
-                ? wait
-                  ? `인증번호 다시 받기 · ${wait}초 후`
-                  : "인증번호 다시 받기"
-                : wait
-                  ? `인증번호 받기 · ${wait}초 후`
+              : wait
+                ? `${wait}초 후 다시 받기`
+                : challenge
+                  ? "인증번호 다시 받기"
                   : "인증번호 받기"}
           </button>
         </div>
@@ -272,9 +270,6 @@ export default function CustomerVerificationForm({
         <p role="status" className={styles.hint}>
           인증 시간이 지났어요. 새 번호를 받아 주세요.
         </p>
-      )}
-      {readPhone && (
-        <p className={styles.hint}>번호를 바꾸면 새 번호를 인증해야 해요.</p>
       )}
       {challenge && !readPhone && (
         <button

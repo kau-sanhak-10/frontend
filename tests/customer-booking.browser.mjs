@@ -90,9 +90,8 @@ try {
   await page.getByRole("button", { name: "예약 상세·변경·취소" }).click();
   await page.getByRole("heading", { name: "예약 상세" }).waitFor();
   await open();
-  await page
-    .getByRole("button", { name: "시간이 안 맞아요 · 상담으로 돌아가기" })
-    .click();
+  await page.getByText(/원하는 시간대가 없으신가요/).waitFor();
+  await page.getByRole("button", { name: "이전 화면" }).click();
   await page.getByRole("heading", { name: "상담으로 돌아왔어요" }).waitFor();
   await open("unverified");
   await select();
