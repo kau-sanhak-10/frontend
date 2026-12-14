@@ -188,23 +188,11 @@ export default function CustomerCallback({
                   />
                 </label>
               </div>
-              <p className={ui.caption}>
-                다른 번호로 받고 싶을 때만 바꿔 주세요. 바꿔도 방문·인증 번호는
-                그대로예요.
-              </p>
               {error && (
                 <p className={styles.error} role="alert">
                   {error}
                 </p>
               )}
-              <button
-                type="button"
-                className={styles.textButton}
-                disabled={busy}
-                onClick={close}
-              >
-                상담으로 돌아가기
-              </button>
               <div className={ui.sticky}>
                 <button
                   type="submit"

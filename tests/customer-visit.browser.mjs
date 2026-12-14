@@ -170,6 +170,7 @@ try {
     .click();
   await page.getByRole("checkbox", { name: /사진 수집·분석 동의/ }).check();
   await page.getByRole("button", { name: "내용 확인 · 돌아가기" }).click();
+  await page.getByLabel("개인정보 수집·이용 동의 (필수)").check();
   await page
     .getByRole("button", { name: "동의하고 문의 시작", exact: true })
     .dblclick();

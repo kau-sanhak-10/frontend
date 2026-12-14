@@ -130,6 +130,7 @@ try {
   await page.getByText(/실제 이름, 연락처, 주소를 입력하지/).waitFor();
   const start = page.getByRole("button", { name: "동의하고 문의 시작" });
   await start.waitFor();
+  await page.getByLabel("개인정보 수집·이용 동의 (필수)").check();
   assert.equal(creates, 0);
   const [created] = await Promise.all([
     page.waitForResponse(
@@ -283,6 +284,7 @@ try {
   );
   const regular = await browser.newPage();
   await regular.goto(`${base}/customer/${regularLink}`);
+  await regular.getByLabel("개인정보 수집·이용 동의 (필수)").check();
   await regular.getByRole("button", { name: "동의하고 문의 시작" }).click();
   await regular
     .getByRole("textbox", { name: "메시지", exact: true })

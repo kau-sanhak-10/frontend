@@ -58,7 +58,7 @@ type Props = {
   phoneActions?: ReactNode;
   onContinue?: () => void;
   continueLabel?: string;
-  onBack?: () => void;
+  onBack: () => void;
 };
 
 // FE-05는 화면과 전송 상태만 맡는다. AI 판단·저장·토큰·재시도 정책은 연결 계층의 책임이다.
@@ -120,12 +120,20 @@ export default function CustomerConsultation({
   const choosing = useRef(false);
   const draftId = useRef<string | null>(null);
   const files = useRef<HTMLInputElement>(null);
+  const exitDialog = useRef<HTMLDialogElement>(null);
+  const [photoNotice, setPhotoNotice] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const urls = useRef(new Set<string>());
   const uploaded = useRef(new Map<string, number>());
   const feed = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLElement>(null);
   const previousView = useRef(displayedView);
+
+  useEffect(() => {
+    if (!photoNotice) return;
+    const timer = setTimeout(() => setPhotoNotice(0), 3500);
+    return () => clearTimeout(timer);
+  }, [photoNotice]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -342,7 +350,12 @@ export default function CustomerConsultation({
     }
   }
 
-  const photoButtonDisabled = !photoConsent || !onUpload || pending || picking;
+  const photoButtonDisabled =
+    !onSend || (photoConsent && !onUpload) || pending || picking;
+  const attachPhoto = () => {
+    if (!photoConsent) setPhotoNotice((count) => count + 1);
+    else files.current?.click();
+  };
   const unsent = Boolean(text.trim() || attachments.length);
   const sendDisabled = pending || picking || !onSend || !unsent;
   const showPhotoGuidance = Boolean(
@@ -358,7 +371,7 @@ export default function CustomerConsultation({
     if (displayedView === "handoff") {
       setHandoffStage("seen");
       onHandoffAcknowledged?.();
-    } else if (displayedView === "chat") onBack?.();
+    } else if (displayedView === "chat") exitDialog.current?.showModal();
     else setView("chat");
   };
   const reviewContent = messages.findLast(
@@ -393,11 +406,7 @@ export default function CustomerConsultation({
           type="button"
           className={base.back}
           aria-label="이전 화면"
-          disabled={
-            pending ||
-            picking ||
-            (displayedView === "chat" && (!onBack || unsent))
-          }
+          disabled={pending || picking || transferring}
           onClick={goBack}
         >
           <Image src="/customer/back.svg" width={22} height={22} alt="" />
@@ -427,8 +436,34 @@ export default function CustomerConsultation({
           )}
         {view === "chat" && !transferring && phoneActions}
       </header>
+      <dialog
+        ref={exitDialog}
+        className={styles.exitDialog}
+        aria-labelledby="exit-title"
+        aria-describedby="exit-description"
+      >
+        <h2 id="exit-title">문의를 종료하시겠어요?</h2>
+        <p id="exit-description">
+          {unsent
+            ? "보내지 않은 메시지와 사진은 사라져요."
+            : "문의 첫 화면으로 돌아가요."}
+        </p>
+        <div>
+          <button
+            type="button"
+            className={styles.quiet}
+            onClick={() => exitDialog.current?.close()}
+          >
+            계속 상담하기
+          </button>
+          <button type="button" className={base.primary} onClick={onBack}>
+            예, 나가기
+          </button>
+        </div>
+      </dialog>
       <input
         ref={files}
+        disabled={!photoConsent}
         type="file"
         accept="image/jpeg,image/png"
         multiple
@@ -627,11 +662,10 @@ export default function CustomerConsultation({
                 {error}
               </p>
             )}
-            {!photoConsent && photosEnabled && (
-              <p className={styles.caption}>
-                사진 전송에 동의하지 않았어요. 글로 계속 상담할 수 있어요.
-              </p>
-            )}
+            <div className={styles.photoToast} role="status">
+              {photoNotice > 0 &&
+                "사진 전송에 동의하지 않았어요. 글로 계속 상담할 수 있어요."}
+            </div>
             <form
               className={styles.composeRow}
               onSubmit={(event) => {
@@ -645,7 +679,7 @@ export default function CustomerConsultation({
                   className={styles.iconButton}
                   disabled={photoButtonDisabled}
                   aria-label="사진 첨부"
-                  onClick={() => files.current?.click()}
+                  onClick={attachPhoto}
                 >
                   <Image
                     src="/customer/plus.svg"
@@ -838,11 +872,6 @@ export default function CustomerConsultation({
                     JPG·PNG · 10장까지 · 장당 10MB
                   </p>
                 </div>
-                {!photoConsent && (
-                  <p className={styles.caption}>
-                    사진 전송에 동의하지 않았어요. 글로 계속 상담할 수 있어요.
-                  </p>
-                )}
               </>
             ) : (
               <>
@@ -873,7 +902,7 @@ export default function CustomerConsultation({
                 type="button"
                 className={base.primary}
                 disabled={photoButtonDisabled}
-                onClick={() => files.current?.click()}
+                onClick={attachPhoto}
               >
                 다시 찍거나 사진 선택
               </button>

@@ -173,6 +173,7 @@ async function readLocalOtp(index, customerPhone = phone) {
 
 async function prepareBooking(tab, customerPhone, addOriginalNotes = false) {
   await tab.goto(`${base}/customer/${link}`);
+  await tab.getByLabel("개인정보 수집·이용 동의 (필수)").check();
   await click("동의하고 문의 시작", tab);
   await tab
     .getByRole("textbox", { name: "메시지", exact: true })

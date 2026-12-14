@@ -280,12 +280,14 @@
 }
 .entryConsent {
   margin-top: 18px;
-  font-size: 14px;
 }
-.entryConsent p {
-  color: var(--ink);
+.consentRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
-.photoConsent {
+.consent {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -293,7 +295,7 @@
   font-size: 14px;
   cursor: pointer;
 }
-.photoConsent input {
+.consent input {
   width: 20px;
   height: 20px;
   margin: 0;
@@ -301,12 +303,19 @@
   accent-color: #b35300;
 }
 .termsLink {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
   padding: 0;
+  min-width: 44px;
   min-height: 44px;
-  text-align: start;
-  color: var(--secondary);
-  font-size: 13px !important;
+  font-size: 14px !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.termsLink img {
+  transform: rotate(180deg);
 }
 .shell .hint {
   font-size: 13px;
