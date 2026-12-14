@@ -85,6 +85,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
   assert.deepEqual(await getCustomerConsultationState(...input), {
     requestsPhoto: true,
     waitingForOwner: false,
+    intakeComplete: false,
     readyForVisit: false,
     requestedAt: createdAt,
     appointmentUnknown: true,
@@ -102,10 +103,28 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
   assert.deepEqual(await getCustomerConsultationState(...input), {
     requestsPhoto: false,
     waitingForOwner: true,
+    intakeComplete: false,
     readyForVisit: false,
     requestedAt,
     appointmentUnknown: false,
   });
+  for (const [handlerMode, nextAction, complete] of [
+    ["AI", "ESCALATE_TO_OWNER", false],
+    ["AI", "COMPLETE", true],
+    ["OWNER", "COMPLETE", false],
+  ]) {
+    respond({
+      inquiryId: input[0],
+      version: 2,
+      status: "OWNER_CHECK",
+      handlerMode,
+      nextAction,
+    });
+    assert.equal(
+      (await getCustomerConsultationState(...input)).intakeComplete,
+      complete,
+    );
+  }
   respond({
     inquiryId: 10,
     version: 4,
@@ -118,6 +137,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
   assert.deepEqual(await getCustomerConsultationState(...input), {
     requestsPhoto: false,
     waitingForOwner: false,
+    intakeComplete: false,
     readyForVisit: true,
     requestedAt: createdAt,
     appointmentUnknown: true,

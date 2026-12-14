@@ -238,10 +238,15 @@ function LiveConsultation({
   const currentDetail =
     consultationState?.key === detailKey ? consultationState.value : undefined;
   const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
+  const intakeComplete =
+    !photoTurn &&
+    !!currentDetail?.intakeComplete &&
+    messages.at(-1)?.id === guidanceId;
   // 사진을 보낸 직후에는 자동 이관이나 일정 안내로 대화를 가리지 않는다.
   const reviewKey =
     !ended &&
-    photoTurn &&
+    (photoTurn || intakeComplete) &&
+    lastCustomerMessage &&
     !ownerRequested &&
     (needsOwnerReview || currentDetail?.readyForVisit) &&
     messages.at(-1)?.role !== "OWNER" &&
@@ -476,7 +481,7 @@ function LiveConsultation({
         }))
       : messages;
   let photoQuestion: CustomerMessage | undefined;
-  if (reviewKey && review?.id === reviewKey) {
+  if (photoTurn && reviewKey && review?.id === reviewKey) {
     const description = messages.findLast(
       (message) => message.role === "CUSTOMER" && message.content.trim(),
     )?.content;
@@ -514,9 +519,16 @@ function LiveConsultation({
           : undefined
       }
       handoffTime={currentDetail?.requestedAt}
+      handoffSummary={
+        intakeComplete && !ownerRequested
+          ? review?.id === reviewKey
+            ? review.lines.join("\n")
+            : ""
+          : undefined
+      }
       handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
       showHandoff={
-        !ended && !handoffAcknowledged && (ownerRequested || !photoTurn)
+        !ended && !handoffAcknowledged && (ownerRequested || intakeComplete)
       }
       delayHandoff={waitingAfter !== null && messages.at(-1)?.role === "AI"}
       thinking={waitingForReply}
