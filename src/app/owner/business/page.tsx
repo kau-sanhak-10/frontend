@@ -11,31 +11,16 @@ const groups = [
   {
     title: "출장 업무",
     items: [
-      [
-        "schedule/pin",
-        "업체 정보·출장 지역",
-        "업체 정보와 서비스 지역 관리",
-        "settings",
-      ],
-      [
-        "schedule/calendar",
-        "영업시간·예약 기준",
-        "요일별 시간과 휴무 설정",
-        "settings?section=hours",
-      ],
-      ["common/link", "고객 문의 링크", "접수 링크 확인·공유", "link"],
+      ["schedule/pin", "업체 정보·출장 지역", "settings"],
+      ["schedule/calendar", "영업시간·예약 기준", "settings?section=hours"],
+      ["common/link", "고객 문의 링크", "link"],
     ],
   },
   {
     title: "사용 설정",
     items: [
-      [
-        "common/bell",
-        "알림·홈 화면 설치",
-        "이 기기 알림 설정",
-        "notifications/settings",
-      ],
-      ["common/shield", "내 계정", "연락처·로그인 정보", "account"],
+      ["common/bell", "알림·홈 화면 설치", "notifications/settings"],
+      ["common/shield", "내 계정", "account"],
     ],
   },
 ] as const;
@@ -67,12 +52,11 @@ export default function Business() {
           {groups.map((group) => (
             <section key={group.title}>
               <h2 className={styles.homeSectionTitle}>{group.title}</h2>
-              {group.items.map(([icon, label, description, path]) => (
+              {group.items.map(([icon, label, path]) => (
                 <Link
                   key={path}
                   className={styles.menuRow}
                   href={`/owner/${path}`}
-                  aria-label={label}
                 >
                   <Image
                     src={`/owner/${icon}.svg`}
@@ -80,10 +64,7 @@ export default function Business() {
                     height={22}
                     alt=""
                   />
-                  <span>
-                    {label}
-                    <span className={styles.cardTime}>{description}</span>
-                  </span>
+                  <span>{label}</span>
                   <Image
                     src="/owner/common/next-18.svg"
                     width={18}

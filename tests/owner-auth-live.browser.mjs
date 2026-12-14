@@ -282,10 +282,22 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${base}/owner/login`);
+  await page
+    .getByRole("heading", { name: "사장님 로그인", exact: true })
+    .waitFor();
+  assert.equal(await page.locator('img[src*="ilro-wordmark"]').count(), 1);
+  assert.equal(await page.getByRole("button").count(), 1);
+  assert.equal(await page.getByLabel("문자 인증번호").count(), 0);
   await page.getByLabel("휴대전화번호", { exact: true }).fill("01000000000");
   await page.getByRole("button", { name: "인증번호 받기" }).click();
   const code = page.getByLabel("문자 인증번호", { exact: true });
   const login = page.getByRole("button", { name: "로그인", exact: true });
+  await code.waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /다시 받기/ }).isDisabled(),
+    true,
+  );
+  assert.equal(await login.isDisabled(), true);
   await code.fill("111111");
   await login.click();
   await page.getByText(/남은 시도 4회/).waitFor();

@@ -253,10 +253,7 @@ function InquiryCard({
   const reservation = inquiry.reservation;
   const active = group === "AI_INTAKE" || group === "OWNER_HANDLING";
   return (
-    <Link
-      href={`/owner/inquiries/${inquiry.id}`}
-      className={active ? styles.intakeRow : styles.inquiryCard}
-    >
+    <Link href={`/owner/inquiries/${inquiry.id}`} className={styles.intakeRow}>
       {active && (
         <span className={styles.rowIcon}>
           <Image
@@ -303,7 +300,7 @@ function InquiryCard({
             </span>
           )
         )}
-        {inquiry.note && (
+        {inquiry.note && inquiry.note !== inquiry.title && (
           <span className={styles.cardNote}>{inquiry.note}</span>
         )}
         {inquiry.unconfirmedLabels.length > 0 && (
@@ -315,11 +312,7 @@ function InquiryCard({
           {formatReceivedAt(inquiry.receivedAt, now)} 접수
         </span>
       </span>
-      {active ? (
-        <Image src="/owner/common/next-18.svg" width={18} height={18} alt="" />
-      ) : (
-        <span className={styles.checkCardAction}>접수 내용 보기</span>
-      )}
+      <Image src="/owner/common/next-18.svg" width={18} height={18} alt="" />
     </Link>
   );
 }

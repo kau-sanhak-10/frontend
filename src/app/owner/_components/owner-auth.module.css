@@ -26,6 +26,8 @@
   margin: 0 auto;
   padding: 24px 20px 32px;
   color: var(--text);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .header {
@@ -197,7 +199,7 @@
 
 .primary:disabled {
   background: var(--soft);
-  color: #a3a6a9;
+  color: #686b6f;
 }
 
 .secondary {
@@ -207,7 +209,7 @@
 }
 
 .secondary:disabled {
-  color: #a3a6a9;
+  color: #686b6f;
 }
 
 .small {
@@ -334,49 +336,25 @@
 }
 
 /* ── FE-25 피그마 A01 · 사장님 · 시작하기 ── */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .loginPage {
-  gap: 16px;
-  padding-bottom: 0;
+  gap: 20px;
+  padding-top: clamp(32px, 9dvh, 96px);
+  line-height: 1.5;
 }
-
 .loginHero {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 144px;
-}
-
-.loginIntro {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
+  margin-bottom: 16px;
 }
-
-.loginSlogan {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 24px;
+.loginHero .title {
+  margin-top: 16px;
+  font-size: 1.625rem;
 }
-
-.loginCaption {
-  margin: 0;
-  color: var(--sub);
-  font-size: 0.875rem;
-  line-height: 21px;
+.loginHero .description {
+  margin-top: 6px;
 }
-
 .loginArt {
   position: relative;
   flex-shrink: 0;
@@ -406,45 +384,84 @@
 .loginForm {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
-
-.loginFormTitle {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 24px;
-}
-
 .loginForm .label {
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.9375rem;
 }
-
-.loginForm .field {
-  gap: 4px;
+.loginForm .input {
+  border-color: #c8cacc;
+  font-variant-numeric: tabular-nums;
 }
-
-.medium {
+.loginForm .input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+.loginForm .input::placeholder {
+  color: #6b6e71;
+}
+.loginForm .inputWrap input {
+  padding-right: 74px;
+}
+.loginForm .primary:disabled {
+  background: #ffebd1;
+  color: #83501c;
+}
+.loginForm .error {
+  font-size: 0.875rem;
+}
+.codeHeading,
+.loginHelp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.codeHeading {
+  margin: -8px 0 -6px;
+}
+.resend,
+.loginHelp a,
+.adminLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.875rem;
   font-weight: 500;
+  text-decoration: none;
+  color: var(--sub);
+}
+.resend {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--primary-deep);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.resend:disabled {
+  color: var(--sub);
+  cursor: not-allowed;
+}
+.loginHelp {
+  justify-content: center;
+  column-gap: 24px;
+  margin-top: -12px;
+}
+.adminLink {
+  align-self: center;
+  margin-top: auto;
+}
+.loginHelp a:hover,
+.adminLink:hover,
+.resend:enabled:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* 피그마 Mobile / Button · Quiet */
 .quiet {
   background: var(--soft);
   color: var(--text);
-}
-
-.compact {
-  min-height: 44px;
-  border-radius: 12px;
-}
-
-.divider {
-  width: 100%;
-  margin: 4px 0;
-  border: 0;
-  border-top: 1px solid var(--border);
 }
 
 .stickyAction {

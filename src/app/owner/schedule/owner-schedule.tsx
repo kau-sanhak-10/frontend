@@ -538,7 +538,9 @@ function Schedule({ source }: { source: InquirySource }) {
                           <span>
                             {item.kind === "block"
                               ? "예약 불가 시간"
-                              : item.address}
+                              : item.address
+                                  ?.slice(areaOf(item.address).length)
+                                  .trim()}
                           </span>
                           {item.kind === "visit" ? (
                             <span>

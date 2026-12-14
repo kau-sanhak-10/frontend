@@ -153,10 +153,7 @@ function NoteEditor({
           {draft.length}/{MAX_NOTE_LENGTH}
         </span>
       </div>
-      <p className={auth.hint}>
-        고객 화면·알림·접수 요약에는 나가지 않아요. 메모는 선택이고, 작업 완료와
-        따로 저장돼요.
-      </p>
+      <p className={auth.hint}>메모는 작업 완료와 별도로 저장해 주세요.</p>
       {invalid ? (
         <p id="work-note-error" className={auth.error}>
           {invalid}

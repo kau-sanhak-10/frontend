@@ -133,6 +133,9 @@
   background: #ffffff;
   color: inherit;
   font: inherit;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   text-align: left;
   cursor: pointer;
 }
@@ -150,11 +153,6 @@
 .notiSafety {
   border-color: #f2b8b8;
   background: #fff5f5;
-}
-
-.badgeSafety {
-  background: #fdecec;
-  color: #b60c0c;
 }
 
 .toggleRow {
