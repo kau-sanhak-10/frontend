@@ -34,6 +34,7 @@ const emptyBusiness: IntakeBusiness = {
   termsVersion: "",
   workTypes: [],
 };
+const VISIT_MOVE_DELAY_MS = 3000;
 type Inquiry = Awaited<ReturnType<typeof createCustomerInquiry>> & {
   photoConsent: boolean;
 };
@@ -226,6 +227,14 @@ function LiveConsultation({
   const currentDetail =
     consultationState?.key === detailKey ? consultationState.value : undefined;
   const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
+  // 접수가 끝나면 덕구 답을 3초 보여 준 뒤 방문정보 입력 화면으로 넘긴다 (같은 답에는 한 번만)
+  const [visitOpenedFor, setVisitOpenedFor] = useState("");
+  const movingToVisit =
+    !ended &&
+    !ownerRequested &&
+    !needsOwnerReview &&
+    currentDetail?.readyForVisit === true &&
+    visitOpenedFor !== detailKey;
   const waitingForReply =
     waitingAfter !== null &&
     !ownerWillReview &&
@@ -252,6 +261,15 @@ function LiveConsultation({
       });
     return () => controller.abort();
   }, [detailKey, ended, inquiryId, inquiryToken]);
+
+  useEffect(() => {
+    if (!movingToVisit) return;
+    const timer = setTimeout(() => {
+      setVisitOpenedFor(detailKey);
+      setShowVisit(true);
+    }, VISIT_MOVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [detailKey, movingToVisit]);
 
   useEffect(() => {
     if (!photoIdsKey || ended) return;
@@ -438,6 +456,9 @@ function LiveConsultation({
       handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
       showHandoff={!ended && !handoffAcknowledged}
       delayHandoff={waitingAfter !== null && messages.at(-1)?.role === "AI"}
+      movingNotice={
+        movingToVisit ? "방문정보 입력 화면으로 이동하고 있어요…" : undefined
+      }
       onHandoffAcknowledged={() => setHandoffAcknowledged(true)}
       onPhotoUnavailable={(id) => {
         setMessagePhotos((current) =>

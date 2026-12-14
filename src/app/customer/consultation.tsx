@@ -39,6 +39,8 @@ type Props = {
   handler?: "AI" | "OWNER";
   showHandoff?: boolean;
   delayHandoff?: boolean;
+  // 덕구 답을 읽을 시간을 준 뒤 방문정보 입력 등 다른 화면으로 넘어가는 중일 때의 안내
+  movingNotice?: string;
   handoffTime?: string;
   handoffAppointmentUnknown?: boolean;
   onHandoffAcknowledged?: () => void;
@@ -67,6 +69,7 @@ export default function CustomerConsultation({
   handler = "AI",
   showHandoff = true,
   delayHandoff = false,
+  movingNotice,
   handoffTime,
   handoffAppointmentUnknown,
   onHandoffAcknowledged,
@@ -95,8 +98,13 @@ export default function CustomerConsultation({
     handler === "OWNER" &&
     showHandoff &&
     handoffStage !== "seen";
-  const transferring = handoffDue && delayHandoff && handoffStage === "initial";
-  const displayedView = handoffDue && !transferring ? "handoff" : view;
+  const handoffTransferring =
+    handoffDue && delayHandoff && handoffStage === "initial";
+  const transferNotice = handoffTransferring
+    ? "사장님께 상담 내용을 전달하고 있어요…"
+    : movingNotice;
+  const transferring = Boolean(transferNotice);
+  const displayedView = handoffDue && !handoffTransferring ? "handoff" : view;
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sentPreviews, setSentPreviews] = useState<
@@ -151,10 +159,10 @@ export default function CustomerConsultation({
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
   }, [displayedView, messages.length, transferring]);
   useEffect(() => {
-    if (!transferring) return;
+    if (!handoffTransferring) return;
     const timer = setTimeout(() => setHandoffStage("ready"), HANDOFF_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [transferring]);
+  }, [handoffTransferring]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -574,7 +582,7 @@ export default function CustomerConsultation({
                 aria-hidden="true"
                 style={{ animationDuration: `${HANDOFF_DELAY_MS}ms` }}
               />
-              사장님께 상담 내용을 전달하고 있어요…
+              {transferNotice}
             </div>
           )}
           <footer className={styles.composer} hidden={transferring}>
