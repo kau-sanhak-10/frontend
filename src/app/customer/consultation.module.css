@@ -89,6 +89,19 @@
   font-size: 15px;
   line-height: 22px;
 }
+.shell .thinking {
+  color: var(--secondary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell .thinking {
+    animation: thinking 1.6s ease-in-out infinite;
+  }
+}
+@keyframes thinking {
+  50% {
+    opacity: 0.55;
+  }
+}
 .customer .bubble {
   background: #fff6e6;
 }

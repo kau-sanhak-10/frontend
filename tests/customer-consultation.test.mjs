@@ -82,6 +82,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
   assert.deepEqual(await getCustomerConsultationState(...input), {
     requestsPhoto: true,
     waitingForOwner: false,
+    readyForVisit: false,
     requestedAt: createdAt,
     appointmentUnknown: true,
   });
@@ -98,8 +99,25 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
   assert.deepEqual(await getCustomerConsultationState(...input), {
     requestsPhoto: false,
     waitingForOwner: true,
+    readyForVisit: false,
     requestedAt,
     appointmentUnknown: false,
+  });
+  respond({
+    inquiryId: 10,
+    version: 4,
+    status: "SCHEDULING",
+    handlerMode: "AI",
+    nextAction: "CHECK_SCHEDULE",
+    createdAt,
+    reservation: null,
+  });
+  assert.deepEqual(await getCustomerConsultationState(...input), {
+    requestsPhoto: false,
+    waitingForOwner: false,
+    readyForVisit: true,
+    requestedAt: createdAt,
+    appointmentUnknown: true,
   });
 });
 

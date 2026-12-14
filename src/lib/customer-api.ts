@@ -92,6 +92,11 @@ export async function getCustomerConsultationState(
       data.handlerMode === "AI" &&
       data.nextAction === "REQUEST_IMAGE",
     waitingForOwner: data.status === "OWNER_CHECK",
+    // 덕구가 접수를 마쳐 방문정보 입력·시간 고르기로 넘어갈 차례
+    readyForVisit:
+      data.status === "SCHEDULING" &&
+      data.handlerMode === "AI" &&
+      data.nextAction === "CHECK_SCHEDULE",
     requestedAt:
       typeof requestedAt === "string" &&
       Number.isFinite(Date.parse(requestedAt))

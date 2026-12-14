@@ -34,6 +34,7 @@ const emptyBusiness: IntakeBusiness = {
   termsVersion: "",
   workTypes: [],
 };
+const VISIT_MOVE_DELAY_MS = 3000;
 type Inquiry = Awaited<ReturnType<typeof createCustomerInquiry>> & {
   photoConsent: boolean;
 };
@@ -226,6 +227,17 @@ function LiveConsultation({
   const currentDetail =
     consultationState?.key === detailKey ? consultationState.value : undefined;
   const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
+  // 이번 화면에서 보낸 메시지에 덕구가 접수를 마쳤다고 답하면, 답을 3초 보여 준 뒤
+  // 방문정보 입력 화면으로 넘긴다. 같은 답에는 한 번만, 링크를 다시 열었을 때는 넘기지 않는다.
+  const [visitOpenedFor, setVisitOpenedFor] = useState("");
+  const movingToVisit =
+    !ended &&
+    waitingAfter !== null &&
+    Number(guidanceId) > waitingAfter &&
+    !ownerRequested &&
+    !needsOwnerReview &&
+    currentDetail?.readyForVisit === true &&
+    visitOpenedFor !== detailKey;
   const waitingForReply =
     waitingAfter !== null &&
     !ownerWillReview &&
@@ -252,6 +264,15 @@ function LiveConsultation({
       });
     return () => controller.abort();
   }, [detailKey, ended, inquiryId, inquiryToken]);
+
+  useEffect(() => {
+    if (!movingToVisit) return;
+    const timer = setTimeout(() => {
+      setVisitOpenedFor(detailKey);
+      setShowVisit(true);
+    }, VISIT_MOVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [detailKey, movingToVisit]);
 
   useEffect(() => {
     if (!photoIdsKey || ended) return;
@@ -438,6 +459,10 @@ function LiveConsultation({
       handoffAppointmentUnknown={currentDetail?.appointmentUnknown}
       showHandoff={!ended && !handoffAcknowledged}
       delayHandoff={waitingAfter !== null && messages.at(-1)?.role === "AI"}
+      thinking={waitingForReply}
+      movingNotice={
+        movingToVisit ? "방문정보 입력 화면으로 이동하고 있어요…" : undefined
+      }
       onHandoffAcknowledged={() => setHandoffAcknowledged(true)}
       onPhotoUnavailable={(id) => {
         setMessagePhotos((current) =>
@@ -467,10 +492,8 @@ function LiveConsultation({
                 ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
                 : loadFailed
                   ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
-                  : waitingForReply
-                    ? slowAfter === waitingAfter
-                      ? "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
-                      : "메시지를 보냈어요. 답변을 기다리고 있어요."
+                  : waitingForReply && slowAfter === waitingAfter
+                    ? "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
                     : undefined
       }
       onSend={ended ? undefined : send}
