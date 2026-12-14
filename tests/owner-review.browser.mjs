@@ -119,7 +119,7 @@ try {
   await page.getByAltText("보일러 사진 예시").waitFor();
   await page.getByAltText("보일러 사진 예시").evaluate((el) => el.decode());
   await page.goto(`${base}/owner/link`);
-  for (const name of ["링크 복사", "링크 공유", "고객 화면 미리보기"]) {
+  for (const name of ["링크 복사", "링크 공유", "고객 접수 화면 열기"]) {
     assert.equal(
       await page.getByRole("button", { name, exact: true }).isDisabled(),
       true,

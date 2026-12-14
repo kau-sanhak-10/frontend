@@ -336,7 +336,7 @@ function EmptyInbox() {
       >
         우리 업체 문의 링크
       </Link>
-      <h2 className={auth.sectionTitle}>기존 예약</h2>
+      <h2 className={auth.sectionTitle}>이미 잡힌 방문 예약</h2>
       <Link href="/owner/schedule" className={styles.menuRow}>
         <Image
           src="/owner/schedule/calendar.svg"
@@ -344,7 +344,7 @@ function EmptyInbox() {
           height={22}
           alt=""
         />
-        방문할 현장 확인하기
+        일정 탭에서 보기
         <Image src="/owner/common/next-18.svg" width={18} height={18} alt="" />
       </Link>
     </>

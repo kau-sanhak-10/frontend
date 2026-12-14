@@ -128,7 +128,7 @@ function DetailContent({
               ? " · 직접 응대 중"
               : null}
           {inquiry.summaryUpdatedAt !== null && (
-            <> · 요약 갱신 {formatClock(inquiry.summaryUpdatedAt)}</>
+            <> · 덕구 정리 {formatClock(inquiry.summaryUpdatedAt)}</>
           )}
         </p>
       </section>
@@ -333,8 +333,8 @@ function SummaryRow({
       {field.history?.length ? (
         <dd className={styles.fieldNote}>
           {field.source === "OWNER" && !unconfirmed
-            ? "사장님이 고친 값이에요 · 이전 값:"
-            : "이전 값:"}{" "}
+            ? "사장님이 고친 값이에요 · 고치기 전:"
+            : "처음 받은 값:"}{" "}
           {field.history.at(-1)?.value ?? "미확인"}
         </dd>
       ) : null}
@@ -359,10 +359,10 @@ function SummaryRow({
             <details className={styles.evidence}>
               <summary>
                 {field.evidence.type === "MESSAGE"
-                  ? "고객 메시지"
+                  ? "고객이 한 말 보기"
                   : field.evidence.type === "MANUAL"
-                    ? "매뉴얼 근거"
-                    : "사진 근거"}
+                    ? "매뉴얼 근거 보기"
+                    : "사진 보기"}
               </summary>
               <EvidenceText evidence={field.evidence} photoById={photoById} />
             </details>

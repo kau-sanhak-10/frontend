@@ -115,8 +115,8 @@ function ReadyLink({ link }: { link: ReadyIntakeLink }) {
 
       {link.isExample ? (
         <p className={auth.info}>
-          예시 링크예요. 실제 문의 링크가 발급되면 복사·공유·고객 화면
-          미리보기를 사용할 수 있어요.
+          예시 링크예요. 실제 문의 링크가 발급되면 복사·공유·고객 접수 화면
+          열기를 사용할 수 있어요.
         </p>
       ) : null}
 
@@ -152,7 +152,7 @@ function ReadyLink({ link }: { link: ReadyIntakeLink }) {
           className={`${auth.button} ${auth.secondary} ${auth.full}`}
           disabled
         >
-          고객 화면 미리보기
+          고객 접수 화면 열기
         </button>
       ) : (
         <a
@@ -161,9 +161,14 @@ function ReadyLink({ link }: { link: ReadyIntakeLink }) {
           rel="noreferrer"
           className={`${auth.button} ${auth.secondary} ${auth.full} ${styles.plainLink}`}
         >
-          고객 화면 미리보기
+          고객 접수 화면 열기
         </a>
       )}
+      {!link.isExample ? (
+        <p className={auth.hint}>
+          실제 접수 화면이에요. 여기서 대화하면 접수함에 문의가 생겨요.
+        </p>
+      ) : null}
     </>
   );
 }
