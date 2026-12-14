@@ -227,10 +227,13 @@ function LiveConsultation({
   const currentDetail =
     consultationState?.key === detailKey ? consultationState.value : undefined;
   const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
-  // 접수가 끝나면 덕구 답을 3초 보여 준 뒤 방문정보 입력 화면으로 넘긴다 (같은 답에는 한 번만)
+  // 이번 화면에서 보낸 메시지에 덕구가 접수를 마쳤다고 답하면, 답을 3초 보여 준 뒤
+  // 방문정보 입력 화면으로 넘긴다. 같은 답에는 한 번만, 링크를 다시 열었을 때는 넘기지 않는다.
   const [visitOpenedFor, setVisitOpenedFor] = useState("");
   const movingToVisit =
     !ended &&
+    waitingAfter !== null &&
+    Number(guidanceId) > waitingAfter &&
     !ownerRequested &&
     !needsOwnerReview &&
     currentDetail?.readyForVisit === true &&

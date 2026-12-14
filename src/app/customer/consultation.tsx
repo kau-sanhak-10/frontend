@@ -537,7 +537,7 @@ export default function CustomerConsultation({
             {thinking && handler === "AI" && (
               <div className={styles.assistant} role="status">
                 <p className={`${styles.bubble} ${styles.thinking}`}>
-                  덕구가 맞는 답변을 고민하고있어요!
+                  덕구가 맞는 답변을 고민하고 있어요!
                 </p>
               </div>
             )}
