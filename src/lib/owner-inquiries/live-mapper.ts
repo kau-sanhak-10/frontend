@@ -238,7 +238,7 @@ function titleOf(
 /** 사장님 확인 단계에서 카드에 보여 줄 '사장님이 할 일' 문장 */
 const OWNER_CHECK_NOTE: Record<OwnerCheckReason, string> = {
   SAFETY: "안전 신호가 있어 덕구가 접수를 멈췄어요.",
-  AI_HANDOFF: "덕구 접수가 끝났어요. 내용을 보고 방문 일정을 잡아 주세요.",
+  AI_HANDOFF: "덕구가 판단하지 못해 넘긴 문의예요. 접수 내용을 확인해 주세요.",
   REQUIRED_INFO_MISSING:
     "증상 정보가 부족해요. 접수 내용을 보고 보완해 주세요.",
   CUSTOMER_REQUEST: "고객이 사장님과 직접 상담을 원해요.",

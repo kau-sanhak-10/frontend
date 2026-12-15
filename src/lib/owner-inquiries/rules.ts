@@ -72,7 +72,7 @@ export const OWNER_CHECK_REASON_LABEL: Record<OwnerCheckReason, string> = {
   SAFETY: "안전 확인",
   CUSTOMER_REQUEST: "고객 상담 요청",
   SCHEDULE_CHANGE: "방문시간 변경",
-  AI_HANDOFF: "새 접수 확인",
+  AI_HANDOFF: "덕구가 넘긴 문의",
 };
 
 export const STATUS_LABEL: Record<InquiryStatus, string> = {
