@@ -356,6 +356,7 @@ export default function CustomerConsultation({
   };
   const canOpenIntake =
     view === "chat" && (!textOnly || (canContinue && onContinue));
+  const canHandoff = onSend && onHandoff && handler !== "OWNER";
   const chatTitle = !onSend
     ? "문의 내역"
     : handler === "OWNER"
@@ -423,7 +424,7 @@ export default function CustomerConsultation({
           </button>
         </div>
       </dialog>
-      {onHandoff && handler === "AI" && view === "chat" && (
+      {canHandoff && view === "chat" && (
         <dialog
           ref={handoffDialog}
           className={styles.exitDialog}
@@ -433,8 +434,12 @@ export default function CustomerConsultation({
           <h2 id="handoff-title">사장님께 직접 문의하시겠어요?</h2>
           <p id="handoff-description">
             사장님이 작업 중이면 답변이 늦어질 수 있어요.
-            <br />
-            덕구와는 지금 바로 상담을 이어갈 수 있어요.
+            {handler === "AI" && (
+              <>
+                <br />
+                덕구와는 지금 바로 상담을 이어갈 수 있어요.
+              </>
+            )}
           </p>
           <div>
             <button
@@ -442,7 +447,7 @@ export default function CustomerConsultation({
               className={base.primary}
               onClick={() => handoffDialog.current?.close()}
             >
-              덕구와 계속하기
+              {handler === "AI" ? "덕구와 계속하기" : "돌아가기"}
             </button>
             <button
               type="button"
@@ -511,48 +516,48 @@ export default function CustomerConsultation({
       />
       {view === "chat" ? (
         <>
-          <div ref={feed} className={styles.feed}>
-            {onSend && handler !== "WAITING" && (
-              <div className={styles.persona} role="status">
-                <span className={styles.avatar}>
-                  {handler === "OWNER" ? (
-                    <Image
-                      src="/owner/common/shop-active.svg"
-                      width={23}
-                      height={23}
-                      alt=""
-                    />
-                  ) : (
-                    <Image
-                      src="/customer/deokgu.png"
-                      width={27}
-                      height={34}
-                      alt=""
-                    />
-                  )}
-                </span>
-                <div>
-                  <strong>
-                    {handler === "OWNER" ? "사장님과 직접 상담 중" : "덕구"}
-                  </strong>
-                  <p className={styles.caption}>
-                    {businessName}
-                    {handler === "AI" && " AI 접수 도우미"}
-                  </p>
-                </div>
-                {handler === "AI" && onHandoff && (
-                  <button
-                    type="button"
-                    className={styles.handoffButton}
-                    disabled={pending || picking}
-                    aria-haspopup="dialog"
-                    onClick={() => handoffDialog.current?.showModal()}
-                  >
-                    직접 문의
-                  </button>
+          {onSend && (
+            <div className={styles.persona} role="status">
+              <span className={styles.avatar}>
+                {handler === "OWNER" ? (
+                  <Image
+                    src="/owner/common/shop-active.svg"
+                    width={23}
+                    height={23}
+                    alt=""
+                  />
+                ) : (
+                  <Image
+                    src="/customer/deokgu.png"
+                    width={27}
+                    height={34}
+                    alt=""
+                  />
                 )}
+              </span>
+              <div>
+                <strong>
+                  {handler === "OWNER" ? "사장님과 직접 상담 중" : "덕구"}
+                </strong>
+                <p className={styles.caption}>
+                  {businessName}
+                  {handler === "AI" && " AI 접수 도우미"}
+                </p>
               </div>
-            )}
+              {canHandoff && (
+                <button
+                  type="button"
+                  className={styles.handoffButton}
+                  disabled={pending || picking}
+                  aria-haspopup="dialog"
+                  onClick={() => handoffDialog.current?.showModal()}
+                >
+                  직접 문의
+                </button>
+              )}
+            </div>
+          )}
+          <div ref={feed} className={styles.feed}>
             {liveNotice && (
               <p role="status" className={styles.notice}>
                 {liveNotice}

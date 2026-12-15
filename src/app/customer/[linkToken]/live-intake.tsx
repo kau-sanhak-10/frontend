@@ -550,7 +550,7 @@ function LiveConsultation({
         ) : undefined
       }
       onHandoff={
-        closed || byOwner || needsOwnerReview
+        closed || byOwner || ownerRequested
           ? undefined
           : async () => {
               await requestCustomerHandoff(inquiryId, inquiryToken);
