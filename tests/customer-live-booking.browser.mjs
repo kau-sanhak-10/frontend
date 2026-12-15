@@ -390,6 +390,13 @@ await page.route(`${api}/**`, async (route) => {
       hasMore: false,
     });
   }
+  if (
+    path.endsWith("/messages") &&
+    method === "POST" &&
+    booked &&
+    !ownerHandling
+  )
+    return respond(null, 409, "INQUIRY_BOOKED");
   if (path.endsWith("/messages"))
     return method === "POST"
       ? respond({ messageId: 3, aiStatus: "NONE", deliveryStatus: "SENT" }, 201)
@@ -733,9 +740,13 @@ try {
   await direct.waitFor({ timeout: 10000 });
   assert.ok(await input.isEditable());
   await page.screenshot({ path: `${shots}/customer-owner-profile.png` });
+  await input.fill("방문 전에 연락 주세요");
   ownerHandling = false;
+  await click("메시지 보내기");
+  await seen("예약이 확정돼 메시지를 보내지 못했어요.");
   await readOnly.waitFor({ timeout: 10000 });
   assert.ok(!(await input.isEditable()));
+  assert.equal(await input.inputValue(), "방문 전에 연락 주세요");
   await open();
   await click("내 문의");
   await click("기존 예약 조회");
