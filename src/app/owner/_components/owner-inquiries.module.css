@@ -452,6 +452,26 @@
   font-weight: 700;
 }
 
+/* 아직 못 받은 정보: 제목 한 줄, 항목 한 줄로 위아래로 놓아 줄바꿈이 어색하지 않게 합니다. */
+.missingField {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.missingField .fieldLabel {
+  white-space: nowrap;
+}
+.missingList {
+  margin: 0;
+  color: #b35300;
+  font-size: 0.875rem;
+  font-weight: 600;
+  word-break: keep-all;
+}
+.missingField .fieldNote {
+  margin-top: 2px;
+}
+
 .fieldNote {
   grid-column: 1 / -1;
   margin: 0;
@@ -472,7 +492,7 @@
 }
 
 .evidence summary {
-  color: #b35300;
+  color: var(--text);
   font-weight: 600;
   cursor: pointer;
 }
