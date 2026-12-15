@@ -283,11 +283,9 @@ function FieldList({
         <SummaryRow key={f.key} field={f} photoById={photoById} />
       ))}
       {missing.labels.length > 0 ? (
-        <div className={styles.field}>
+        <div className={styles.missingField}>
           <dt className={styles.fieldLabel}>아직 못 받은 정보</dt>
-          <dd className={`${styles.fieldValue} ${styles.unconfirmed}`}>
-            {missing.labels.join(" · ")}
-          </dd>
+          <dd className={styles.missingList}>{missing.labels.join(" · ")}</dd>
           {missing.reasons.map(({ reason, labels }) => (
             <dd key={reason} className={styles.fieldNote}>
               {oneReason ? reason : `${labels.join("·")}: ${reason}`}
