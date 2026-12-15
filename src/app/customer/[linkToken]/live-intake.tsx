@@ -10,6 +10,7 @@ import {
   getCustomerMessagePhotos,
   getCustomerMessages,
   isIntakeLinkToken,
+  isInquiryBooked,
   isWaitingForOwner,
   requestCustomerHandoff,
   sendCustomerMessage,
@@ -34,6 +35,8 @@ const emptyBusiness: IntakeBusiness = {
   termsVersion: "",
   workTypes: [],
 };
+const BOOKED_NOTICE =
+  "이미 접수된 상담 내역입니다. 자세한 내용 혹은 변동 있을 시에는 사장님께 연락해주길 바랍니다.";
 type Inquiry = Awaited<ReturnType<typeof createCustomerInquiry>> & {
   photoConsent: boolean;
 };
@@ -193,6 +196,9 @@ function LiveConsultation({
   const messages = history.filter((message) => !message.ownerOnly);
   const [loadFailed, setLoadFailed] = useState(false);
   const [ended, setEnded] = useState(false);
+  // 예약까지 마친 상담 - 대화는 그대로 보여 주되 더 이어 가지 않는다.
+  const [booked, setBooked] = useState(false);
+  const closed = ended || booked;
   const [showVisit, setShowVisit] = useState(false);
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
   const [ownerRequested, setOwnerRequested] = useState(false);
@@ -241,7 +247,7 @@ function LiveConsultation({
   // 이번 상담에서 보낸 메시지에 대한 새 답변만 접수 전환을 제안한다.
   const [visitedAfter, setVisitedAfter] = useState<number | null>(null);
   const suggestVisit =
-    !ended &&
+    !closed &&
     !photoTurn &&
     waitingAfter !== null &&
     visitedAfter !== waitingAfter &&
@@ -335,6 +341,19 @@ function LiveConsultation({
     waitingForReply,
   ]);
 
+  useEffect(() => {
+    if (showVisit || ended || booked) return;
+    const controller = new AbortController();
+    isInquiryBooked(inquiryId, inquiryToken, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted && value) setBooked(true);
+      })
+      .catch(() => {
+        // 확인에 실패해도 대화는 막지 않는다. 서버가 예약된 상담 메시지를 거절한다.
+      });
+    return () => controller.abort();
+  }, [booked, ended, inquiryId, inquiryToken, showVisit]);
+
   function addMessages(newMessages: CustomerMessage[]) {
     if (!newMessages.length) return;
     setMessages((current) =>
@@ -390,11 +409,15 @@ function LiveConsultation({
   }, [inquiryId, inquiryToken, expiresAt]);
 
   async function send(input: SendCustomerInput & { ownerOnly?: true }) {
-    const { messageId, aiStatus } = await sendCustomerMessage(
-      inquiryId,
-      inquiryToken,
-      input,
-    );
+    let sent: Awaited<ReturnType<typeof sendCustomerMessage>>;
+    try {
+      sent = await sendCustomerMessage(inquiryId, inquiryToken, input);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "INQUIRY_BOOKED")
+        setBooked(true);
+      throw error;
+    }
+    const { messageId, aiStatus } = sent;
     addMessages([
       {
         id: String(messageId),
@@ -461,7 +484,7 @@ function LiveConsultation({
         }))
       : messages;
   const offerPhoto =
-    !ended &&
+    !closed &&
     photoDemo &&
     photoConsent &&
     !photoIdsKey &&
@@ -489,7 +512,7 @@ function LiveConsultation({
       photoConsent={photoConsent}
       photosEnabled={photoDemo}
       photoRequest={
-        !ended &&
+        !closed &&
         photoDemo &&
         photoConsent &&
         lastAssistantMessage &&
@@ -518,21 +541,23 @@ function LiveConsultation({
       liveNotice={
         ended
           ? "이 상담에 더 이상 접근할 수 없어요. 업체에 문의해 주세요."
-          : callbackRequested
-            ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
-            : ownerRequested
-              ? "사장님에게 직접 상담 요청을 전달했어요."
-              : needsOwnerReview
-                ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
-                : loadFailed
-                  ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
-                  : waitingForReply && slowAfter === waitingAfter
-                    ? photoTurn
-                      ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
-                      : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
-                    : undefined
+          : booked
+            ? BOOKED_NOTICE
+            : callbackRequested
+              ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
+              : ownerRequested
+                ? "사장님에게 직접 상담 요청을 전달했어요."
+                : needsOwnerReview
+                  ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
+                  : loadFailed
+                    ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
+                    : waitingForReply && slowAfter === waitingAfter
+                      ? photoTurn
+                        ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
+                        : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
+                      : undefined
       }
-      onSend={ended ? undefined : send}
+      onSend={closed ? undefined : send}
       phoneActions={
         !ended && !visitDemo ? (
           <CustomerCallback
@@ -549,7 +574,7 @@ function LiveConsultation({
         ) : undefined
       }
       onHandoff={
-        ended || needsOwnerReview
+        closed || needsOwnerReview
           ? undefined
           : async () => {
               await requestCustomerHandoff(inquiryId, inquiryToken);
@@ -557,7 +582,7 @@ function LiveConsultation({
               setWaitingAfter(null);
             }
       }
-      onUpload={!ended && photoConsent ? photoUploader.upload : undefined}
+      onUpload={!closed && photoConsent ? photoUploader.upload : undefined}
       onCancelUpload={
         photoConsent && photoCancel ? photoUploader.cancel : undefined
       }

@@ -467,6 +467,22 @@ export async function isWaitingForOwner(
   return result.status === "OWNER_CHECK";
 }
 
+// 예약까지 마친 상담 - 고객 대화는 닫고 사장님 연락 안내만 보여 준다.
+export async function isInquiryBooked(
+  inquiryId: number,
+  token: string,
+  signal: AbortSignal,
+) {
+  const { path, headers } = inquiryAccess(inquiryId, token);
+  const result = await requestApi<{ inquiryId: number; status: string }>(path, {
+    headers,
+    signal,
+  });
+  if (result?.inquiryId !== inquiryId)
+    throw new Error("Invalid inquiry status");
+  return result.status === "BOOKED";
+}
+
 export async function saveCustomerVisitInfo(
   inquiryId: number,
   token: string,
