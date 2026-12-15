@@ -189,6 +189,51 @@ test("목록은 이름을 가리고, 확인 필요는 서버 이유가 있을 �
   assert.match(safety.note, /안전/);
 });
 
+test("카드 설명은 확인 단계면 사장님이 할 일을, 아니면 보낸 사람과 미리보기를 보여 준다", () => {
+  // 덕구가 고객에게 한 말("사장님께 전달했어요")이 사장님 카드에 그대로 뜨지 않아야 합니다.
+  const handoff = mapListItem(
+    listItem({
+      status: "OWNER_CHECK",
+      ownerCheckReason: "AI_HANDOFF",
+      lastMessage: {
+        sender: "AI",
+        preview: "접수 내용을 사장님께 전달했어요.",
+      },
+    }),
+  );
+  assert.equal(
+    handoff.note,
+    "덕구가 판단하지 못해 넘긴 문의예요. 접수 내용을 확인해 주세요.",
+  );
+  assert.match(
+    mapListItem(
+      listItem({ status: "OWNER_CHECK", ownerCheckReason: "CUSTOMER_REQUEST" }),
+    ).note,
+    /직접 상담/,
+  );
+
+  assert.equal(mapListItem(listItem()).note, "덕구: 사진을 보내 주세요.");
+  assert.equal(
+    mapListItem(
+      listItem({
+        status: "SCHEDULING",
+        handlerMode: "OWNER",
+        lastMessage: { sender: "CUSTOMER", preview: "네 알겠습니다" },
+      }),
+    ).note,
+    "고객: 네 알겠습니다",
+  );
+
+  // 서버가 50자에서 자른 미리보기는 '…'로 끝냅니다.
+  const long = "가".repeat(50);
+  assert.equal(
+    mapListItem(listItem({ lastMessage: { sender: "OWNER", preview: long } }))
+      .note,
+    `나: ${long}…`,
+  );
+  assert.equal(mapListItem(listItem({ lastMessage: null })).note, "");
+});
+
 test("홈은 전화 예약과 완료 상태를 유지하되 취소된 방문은 제외한다", () => {
   const visit = {
     reservationId: 7,
@@ -335,6 +380,26 @@ test("충돌은 미확인으로 표시하고 출처별 근거를 보여 주되 �
   ).summary[0];
   assert.equal(displayValue(confirmed), "린나이");
   assert.equal(confirmed.conflict, undefined);
+});
+
+test("미확인 이유는 서버 코드 대신 한글 문장으로 보여 준다", () => {
+  const reasonOf = (code) =>
+    mapDetail(
+      {
+        ...detail,
+        fields: [field({ fieldKey: "model", unconfirmedReason: code })],
+      },
+      messages,
+    ).summary.find((f) => f.key === "model").reason;
+
+  assert.equal(reasonOf("CUSTOMER_UNSURE"), "고객이 잘 모르겠다고 했어요.");
+  assert.equal(reasonOf("PHOTO_UNREADABLE"), "사진에서 읽지 못했어요.");
+  assert.equal(
+    reasonOf("ASK_LIMIT_REACHED"),
+    "여러 번 물어도 답을 받지 못했어요.",
+  );
+  // 화면이 모르는 새 코드가 와도 영어 코드를 그대로 보여 주지 않는다
+  assert.equal(reasonOf("SOMETHING_NEW"), "아직 확인하지 못했어요.");
 });
 
 test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮긴다", () => {

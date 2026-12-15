@@ -109,6 +109,13 @@
 .intakeRow + .intakeRow {
   border-top: 1px solid var(--border);
 }
+/* 접수함 목록: 문의가 여러 건이면 건마다 구분선을 넣어 한 건씩 나뉘어 보이게 합니다. */
+.inquiryRows {
+  gap: 0;
+}
+.inquiryRows > li + li {
+  border-top: 1px solid var(--border);
+}
 .intakeRow .compareBox {
   flex: 1;
   min-width: 0;
@@ -381,6 +388,14 @@
   text-decoration: none;
 }
 
+/* 접수 상세의 '대화'처럼 눈에 잘 띄어야 하는 머리 버튼 */
+.headerActionOutlined {
+  padding: 6px 14px;
+  border: 1px solid #e3e5e8;
+  border-radius: 999px;
+  background: #fff;
+}
+
 .detailTitle {
   display: flex;
   flex-direction: column;
@@ -565,17 +580,87 @@
 }
 
 /* 고객과 대화 (B04) */
+/* 고객과 대화: 고객 화면의 덕구 소개 줄과 같은 모양 (누가 응대 중인지) */
 .chatStatus {
-  background-image: url("/owner/common/phone.svg");
-  background-size: 22px;
-  background-position: 12px center;
-  background-repeat: no-repeat;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 12px 12px 46px;
-  border-radius: 12px;
-  background-color: #f7f7f8;
+  gap: 8px;
+}
+.persona {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.persona > div {
+  min-width: 0;
+  word-break: keep-all;
+}
+.personaAvatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fff6e6;
+}
+.ownerAvatar {
+  background: #242527;
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+.chatStatus .personaName {
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+/* 머리 전화 버튼과 메뉴 (고객 화면과 같은 모양) */
+.phoneButton {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.phoneButton:is(:hover, :active) {
+  background: #f7f7f8;
+}
+.phoneMenu {
+  inset: 56px max(16px, 50% - 199px) auto auto;
+  margin: 0;
+  padding: 6px;
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgb(36 37 39 / 16%);
+  background: #ffffff;
+  max-width: min(260px, 100% - 32px);
+}
+.phoneMenu a,
+.phoneMenu p {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  word-break: keep-all;
+}
+.phoneMenu p {
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.phoneMenu a:is(:hover, :active) {
+  background: #f7f7f8;
 }
 .chatStatus p {
   margin: 0;

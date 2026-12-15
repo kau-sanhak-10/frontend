@@ -72,7 +72,7 @@ export const OWNER_CHECK_REASON_LABEL: Record<OwnerCheckReason, string> = {
   SAFETY: "안전 확인",
   CUSTOMER_REQUEST: "고객 상담 요청",
   SCHEDULE_CHANGE: "방문시간 변경",
-  AI_HANDOFF: "덕구 판단 확인",
+  AI_HANDOFF: "덕구가 넘긴 문의",
 };
 
 export const STATUS_LABEL: Record<InquiryStatus, string> = {
@@ -133,6 +133,39 @@ export function splitSummary(fields: SummaryField[]): {
   return {
     product: fields.filter((f) => PRODUCT_KEYS.includes(f.key)),
     intake: fields.filter((f) => !PRODUCT_KEYS.includes(f.key)),
+  };
+}
+
+/**
+ * 접수 상세 카드에서 '아직 못 받은 정보'를 한 줄로 묶습니다.
+ * - 근거·충돌·이전 값이 없는 단순 미확인만 묶고, 나머지는 원래 줄로 보여 줍니다.
+ * - 같은 이유끼리 모아서 이유 문장이 반복되지 않게 합니다.
+ */
+export function groupMissing(fields: SummaryField[]): {
+  rows: SummaryField[];
+  missing: {
+    labels: string[];
+    reasons: { reason: string; labels: string[] }[];
+  };
+} {
+  const isSimpleMissing = (f: SummaryField) =>
+    (f.state === "UNCONFIRMED" || f.value === null) &&
+    f.state !== "INTERPRETATION" &&
+    !f.evidence &&
+    !f.conflict?.length &&
+    !f.history?.length;
+
+  const missingFields = fields.filter(isSimpleMissing);
+  const reasons: { reason: string; labels: string[] }[] = [];
+  for (const f of missingFields) {
+    if (!f.reason) continue;
+    const found = reasons.find((r) => r.reason === f.reason);
+    if (found) found.labels.push(f.label);
+    else reasons.push({ reason: f.reason, labels: [f.label] });
+  }
+  return {
+    rows: fields.filter((f) => !isSimpleMissing(f)),
+    missing: { labels: missingFields.map((f) => f.label), reasons },
   };
 }
 

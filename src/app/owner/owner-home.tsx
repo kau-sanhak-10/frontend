@@ -266,28 +266,29 @@ function HomeContent({
             )}
           </section>
 
-          <Link href="/owner/inquiries" className={styles.intakeCard}>
-            <Image
-              src="/owner/common/deokgu-intake.png"
-              width={44}
-              height={48}
-              alt=""
-            />
-            <span className={styles.intakeText}>
-              <span className={styles.intakeTitle}>덕구가 접수 중</span>
-              <span className={styles.intakeNote}>
-                {intakeCount === 0
-                  ? "지금 접수 중인 문의는 없어요"
-                  : `${intakeCount}건 · 사진·증상 확인 중`}
+          {/* 덕구와 대화 중인 문의가 있을 때만 보여 줍니다. 0건 안내는 위 카드와 헷갈려요. */}
+          {intakeCount > 0 && (
+            <Link href="/owner/inquiries" className={styles.intakeCard}>
+              <Image
+                src="/owner/common/deokgu-intake.png"
+                width={44}
+                height={48}
+                alt=""
+              />
+              <span className={styles.intakeText}>
+                <span className={styles.intakeTitle}>덕구가 접수 중</span>
+                <span className={styles.intakeNote}>
+                  {intakeCount}건 · 사진·증상 확인 중
+                </span>
               </span>
-            </span>
-            <Image
-              src="/owner/common/next-18.svg"
-              width={18}
-              height={18}
-              alt=""
-            />
-          </Link>
+              <Image
+                src="/owner/common/next-18.svg"
+                width={18}
+                height={18}
+                alt=""
+              />
+            </Link>
+          )}
         </>
       )}
     </>
@@ -359,7 +360,7 @@ function CheckCard({ inquiry }: { inquiry: InquirySummary }) {
         className={styles.checkCardAction}
         aria-label={`${inquiry.customerLabel} 문의 확인하기`}
       >
-        {isSchedule ? "예약 조율하기" : "접수 열기"}
+        {isSchedule ? "예약 조율하기" : "접수 확인하기"}
       </Link>
     </div>
   );

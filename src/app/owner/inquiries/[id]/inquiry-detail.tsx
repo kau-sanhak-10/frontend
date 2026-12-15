@@ -14,6 +14,7 @@ import {
   SOURCE_LABEL,
   STATUS_LABEL,
   displayValue,
+  groupMissing,
   groupOf,
   needsOwnerCheck,
   splitSummary,
@@ -64,7 +65,7 @@ function DetailBody({
         {result?.ok ? (
           <Link
             href={`/owner/inquiries/${inquiryId}/chat`}
-            className={styles.headerAction}
+            className={`${styles.headerAction} ${styles.headerActionOutlined}`}
           >
             대화
           </Link>
@@ -127,7 +128,7 @@ function DetailContent({
               ? " · 직접 응대 중"
               : null}
           {inquiry.summaryUpdatedAt !== null && (
-            <> · 요약 갱신 {formatClock(inquiry.summaryUpdatedAt)}</>
+            <> · 덕구 정리 {formatClock(inquiry.summaryUpdatedAt)}</>
           )}
         </p>
       </section>
@@ -153,22 +154,14 @@ function DetailContent({
                   <span className={styles.cardTime}>사진 없음</span>
                 )}
               </div>
-              <dl className={styles.fieldList}>
-                {product.map((f) => (
-                  <SummaryRow key={f.key} field={f} photoById={photoById} />
-                ))}
-              </dl>
+              <FieldList fields={product} photoById={photoById} />
             </section>
           ) : null}
 
           {otherFields.length > 0 ? (
             <section className={styles.infoCard}>
               <h3 className={styles.infoCardTitle}>접수 정보</h3>
-              <dl className={styles.fieldList}>
-                {otherFields.map((f) => (
-                  <SummaryRow key={f.key} field={f} photoById={photoById} />
-                ))}
-              </dl>
+              <FieldList fields={otherFields} photoById={photoById} />
             </section>
           ) : null}
         </>
@@ -274,6 +267,38 @@ function DetailContent({
   );
 }
 
+/** 항목 목록. 단순 미확인 항목은 '아직 못 받은 정보' 한 줄로 묶습니다. */
+function FieldList({
+  fields,
+  photoById,
+}: {
+  fields: SummaryField[];
+  photoById: Map<string, InquiryPhoto>;
+}) {
+  const { rows, missing } = groupMissing(fields);
+  const oneReason = missing.reasons.length === 1;
+  return (
+    <dl className={styles.fieldList}>
+      {rows.map((f) => (
+        <SummaryRow key={f.key} field={f} photoById={photoById} />
+      ))}
+      {missing.labels.length > 0 ? (
+        <div className={styles.field}>
+          <dt className={styles.fieldLabel}>아직 못 받은 정보</dt>
+          <dd className={`${styles.fieldValue} ${styles.unconfirmed}`}>
+            {missing.labels.join(" · ")}
+          </dd>
+          {missing.reasons.map(({ reason, labels }) => (
+            <dd key={reason} className={styles.fieldNote}>
+              {oneReason ? reason : `${labels.join("·")}: ${reason}`}
+            </dd>
+          ))}
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
 function SummaryRow({
   field,
   photoById,
@@ -308,8 +333,8 @@ function SummaryRow({
       {field.history?.length ? (
         <dd className={styles.fieldNote}>
           {field.source === "OWNER" && !unconfirmed
-            ? "사장님이 고친 값이에요 · 이전 값:"
-            : "이전 값:"}{" "}
+            ? "사장님이 고친 값이에요 · 고치기 전:"
+            : "처음 받은 값:"}{" "}
           {field.history.at(-1)?.value ?? "미확인"}
         </dd>
       ) : null}
@@ -334,10 +359,10 @@ function SummaryRow({
             <details className={styles.evidence}>
               <summary>
                 {field.evidence.type === "MESSAGE"
-                  ? "고객 메시지"
+                  ? "고객이 한 말 보기"
                   : field.evidence.type === "MANUAL"
-                    ? "매뉴얼 근거"
-                    : "사진 근거"}
+                    ? "매뉴얼 근거 보기"
+                    : "사진 보기"}
               </summary>
               <EvidenceText evidence={field.evidence} photoById={photoById} />
             </details>

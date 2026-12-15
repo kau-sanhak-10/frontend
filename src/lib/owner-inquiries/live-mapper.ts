@@ -192,10 +192,16 @@ export const SERVER_FIELD_KEY: Record<EditableFieldKey, string> = {
   symptom: "symptom",
 };
 
+// 서버가 보내는 미확인 이유 5가지 (백엔드 AiAnalysisStore)
 const UNCONFIRMED_REASON: Record<string, string> = {
   NOT_PROVIDED: "아직 고객이 알려 주지 않았어요.",
   CONFLICT: "서로 다른 값이 있어 확인이 필요해요.",
+  CUSTOMER_UNSURE: "고객이 잘 모르겠다고 했어요.",
+  PHOTO_UNREADABLE: "사진에서 읽지 못했어요.",
+  ASK_LIMIT_REACHED: "여러 번 물어도 답을 받지 못했어요.",
 };
+// 새 이유가 추가돼도 영어 코드가 화면에 나오지 않게 합니다.
+const UNCONFIRMED_FALLBACK = "아직 확인하지 못했어요.";
 
 const time = (iso: string) => Date.parse(iso);
 
@@ -229,6 +235,42 @@ function titleOf(
   return "새 문의";
 }
 
+/** 사장님 확인 단계에서 카드에 보여 줄 '사장님이 할 일' 문장 */
+const OWNER_CHECK_NOTE: Record<OwnerCheckReason, string> = {
+  SAFETY: "안전 신호가 있어 덕구가 접수를 멈췄어요.",
+  AI_HANDOFF: "덕구가 판단하지 못해 넘긴 문의예요. 접수 내용을 확인해 주세요.",
+  REQUIRED_INFO_MISSING:
+    "증상 정보가 부족해요. 접수 내용을 보고 보완해 주세요.",
+  CUSTOMER_REQUEST: "고객이 사장님과 직접 상담을 원해요.",
+  SCHEDULE_CHANGE: "고객이 방문시간 변경을 요청했어요.",
+};
+
+const SENDER_LABEL: Record<string, string> = {
+  CUSTOMER: "고객",
+  AI: "덕구",
+  OWNER: "나",
+};
+
+// 서버는 마지막 메시지를 앞 50자까지만 줍니다. (OwnerInquiryListResponse.PREVIEW_LENGTH)
+const PREVIEW_LENGTH = 50;
+
+/**
+ * 목록·홈 카드 설명
+ * - 사장님 확인 단계: 고객에게 보낸 말 대신 사장님이 할 일을 보여 줍니다.
+ * - 그 밖의 단계: 누가 보낸 말인지 붙이고, 잘린 미리보기는 '…'로 끝냅니다.
+ */
+export function listNote(item: ServerListItem): string {
+  if (item.safetyFlag) return OWNER_CHECK_NOTE.SAFETY;
+  if (item.status === "OWNER_CHECK" && item.ownerCheckReason) {
+    return OWNER_CHECK_NOTE[item.ownerCheckReason];
+  }
+  const preview = item.lastMessage?.preview?.trim();
+  if (!preview) return "";
+  const cut = [...preview].length >= PREVIEW_LENGTH ? `${preview}…` : preview;
+  const sender = SENDER_LABEL[item.lastMessage?.sender ?? ""];
+  return sender ? `${sender}: ${cut}` : cut;
+}
+
 /** 목록 한 건 */
 export function mapListItem(item: ServerListItem): InquirySummary {
   const status = mapStatus(item.status, item.handlerMode);
@@ -241,9 +283,7 @@ export function mapListItem(item: ServerListItem): InquirySummary {
     receivedAt: time(item.createdAt),
     status,
     ownerCheckReason: item.ownerCheckReason ?? undefined,
-    note: item.safetyFlag
-      ? "안전 신호가 있어 덕구가 접수를 멈췄어요."
-      : (item.lastMessage?.preview ?? ""),
+    note: listNote(item),
     // 목록 응답에는 항목별 확인 여부가 없습니다. 상세에서 보여 줍니다.
     unconfirmedLabels: [],
   };
@@ -324,8 +364,7 @@ function mapField(
     required: field.required,
     reason: unconfirmed
       ? field.unconfirmedReason
-        ? (UNCONFIRMED_REASON[field.unconfirmedReason] ??
-          field.unconfirmedReason)
+        ? (UNCONFIRMED_REASON[field.unconfirmedReason] ?? UNCONFIRMED_FALLBACK)
         : undefined
       : undefined,
     evidence:

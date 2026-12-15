@@ -211,13 +211,13 @@ try {
   await page.goto(`${base}/owner/inquiries/14`);
   await page.getByText("사진 없음", { exact: true }).waitFor();
   assert.equal(
-    await page.getByText("이전 값: 귀뚜라미", { exact: true }).count(),
+    await page.getByText("처음 받은 값: 귀뚜라미", { exact: true }).count(),
     1,
     "A customer correction must not be attributed to the owner",
   );
   assert.equal(
     await page
-      .getByText("사장님이 고친 값이에요 · 이전 값: RC-700", { exact: true })
+      .getByText("사장님이 고친 값이에요 · 고치기 전: RC-700", { exact: true })
       .count(),
     1,
   );

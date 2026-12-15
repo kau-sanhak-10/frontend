@@ -107,7 +107,7 @@ function LocationSearch({
   }
   const address = kind === "addresses";
   return (
-    <div aria-busy={busy}>
+    <div className={styles.searchBox} aria-busy={busy}>
       <Field
         id="location-search"
         label={address ? "새 출발지 검색어" : "방문지역 검색어"}
