@@ -196,6 +196,7 @@ function LiveConsultation({
   const [ended, setEnded] = useState(false);
   // 예약까지 마치고 덕구가 응대 중인 상담 - 대화는 그대로 보여 주되 더 이어 가지 않는다.
   const [booked, setBooked] = useState(false);
+  const detailRevision = useRef(0);
   const closed = ended || booked;
   const [showVisit, setShowVisit] = useState(false);
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
@@ -267,18 +268,21 @@ function LiveConsultation({
     async function refreshDetail() {
       if (!document.hidden) {
         try {
+          const revision = detailRevision.current;
           const value = await getCustomerConsultationState(
             inquiryId,
             inquiryToken,
             AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
           );
           if (controller.signal.aborted) return;
-          setConsultationState({ key: detailKey, value });
-          setBooked(value.booked);
-          setOwnerRequested(value.handoffType !== null);
-          setCallbackRequested(value.handoffType === "CALLBACK");
-          if (value.handlerMode === "OWNER" || value.waitingForOwner)
-            setWaitingAfter(null);
+          if (revision === detailRevision.current) {
+            setConsultationState({ key: detailKey, value });
+            setBooked(value.booked);
+            setOwnerRequested(value.handoffType !== null);
+            setCallbackRequested(value.handoffType === "CALLBACK");
+            if (value.handlerMode === "OWNER" || value.waitingForOwner)
+              setWaitingAfter(null);
+          }
         } catch {
           // 일시적인 조회 실패로 응대자를 바꾸거나 메시지 수신을 막지 않는다.
         }
@@ -383,8 +387,11 @@ function LiveConsultation({
     try {
       sent = await sendCustomerMessage(inquiryId, inquiryToken, input);
     } catch (error) {
-      if (error instanceof ApiError && error.code === "INQUIRY_BOOKED")
+      if (error instanceof ApiError && error.code === "INQUIRY_BOOKED") {
+        // 거절 전에 시작한 조회로 입력창이 다시 열리지 않도록 한다.
+        detailRevision.current += 1;
         setBooked(true);
+      }
       throw error;
     }
     const { messageId, aiStatus } = sent;
