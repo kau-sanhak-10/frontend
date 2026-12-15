@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  autoBookingRate,
   loadAiCases,
   loadCurrentRules,
   loadFailedJobs,
@@ -13,6 +14,26 @@ import {
   reviewableCorrectionRef,
   saveAiCase,
 } from "../src/lib/admin/operations-api.ts";
+
+test("자동예약률은 신규 문의 기준으로 계산하고 0건과 미집계를 구분한다", () => {
+  assert.equal(
+    autoBookingRate({ inquiries: 3, autoBookedInquiries: 2 }),
+    "66.7% (2/3건)",
+  );
+  assert.equal(
+    autoBookingRate({ inquiries: 4, autoBookedInquiries: 0 }),
+    "0.0% (0/4건)",
+  );
+  assert.equal(
+    autoBookingRate({ inquiries: 0, autoBookedInquiries: 0 }),
+    "신규 문의 없음",
+  );
+  assert.equal(autoBookingRate({ inquiries: 4 }), "미집계");
+  assert.equal(
+    autoBookingRate({ inquiries: 1, autoBookedInquiries: 2 }),
+    "미집계",
+  );
+});
 
 test("운영 API는 실제 세션만 쓰고 0건·조회 실패·재발송 실패를 구분한다", async (t) => {
   const oldBase = process.env.NEXT_PUBLIC_API_BASE_URL;

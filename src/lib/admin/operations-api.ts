@@ -49,27 +49,37 @@ type IntegrationStatus = {
 };
 
 type Tokens = { input: number; output: number };
+type AiUsage = {
+  calls: number;
+  firstCalls: number;
+  retries: number;
+  failed: number;
+  timeout: number;
+  invalidOutput: number;
+  stale: number;
+  firstCallTokens: Tokens;
+  retryTokens: Tokens;
+  retryLatencyMs: number;
+  avgLatencyMs: number;
+  maxLatencyMs: number;
+};
 export type Usage = {
   inquiries: number;
   reservations: number;
-  ai: {
-    calls: number;
-    firstCalls: number;
-    retries: number;
-    failed: number;
-    timeout: number;
-    invalidOutput: number;
-    stale: number;
-    firstCallTokens: Tokens;
-    retryTokens: Tokens;
-    retryLatencyMs: number;
-    avgLatencyMs: number;
-    maxLatencyMs: number;
-  };
+  confirmedReservations?: number;
+  completedReservations?: number;
+  canceledReservations?: number;
+  handoffInquiries?: number;
+  ownerInterventions?: number;
+  followUpInquiries?: number;
+  autoBookedInquiries?: number;
+  ai: AiUsage;
+  aiByStage?: Partial<Record<"EXTRACT" | "DECIDE" | "SUMMARY", AiUsage>>;
 };
 type UsageStats = {
   from: string;
   to: string;
+  observedAt?: string;
   total: Usage;
   owners: { ownerId: number; businessName: string; usage: Usage }[];
 };
@@ -253,6 +263,23 @@ export async function retryNotification(
   )
     throw new Error("재처리 결과를 확인하지 못했어요.");
   return result;
+}
+
+export function autoBookingRate({
+  inquiries,
+  autoBookedInquiries: booked,
+}: Pick<Usage, "inquiries" | "autoBookedInquiries">) {
+  if (
+    !Number.isSafeInteger(inquiries) ||
+    inquiries < 0 ||
+    booked === undefined ||
+    !Number.isSafeInteger(booked) ||
+    booked < 0 ||
+    booked > inquiries
+  )
+    return "미집계";
+  if (inquiries === 0) return "신규 문의 없음";
+  return `${((100 * booked) / inquiries).toFixed(1)}% (${booked}/${inquiries}건)`;
 }
 
 export function loadUsageStats(
