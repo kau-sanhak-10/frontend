@@ -33,10 +33,17 @@
   align-items: center;
   gap: 8px;
 }
+.shell:has(> .persona) > header {
+  border-bottom: 0;
+}
 .persona {
   flex: none;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--line);
+  z-index: 1;
+  margin: 4px 12px 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(36 37 39 / 10%);
 }
 .persona strong {
   display: block;
