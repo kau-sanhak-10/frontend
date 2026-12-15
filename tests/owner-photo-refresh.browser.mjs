@@ -76,6 +76,7 @@ try {
     { expiresAt },
   );
   let hasPhoto = false;
+  let handlerMode = "AI";
   let failRead = false;
   let detailReads = 0;
   let photoReads = 0;
@@ -141,7 +142,7 @@ try {
       return reply({
         inquiryId: 14,
         status: "COLLECTING",
-        handlerMode: "AI",
+        handlerMode,
         safetyFlag: false,
         ownerCheckReason: null,
         version: 1,
@@ -276,14 +277,25 @@ try {
     .getByRole("heading", { name: "고객과 대화", exact: true })
     .waitFor();
   await page.getByText("온수가 안 나와요", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 320, height: 480 });
+  const profile = page.locator('main > [role="status"]');
+  await profile.getByText("덕구가 응대 중").waitFor();
+  const top = await profile.boundingBox();
   assert.equal(
     await page.getByAltText("고객 사진 1", { exact: true }).count(),
     0,
   );
+  handlerMode = "OWNER";
   hasPhoto = true;
   await page
     .getByAltText("고객 사진 1", { exact: true })
     .waitFor({ timeout: 12_000 });
+  await profile.getByText("사장님이 응대 중").waitFor();
+  const feed = page.getByRole("list", { name: "대화 내용" }).locator("..");
+  await feed.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  assert.ok(await feed.evaluate((el) => el.scrollTop > 0));
+  assert.deepEqual(await profile.boundingBox(), top);
+  await page.screenshot({ path: path.join(output, "owner-chat-scrolled.png") });
   await page.goto(base);
   const readsBeforeUnmountWait = detailReads;
   await delay(5500);
