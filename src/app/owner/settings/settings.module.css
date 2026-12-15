@@ -193,3 +193,11 @@
     transition: background-color 140ms ease-out;
   }
 }
+
+/* 출발지·방문지역 검색: 입력칸 포커스 테두리와 검색 버튼이 겹치지 않게 간격을 둡니다. */
+.searchBox {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}

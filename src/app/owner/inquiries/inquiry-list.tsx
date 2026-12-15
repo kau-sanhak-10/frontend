@@ -209,7 +209,7 @@ function InquiryTabs({
                   <h2 className={auth.sectionTitle}>{title}</h2>
                   <span className={styles.groupCount}>{items.length}건</span>
                 </div>
-                <ul className={styles.cardList}>
+                <ul className={`${styles.cardList} ${styles.inquiryRows}`}>
                   {items
                     .slice(0, collapsed ? 1 : items.length)
                     .map((inquiry) => (

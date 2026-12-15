@@ -2,7 +2,9 @@
 
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 
+import Image from "next/image";
 import Link from "next/link";
+import { useId } from "react";
 import { OwnerGate } from "../../../_components/owner-gate";
 import {
   OwnerPhoto,
@@ -22,7 +24,13 @@ const SENDER_LABEL = { CUSTOMER: "고객", DUKGU: "덕구", OWNER: "사장님" }
 export function InquiryChatView({ inquiryId }: { inquiryId: string }) {
   return (
     <OwnerGate screenName="고객과 대화">
-      {({ source }) => <ChatBody source={source} inquiryId={inquiryId} />}
+      {({ source, session }) => (
+        <ChatBody
+          source={source}
+          inquiryId={inquiryId}
+          businessName={session.businessName}
+        />
+      )}
     </OwnerGate>
   );
 }
@@ -30,9 +38,11 @@ export function InquiryChatView({ inquiryId }: { inquiryId: string }) {
 function ChatBody({
   source,
   inquiryId,
+  businessName,
 }: {
   source: InquirySource;
   inquiryId: string;
+  businessName: string;
 }) {
   const { result, loadedAt, reload, refresh } = useInquiryDetail(
     source,
@@ -58,6 +68,7 @@ function ChatBody({
             접수
           </Link>
         ) : null}
+        {result?.ok ? <PhoneMenu inquiry={result.data} /> : null}
       </header>
 
       {result === null ? (
@@ -66,7 +77,7 @@ function ChatBody({
         <DetailError code={result.code} onRetry={() => void reload()} />
       ) : (
         <PhotoRefreshContext.Provider value={() => void refresh()}>
-          <ChatStatus inquiry={result.data} />
+          <ChatStatus inquiry={result.data} businessName={businessName} />
           <MessageList inquiry={result.data} now={loadedAt} />
           <HandlingPanel
             source={source}
@@ -80,30 +91,89 @@ function ChatBody({
   );
 }
 
-/** 지금 누가 응대하는지와 고객의 사람 응대 요청 (B-15·C-10) */
-function ChatStatus({ inquiry }: { inquiry: InquiryDetail }) {
+/**
+ * 머리의 전화 버튼. 고객 화면(덕구와 상담)과 같은 자리·모양으로 둡니다.
+ * 고객 번호는 고객이 전화 회신을 요청했을 때만 받아요.
+ */
+function PhoneMenu({ inquiry }: { inquiry: InquiryDetail }) {
+  const menuId = useId();
+  const phone =
+    inquiry.activeHandoff?.type === "CALLBACK"
+      ? inquiry.activeHandoff.phone
+      : undefined;
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.phoneButton}
+        aria-label="전화 메뉴"
+        popoverTarget={menuId}
+      >
+        <Image src="/owner/common/phone.svg" width={22} height={22} alt="" />
+      </button>
+      <div id={menuId} className={styles.phoneMenu} popover="auto">
+        {phone ? (
+          <a href={`tel:${phone}`}>고객에게 전화하기 · {phone}</a>
+        ) : (
+          <p>고객이 전화 회신을 요청하면 여기서 바로 전화할 수 있어요.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * 지금 누가 응대하는지 (B-15·C-10)
+ * 고객 화면의 '덕구 · ○○업체 AI 접수 도우미' 줄과 같은 모양으로,
+ * 사장님이 직접 응대하면 덕구 대신 사장님으로 바뀝니다.
+ */
+function ChatStatus({
+  inquiry,
+  businessName,
+}: {
+  inquiry: InquiryDetail;
+  businessName: string;
+}) {
   const handoff = inquiry.activeHandoff;
-  const title = inquiry.closed
+  const byOwner = !inquiry.closed && inquiry.handler === "OWNER";
+  const name = inquiry.closed
     ? "종료된 문의"
-    : inquiry.handler === "OWNER"
-      ? "사장님이 직접 응대 중"
+    : byOwner
+      ? "사장님이 응대 중"
       : inquiry.status === "OWNER_CHECK"
-        ? "사장님 확인 필요"
+        ? "덕구가 접수를 멈췄어요"
         : "덕구가 응대 중";
-  const note = inquiry.closed
+  const caption = inquiry.closed
     ? "덕구 응대를 멈췄어요. 대화 기록은 그대로 남아 있어요."
-    : inquiry.handler === "OWNER"
-      ? "덕구의 자동 답변과 자동 예약은 멈춰 있어요."
+    : byOwner
+      ? `${businessName} · 덕구 자동 답변·자동 예약은 멈춰 있어요.`
       : inquiry.status === "OWNER_CHECK"
-        ? "덕구가 접수를 잠시 멈췄어요."
-        : null;
+        ? "사장님 확인이 필요해요."
+        : `${businessName} AI 접수 도우미`;
 
   return (
     <section className={styles.chatStatus} aria-live="polite">
-      <p className={styles.cardTitle}>
-        {inquiry.customerLabel} · {title}
-      </p>
-      {note && <p className={styles.cardNote}>{note}</p>}
+      <div className={styles.persona}>
+        <span
+          className={`${styles.personaAvatar} ${byOwner ? styles.ownerAvatar : ""}`}
+          aria-hidden="true"
+        >
+          {byOwner ? (
+            "사장님"
+          ) : (
+            <Image
+              src="/owner/common/deokgu-intake.png"
+              width={27}
+              height={30}
+              alt=""
+            />
+          )}
+        </span>
+        <div>
+          <p className={styles.personaName}>{name}</p>
+          <p className={styles.cardNote}>{caption}</p>
+        </div>
+      </div>
       {handoff ? (
         <p className={styles.handoffNote}>
           {handoff.type === "CALLBACK" ? (
