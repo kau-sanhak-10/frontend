@@ -355,17 +355,17 @@ function mapOfficialErrorCode(
     (info.description != null && typeof info.description !== "string") ||
     !Number.isInteger(page) ||
     page < 1 ||
-    typeof sourceUrl !== "string"
+    typeof sourceUrl !== "string" ||
+    !/^https:\/\//i.test(sourceUrl)
   )
     return unknown;
   try {
     const url = new URL(sourceUrl);
-    if (url.protocol !== "https:" || url.username || url.password)
-      return unknown;
+    if (url.username || url.password) return unknown;
+    return { ...info, manual: { ...info.manual, sourceUrl: url.href } };
   } catch {
     return unknown;
   }
-  return info;
 }
 
 function mapField(

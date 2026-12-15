@@ -440,6 +440,10 @@ test("공식 설명은 오류코드의 사진과 별개이며 매칭 실패나 �
     null,
     { status: "UNCONFIRMED", reason: "LOOKUP_FAILED" },
     { ...matched, manual: null },
+    {
+      ...matched,
+      manual: { ...manual, sourceUrl: "https:krb.co.kr/download" },
+    },
     { ...matched, manual: { ...manual, sourceUrl: "javascript:alert(1)" } },
   ]) {
     const inquiry = mapped(info);
