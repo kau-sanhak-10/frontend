@@ -78,13 +78,16 @@ function ChatBody({
       ) : (
         <PhotoRefreshContext.Provider value={() => void refresh()}>
           <ChatStatus inquiry={result.data} businessName={businessName} />
-          <MessageList inquiry={result.data} now={loadedAt} />
-          <HandlingPanel
-            source={source}
-            inquiry={result.data}
-            now={loadedAt}
-            refresh={refresh}
-          />
+          <div className={styles.chatFeed}>
+            <HandoffNote inquiry={result.data} />
+            <MessageList inquiry={result.data} now={loadedAt} />
+            <HandlingPanel
+              source={source}
+              inquiry={result.data}
+              now={loadedAt}
+              refresh={refresh}
+            />
+          </div>
         </PhotoRefreshContext.Provider>
       )}
     </main>
@@ -134,7 +137,6 @@ function ChatStatus({
   inquiry: InquiryDetail;
   businessName: string;
 }) {
-  const handoff = inquiry.activeHandoff;
   const byOwner = !inquiry.closed && inquiry.handler === "OWNER";
   const name = inquiry.closed
     ? "종료된 문의"
@@ -144,58 +146,57 @@ function ChatStatus({
         ? "덕구가 접수를 멈췄어요"
         : "덕구가 응대 중";
   const caption = inquiry.closed
-    ? "덕구 응대를 멈췄어요. 대화 기록은 그대로 남아 있어요."
+    ? "대화 기록은 그대로 남아 있어요."
     : byOwner
-      ? `${businessName} · 덕구 자동 답변·자동 예약은 멈춰 있어요.`
+      ? "덕구의 자동 답변·예약이 멈춰 있어요."
       : inquiry.status === "OWNER_CHECK"
         ? "사장님 확인이 필요해요."
         : `${businessName} AI 접수 도우미`;
 
   return (
-    <section className={styles.chatStatus} aria-live="polite">
-      <div className={styles.persona}>
-        <span
-          className={`${styles.personaAvatar} ${byOwner ? styles.ownerAvatar : ""}`}
-          aria-hidden="true"
-        >
-          {byOwner ? (
-            "사장님"
-          ) : (
-            <Image
-              src="/owner/common/deokgu-intake.png"
-              width={27}
-              height={30}
-              alt=""
-            />
-          )}
-        </span>
-        <div>
-          <p className={styles.personaName}>{name}</p>
-          <p className={styles.cardNote}>{caption}</p>
-        </div>
+    <div className={styles.persona} role="status">
+      <span className={styles.personaAvatar}>
+        {byOwner ? (
+          <Image
+            src="/owner/common/shop-active.svg"
+            width={23}
+            height={23}
+            alt=""
+          />
+        ) : (
+          <Image src="/customer/deokgu.png" width={27} height={34} alt="" />
+        )}
+      </span>
+      <div>
+        <strong>{name}</strong>
+        <p className={styles.cardNote}>{caption}</p>
       </div>
-      {handoff ? (
-        <p className={styles.handoffNote}>
-          {handoff.type === "CALLBACK" ? (
-            <>
-              고객이 전화 회신을 요청했어요
-              {handoff.name ? ` · ${handoff.name}` : ""}
-              {handoff.phone ? (
-                <>
-                  {" · "}
-                  <a href={`tel:${handoff.phone}`}>{handoff.phone}</a>
-                </>
-              ) : null}
-            </>
-          ) : handoff.status === "WAITING" ? (
-            "고객이 사장님과 직접 상담을 요청했어요."
-          ) : (
-            "고객의 직접 상담 요청을 처리하고 있어요."
-          )}
-        </p>
-      ) : null}
-    </section>
+    </div>
   );
+}
+
+function HandoffNote({ inquiry }: { inquiry: InquiryDetail }) {
+  const handoff = inquiry.activeHandoff;
+  return handoff ? (
+    <p className={styles.handoffNote} role="status">
+      {handoff.type === "CALLBACK" ? (
+        <>
+          고객이 전화 회신을 요청했어요
+          {handoff.name ? ` · ${handoff.name}` : ""}
+          {handoff.phone ? (
+            <>
+              {" · "}
+              <a href={`tel:${handoff.phone}`}>{handoff.phone}</a>
+            </>
+          ) : null}
+        </>
+      ) : handoff.status === "WAITING" ? (
+        "고객이 사장님과 직접 상담을 요청했어요."
+      ) : (
+        "고객의 직접 상담 요청을 처리하고 있어요."
+      )}
+    </p>
+  ) : null;
 }
 
 function MessageList({
