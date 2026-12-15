@@ -320,7 +320,7 @@ try {
   assert.match(unverified, /^\d+$/);
   await page.reload();
   await click("내 문의");
-  await click("기존 상담 이어가기");
+  await click("문의로 가기");
   await page.getByLabel("휴대전화번호").fill(phone);
   attempt = otpCodes().length;
   await click("인증번호 받기");
@@ -453,7 +453,7 @@ try {
   const recoveryTab = await isolatedPage();
   await recoveryTab.goto(`${base}/customer/${link}`);
   await click("내 문의", recoveryTab);
-  await click("기존 상담 이어가기", recoveryTab);
+  await click("문의로 가기", recoveryTab);
   await recoveryTab.getByLabel("휴대전화번호").fill(intermediate);
   const recoveryOtpBefore = otpCodes(intermediate).length;
   await click("인증번호 받기", recoveryTab);

@@ -10,7 +10,6 @@ import {
   getCustomerMessagePhotos,
   getCustomerMessages,
   isIntakeLinkToken,
-  isWaitingForOwner,
   requestCustomerHandoff,
   sendCustomerMessage,
 } from "@/lib/customer-api";
@@ -34,6 +33,8 @@ const emptyBusiness: IntakeBusiness = {
   termsVersion: "",
   workTypes: [],
 };
+const BOOKED_NOTICE =
+  "예약이 확정됐어요. 사장님이 채팅을 시작하면 여기서 답장할 수 있어요.";
 type Inquiry = Awaited<ReturnType<typeof createCustomerInquiry>> & {
   photoConsent: boolean;
 };
@@ -193,11 +194,14 @@ function LiveConsultation({
   const messages = history.filter((message) => !message.ownerOnly);
   const [loadFailed, setLoadFailed] = useState(false);
   const [ended, setEnded] = useState(false);
+  // 예약까지 마치고 덕구가 응대 중인 상담 - 대화는 그대로 보여 주되 더 이어 가지 않는다.
+  const [booked, setBooked] = useState(false);
+  const detailRevision = useRef(0);
+  const closed = ended || booked;
   const [showVisit, setShowVisit] = useState(false);
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
   const [ownerRequested, setOwnerRequested] = useState(false);
   const [callbackRequested, setCallbackRequested] = useState(false);
-  const [ownerWillReview, setOwnerWillReview] = useState(false);
   const [waitingAfter, setWaitingAfter] = useState<number | null>(null);
   const [slowAfter, setSlowAfter] = useState<number | null>(null);
   const [consultationState, setConsultationState] = useState<{
@@ -215,8 +219,8 @@ function LiveConsultation({
           .slice(0, 10)
           .join(",")
       : "";
-  const lastAssistantMessage = messages.findLast(
-    (message) => message.role === "AI",
+  const lastReply = messages.findLast(
+    (message) => message.role === "AI" || message.role === "OWNER",
   );
   const lastCustomerMessage = messages.findLast(
     (message) => message.role === "CUSTOMER",
@@ -224,57 +228,81 @@ function LiveConsultation({
   const photoTurn =
     photoDemo && photoConsent && !!lastCustomerMessage?.photoIds?.length;
   const guidanceId =
-    lastAssistantMessage &&
-    Number(lastAssistantMessage.id) > Number(lastCustomerMessage?.id ?? 0)
-      ? lastAssistantMessage.id
+    lastReply?.role === "AI" && messages.at(-1) === lastReply
+      ? lastReply.id
       : "";
   const detailKey =
-    ownerRequested || ownerWillReview
-      ? `owner-${callbackRequested}`
-      : guidanceId ||
-        (photoTurn && waitingAfter === null
-          ? `photo-${lastCustomerMessage.id}`
-          : "");
+    waitingAfter === null ? (messages.at(-1)?.id ?? "") : (lastReply?.id ?? "");
   const currentDetail =
     consultationState?.key === detailKey ? consultationState.value : undefined;
-  const needsOwnerReview = ownerWillReview || currentDetail?.waitingForOwner;
+  const byOwner = consultationState?.value.handlerMode === "OWNER";
+  const needsOwnerReview =
+    !byOwner && (ownerRequested || consultationState?.value.waitingForOwner);
   // 이번 상담에서 보낸 메시지에 대한 새 답변만 접수 전환을 제안한다.
   const [visitedAfter, setVisitedAfter] = useState<number | null>(null);
   const suggestVisit =
-    !ended &&
+    !closed &&
     !photoTurn &&
     waitingAfter !== null &&
     visitedAfter !== waitingAfter &&
     Number(guidanceId) > waitingAfter &&
-    !ownerRequested &&
+    !byOwner &&
     !needsOwnerReview &&
     currentDetail?.readyForVisit === true;
   const waitingForReply =
     waitingAfter !== null &&
-    !ownerWillReview &&
+    !closed &&
+    !byOwner &&
+    !needsOwnerReview &&
     !messages.some(
       (message) =>
         (message.role === "AI" || message.role === "OWNER") &&
         Number(message.id) > waitingAfter,
     );
 
+  // 메시지가 없어도 사장님이 직접 응대를 시작하거나 덕구에게 다시 맡길 수 있다.
   useEffect(() => {
-    if (!detailKey || ended) return;
+    if (showVisit || ended) return;
     const controller = new AbortController();
-    void getCustomerConsultationState(
-      inquiryId,
-      inquiryToken,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-    )
-      .then((value) => {
-        if (!controller.signal.aborted)
-          setConsultationState({ key: detailKey, value });
-      })
-      .catch(() => {
-        // The chat remains usable if optional presentation data is unavailable.
-      });
-    return () => controller.abort();
-  }, [detailKey, ended, inquiryId, inquiryToken]);
+    let timer: ReturnType<typeof setTimeout>;
+    async function refreshDetail() {
+      if (!document.hidden) {
+        try {
+          const revision = detailRevision.current;
+          const value = await getCustomerConsultationState(
+            inquiryId,
+            inquiryToken,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+          );
+          if (controller.signal.aborted) return;
+          if (revision === detailRevision.current) {
+            setConsultationState({ key: detailKey, value });
+            setBooked(value.booked);
+            setOwnerRequested(value.handoffType !== null);
+            setCallbackRequested(value.handoffType === "CALLBACK");
+            if (value.handlerMode === "OWNER" || value.waitingForOwner)
+              setWaitingAfter(null);
+          }
+        } catch {
+          // 일시적인 조회 실패로 응대자를 바꾸거나 메시지 수신을 막지 않는다.
+        }
+      }
+      if (!controller.signal.aborted) timer = setTimeout(refreshDetail, 4000);
+    }
+    void refreshDetail();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [
+    detailKey,
+    ended,
+    inquiryId,
+    inquiryToken,
+    showVisit,
+    ownerRequested,
+    callbackRequested,
+  ]);
 
   useEffect(() => {
     if (!photoIdsKey || ended) return;
@@ -299,41 +327,6 @@ function LiveConsultation({
     const timer = setTimeout(() => setSlowAfter(waitingAfter), 12_000);
     return () => clearTimeout(timer);
   }, [ended, waitingAfter, waitingForReply]);
-
-  useEffect(() => {
-    if (!waitingForReply || ended || slowAfter !== waitingAfter) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function checkHandoff() {
-      try {
-        const handedOff = await isWaitingForOwner(
-          inquiryId,
-          inquiryToken,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-        );
-        if (controller.signal.aborted) return;
-        if (handedOff) {
-          setOwnerWillReview(true);
-          return;
-        }
-      } catch {
-        // 메시지 조회와 독립적이다. 잠깐 실패해도 대화나 전송은 막지 않는다.
-      }
-      if (!controller.signal.aborted) timer = setTimeout(checkHandoff, 4000);
-    }
-    void checkHandoff();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [
-    ended,
-    inquiryId,
-    inquiryToken,
-    slowAfter,
-    waitingAfter,
-    waitingForReply,
-  ]);
 
   function addMessages(newMessages: CustomerMessage[]) {
     if (!newMessages.length) return;
@@ -390,11 +383,18 @@ function LiveConsultation({
   }, [inquiryId, inquiryToken, expiresAt]);
 
   async function send(input: SendCustomerInput & { ownerOnly?: true }) {
-    const { messageId, aiStatus } = await sendCustomerMessage(
-      inquiryId,
-      inquiryToken,
-      input,
-    );
+    let sent: Awaited<ReturnType<typeof sendCustomerMessage>>;
+    try {
+      sent = await sendCustomerMessage(inquiryId, inquiryToken, input);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "INQUIRY_BOOKED") {
+        // 거절 전에 시작한 조회로 입력창이 다시 열리지 않도록 한다.
+        detailRevision.current += 1;
+        setBooked(true);
+      }
+      throw error;
+    }
+    const { messageId, aiStatus } = sent;
     addMessages([
       {
         id: String(messageId),
@@ -405,8 +405,6 @@ function LiveConsultation({
       },
     ]);
     if (input.ownerOnly) return;
-    if (aiStatus === "PROCESSING") setOwnerWillReview(false);
-    else if (needsOwnerReview) setOwnerWillReview(true);
     setWaitingAfter(aiStatus === "PROCESSING" ? messageId : null);
   }
 
@@ -461,15 +459,15 @@ function LiveConsultation({
         }))
       : messages;
   const offerPhoto =
-    !ended &&
+    !closed &&
     photoDemo &&
     photoConsent &&
     !photoIdsKey &&
-    !ownerRequested &&
+    !byOwner &&
     !needsOwnerReview &&
     currentDetail?.askingForInfo &&
-    /난방|온수|전원|누수/.test(lastAssistantMessage?.content ?? "") &&
-    messages.at(-1)?.id === guidanceId &&
+    guidanceId &&
+    /난방|온수|전원|누수/.test(lastReply?.content ?? "") &&
     messages.filter((m) => m.role === "CUSTOMER").length === 1;
   if (offerPhoto) {
     chatMessages.push({
@@ -485,18 +483,19 @@ function LiveConsultation({
       businessName={business.name}
       messages={chatMessages}
       fields={[]}
-      handler={ownerRequested || needsOwnerReview ? "OWNER" : "AI"}
+      handler={byOwner ? "OWNER" : needsOwnerReview ? "WAITING" : "AI"}
       photoConsent={photoConsent}
       photosEnabled={photoDemo}
       photoRequest={
-        !ended &&
+        !closed &&
         photoDemo &&
         photoConsent &&
-        lastAssistantMessage &&
+        guidanceId &&
+        lastReply &&
         currentDetail?.requestsPhoto
           ? {
-              reason: lastAssistantMessage.content,
-              label: /모델명|라벨/.test(lastAssistantMessage.content),
+              reason: lastReply.content,
+              label: /모델명|라벨/.test(lastReply.content),
             }
           : undefined
       }
@@ -518,21 +517,23 @@ function LiveConsultation({
       liveNotice={
         ended
           ? "이 상담에 더 이상 접근할 수 없어요. 업체에 문의해 주세요."
-          : callbackRequested
-            ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
-            : ownerRequested
-              ? "사장님에게 직접 상담 요청을 전달했어요."
-              : needsOwnerReview
-                ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
-                : loadFailed
-                  ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
-                  : waitingForReply && slowAfter === waitingAfter
-                    ? photoTurn
-                      ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
-                      : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
-                    : undefined
+          : booked
+            ? BOOKED_NOTICE
+            : callbackRequested
+              ? "사장님에게 전화 회신을 요청했어요. 이 화면에서 상담을 계속 확인할 수 있어요."
+              : ownerRequested && !byOwner
+                ? "사장님에게 직접 상담 요청을 전달했어요."
+                : needsOwnerReview
+                  ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
+                  : loadFailed
+                    ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
+                    : waitingForReply && slowAfter === waitingAfter
+                      ? photoTurn
+                        ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
+                        : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
+                      : undefined
       }
-      onSend={ended ? undefined : send}
+      onSend={closed ? undefined : send}
       phoneActions={
         !ended && !visitDemo ? (
           <CustomerCallback
@@ -549,7 +550,7 @@ function LiveConsultation({
         ) : undefined
       }
       onHandoff={
-        ended || needsOwnerReview
+        closed || byOwner || needsOwnerReview
           ? undefined
           : async () => {
               await requestCustomerHandoff(inquiryId, inquiryToken);
@@ -557,7 +558,7 @@ function LiveConsultation({
               setWaitingAfter(null);
             }
       }
-      onUpload={!ended && photoConsent ? photoUploader.upload : undefined}
+      onUpload={!closed && photoConsent ? photoUploader.upload : undefined}
       onCancelUpload={
         photoConsent && photoCancel ? photoUploader.cancel : undefined
       }

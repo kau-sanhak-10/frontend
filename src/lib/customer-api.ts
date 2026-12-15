@@ -66,7 +66,7 @@ async function readInquiry(
     phoneVerified?: unknown;
     consents?: unknown;
     reservation?: { reservationId?: unknown } | null;
-    handoff?: { createdAt?: unknown } | null;
+    handoff?: { createdAt?: unknown; requestType?: unknown } | null;
     createdAt?: unknown;
   }>(path, options);
   if (
@@ -86,7 +86,18 @@ export async function getCustomerConsultationState(
   const { path, headers } = inquiryAccess(inquiryId, token);
   const data = await readInquiry(path, inquiryId, { headers, signal });
   const requestedAt = data.handoff?.createdAt ?? data.createdAt;
+  if (typeof data.status !== "string" || !data.status)
+    throw new Error("Invalid inquiry status");
+  if (data.handlerMode !== "AI" && data.handlerMode !== "OWNER")
+    throw new Error("Invalid inquiry handler");
+  const requestType = data.handoff?.requestType;
   return {
+    handlerMode: data.handlerMode,
+    handoffType:
+      requestType === "CALLBACK" || requestType === "DIRECT_CHAT"
+        ? requestType
+        : null,
+    booked: data.status === "BOOKED" && data.handlerMode === "AI",
     askingForInfo:
       data.status === "COLLECTING" &&
       data.handlerMode === "AI" &&
@@ -440,31 +451,6 @@ export async function getCustomerVisitSnapshot(
       lng: visit.lng,
     },
   };
-}
-
-export async function isWaitingForOwner(
-  inquiryId: number,
-  token: string,
-  signal: AbortSignal,
-) {
-  const { path, headers } = inquiryAccess(inquiryId, token);
-  const result = await requestApi<{ inquiryId: number; status: string }>(path, {
-    headers,
-    signal,
-  });
-  if (
-    result?.inquiryId !== inquiryId ||
-    ![
-      "COLLECTING",
-      "SCHEDULING",
-      "OWNER_CHECK",
-      "BOOKED",
-      "UNSERVICEABLE",
-      "CLOSED",
-    ].includes(result.status)
-  )
-    throw new Error("Invalid inquiry status");
-  return result.status === "OWNER_CHECK";
 }
 
 export async function saveCustomerVisitInfo(

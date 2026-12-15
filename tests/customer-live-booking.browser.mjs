@@ -26,6 +26,9 @@ let purpose,
   mismatch = true;
 let version = 3;
 let ownerReview = false;
+let ownerHandling = false;
+let requestPicture = false;
+let delayDetail;
 let autoHandoff = false;
 let intakeComplete = false;
 let autoVisit = false;
@@ -389,6 +392,13 @@ await page.route(`${api}/**`, async (route) => {
       hasMore: false,
     });
   }
+  if (
+    path.endsWith("/messages") &&
+    method === "POST" &&
+    booked &&
+    !ownerHandling
+  )
+    return respond(null, 409, "INQUIRY_BOOKED");
   if (path.endsWith("/messages"))
     return method === "POST"
       ? respond({ messageId: 3, aiStatus: "NONE", deliveryStatus: "SENT" }, 201)
@@ -457,8 +467,8 @@ await page.route(`${api}/**`, async (route) => {
     if (keys.length === 1) return route.abort();
     return respond(confirmed);
   }
-  if (path.endsWith("/inquiries/10"))
-    return respond({
+  if (path.endsWith("/inquiries/10")) {
+    const detail = {
       inquiryId: 10,
       version,
       status: ownerReview
@@ -468,19 +478,28 @@ await page.route(`${api}/**`, async (route) => {
           : collecting
             ? "COLLECTING"
             : "SCHEDULING",
-      handlerMode: ownerReview && !intakeComplete ? "OWNER" : "AI",
-      nextAction: intakeComplete
-        ? "COMPLETE"
-        : ownerReview || booked
-          ? null
-          : collecting
-            ? "ASK_MORE_INFO"
-            : "CHECK_SCHEDULE",
+      handlerMode: ownerHandling || delayDetail ? "OWNER" : "AI",
+      handoff:
+        token === "Bearer inq_restored" && sentCallback
+          ? { requestType: "CALLBACK" }
+          : null,
+      nextAction: requestPicture
+        ? "REQUEST_IMAGE"
+        : intakeComplete
+          ? "COMPLETE"
+          : ownerReview || booked
+            ? null
+            : collecting
+              ? "ASK_MORE_INFO"
+              : "CHECK_SCHEDULE",
       phoneVerified: verified,
       visitInfo: visit,
       consents: [],
       reservation: booked ? { reservationId: 71 } : null,
-    });
+    };
+    if (delayDetail) await delayDetail.promise;
+    return respond(detail);
+  }
   issues.push(`unexpected: ${method} ${path}`);
   return respond(null, 404, "NOT_FOUND");
 });
@@ -712,6 +731,45 @@ try {
   await seen("문자·알림 발송은 다시 확인");
   assert.equal(keys.length, 2);
   assert.equal(keys[0], keys[1]);
+  await click("문의로 가기");
+  const input = page.getByRole("textbox", { name: "메시지", exact: true });
+  const readOnly = page.getByRole("heading", {
+    name: "문의 내역",
+    exact: true,
+  });
+  const direct = page.getByRole("heading", {
+    name: "사장님과 상담",
+    exact: true,
+  });
+  await readOnly.waitFor();
+  assert.ok(!(await input.isEditable()));
+  ownerHandling = true;
+  await direct.waitFor({ timeout: 10000 });
+  assert.ok(await input.isEditable());
+  await page.screenshot({ path: `${shots}/customer-owner-profile.png` });
+  await input.fill("방문 전에 연락 주세요");
+  // 사장님 응대 중 시작한 조회를 409가 도착한 뒤에 반환한다.
+  delayDetail = Promise.withResolvers();
+  const pendingDetail = await page.waitForRequest(
+    (req) => req.method() === "GET" && req.url().endsWith("/inquiries/10"),
+    { timeout: 10000 },
+  );
+  ownerHandling = false;
+  await click("메시지 보내기");
+  await seen("예약이 확정돼 메시지를 보내지 못했어요.");
+  delayDetail.resolve();
+  delayDetail = undefined;
+  assert.ok((await pendingDetail.response())?.ok());
+  await assert.rejects(direct.waitFor({ timeout: 600 }), {
+    name: "TimeoutError",
+  });
+  await readOnly.waitFor({ timeout: 10000 });
+  assert.ok(!(await input.isEditable()));
+  assert.equal(await input.inputValue(), "방문 전에 연락 주세요");
+  ownerHandling = true;
+  await direct.waitFor({ timeout: 10000 });
+  assert.ok(await input.isEditable());
+  ownerHandling = false;
   await open();
   await click("내 문의");
   await click("기존 예약 조회");
@@ -813,7 +871,7 @@ try {
   });
   await open();
   await click("내 문의");
-  await click("기존 상담 이어가기");
+  await click("문의로 가기");
   await page.getByLabel("휴대전화번호").fill("01000000000");
   await click("인증번호 받기");
   await otp();
@@ -826,8 +884,11 @@ try {
   const closed = page.getByRole("button", { name: /종료된 상담/ });
   await closed.waitFor();
   assert.equal(await closed.isDisabled(), true);
+  ownerHandling = true;
   await page.getByRole("button", { name: /온수가 안 나와요/ }).click();
   await seen("복구된 테스트 대화입니다");
+  await direct.waitFor();
+  await page.getByRole("log").getByText("사장님", { exact: true }).waitFor();
   const callback = page.getByRole("button", {
     name: "전화 회신 요청",
     exact: true,
@@ -893,6 +954,7 @@ try {
 
   autoVisit = true;
   booked = false;
+  ownerHandling = false;
   ownerReview = false;
   await page.setViewportSize({ width: 320, height: 360 });
   const now = Date.now();
@@ -901,7 +963,6 @@ try {
   await open();
   await privacy.check();
   await click("동의하고 문의 시작");
-  const input = page.getByRole("textbox", { name: "메시지", exact: true });
   await input.fill("방이 춥다고요");
   await click("메시지 보내기");
   await seen("덕구가 맞는 답변을 고민하고 있어요!");
@@ -932,7 +993,17 @@ try {
   await seen("덕구가 맞는 답변을 고민하고 있어요!");
   await page.clock.runFor(4000);
   await seen(finalReply);
+  await page.getByRole("heading", { name: "사장님 확인 대기" }).waitFor();
+  assert.equal(await direct.count(), 0);
+  ownerHandling = true;
   await page.clock.runFor(4000);
+  await direct.waitFor();
+  assert.equal(await page.locator('img[src*="deokgu"]').count(), 0);
+  assert.ok(await page.locator('img[src*="shop-active"]').isVisible());
+  ownerHandling = ownerReview = false;
+  await page.clock.runFor(4000);
+  await page.getByRole("heading", { name: "덕구와 상담" }).waitFor();
+  assert.ok(await page.locator('img[src*="deokgu"]').isVisible());
   assert.ok(await input.isEditable());
   assert.equal(
     await page.getByText("사장님 확인을 기다리고 있어요").count(),
@@ -1003,6 +1074,20 @@ try {
   await seen("덕구가 맞는 답변을 고민하고 있어요!");
   await page.clock.runFor(4000);
   await seen("사진 없이도 괜찮아요.");
+  requestPicture = true;
+  await page.clock.runFor(4000);
+  await input.fill("온수도 안 나와요");
+  await click("사진 추가");
+  await page.getByRole("heading", { name: "사진 보완" }).waitFor();
+  requestPicture = false;
+  booked = true;
+  await page.clock.runFor(4000);
+  await readOnly.waitFor();
+  ownerHandling = true;
+  await page.clock.runFor(4000);
+  await direct.waitFor({ timeout: 5000 });
+  assert.equal(await input.inputValue(), "온수도 안 나와요");
+  booked = ownerHandling = false;
   collecting = false;
   for (photoReview of ["owner", "ready", "timeout", "failed", "safety"]) {
     collecting = photoReview === "failed" || photoReview === "timeout";

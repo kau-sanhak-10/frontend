@@ -59,7 +59,7 @@ type Props = {
     attempt?: PhotoRequest["attempt"];
     label?: boolean;
   };
-  handler?: "AI" | "OWNER";
+  handler?: "AI" | "OWNER" | "WAITING";
   visitPromptId?: string;
   // 보낸 메시지에 덕구 답이 올 때까지 대화 맨 아래에 고민 중 표시
   thinking?: boolean;
@@ -103,6 +103,9 @@ export default function CustomerConsultation({
   const [view, setView] = useState<
     "chat" | "photo" | "fields" | "photo-failure"
   >("chat");
+  // 사진 화면을 연 사이 상담이 닫히면(종료·예약) 대화와 안내가 보이게 채팅으로 돌린다.
+  if (!onSend && (view === "photo" || view === "photo-failure"))
+    setView("chat");
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sentPreviews, setSentPreviews] = useState<
@@ -353,6 +356,14 @@ export default function CustomerConsultation({
   };
   const canOpenIntake =
     view === "chat" && (!textOnly || (canContinue && onContinue));
+  const chatTitle = !onSend
+    ? "문의 내역"
+    : handler === "OWNER"
+      ? "사장님과 상담"
+      : handler === "WAITING"
+        ? "사장님 확인 대기"
+        : "덕구와 상담";
+  const hasOwnerMessages = messages.some((message) => message.role === "OWNER");
   return (
     <main ref={shell} className={`${base.shell} ${styles.shell}`}>
       <header className={base.header}>
@@ -372,7 +383,7 @@ export default function CustomerConsultation({
               ? "사진 보완"
               : view === "fields"
                 ? "접수 정보 확인"
-                : "덕구와 상담"}
+                : chatTitle}
         </h1>
         {canOpenIntake && (
           <button
@@ -501,30 +512,35 @@ export default function CustomerConsultation({
       {view === "chat" ? (
         <>
           <div ref={feed} className={styles.feed}>
-            {handler === "OWNER" ? (
-              <div className={styles.notice} role="status">
-                <strong>
-                  {liveNotice ? "사장님 확인 단계" : "사장님과 직접 상담 중"}
-                </strong>
-                <p className={styles.caption}>{liveNotice ?? businessName}</p>
-              </div>
-            ) : (
-              <div className={styles.persona}>
+            {onSend && handler !== "WAITING" && (
+              <div className={styles.persona} role="status">
                 <span className={styles.avatar}>
-                  <Image
-                    src="/customer/deokgu.png"
-                    width={27}
-                    height={34}
-                    alt=""
-                  />
+                  {handler === "OWNER" ? (
+                    <Image
+                      src="/owner/common/shop-active.svg"
+                      width={23}
+                      height={23}
+                      alt=""
+                    />
+                  ) : (
+                    <Image
+                      src="/customer/deokgu.png"
+                      width={27}
+                      height={34}
+                      alt=""
+                    />
+                  )}
                 </span>
                 <div>
-                  <strong>덕구</strong>
+                  <strong>
+                    {handler === "OWNER" ? "사장님과 직접 상담 중" : "덕구"}
+                  </strong>
                   <p className={styles.caption}>
-                    {businessName} AI 접수 도우미
+                    {businessName}
+                    {handler === "AI" && " AI 접수 도우미"}
                   </p>
                 </div>
-                {onHandoff && (
+                {handler === "AI" && onHandoff && (
                   <button
                     type="button"
                     className={styles.handoffButton}
@@ -537,7 +553,7 @@ export default function CustomerConsultation({
                 )}
               </div>
             )}
-            {handler === "AI" && liveNotice && (
+            {liveNotice && (
               <p role="status" className={styles.notice}>
                 {liveNotice}
               </p>
@@ -549,7 +565,12 @@ export default function CustomerConsultation({
               aria-relevant="additions"
               className={styles.messages}
             >
-              {messages.map((message) => {
+              {messages.map((message, index) => {
+                const showSender =
+                  (message.role === "OWNER" ||
+                    (message.role === "AI" &&
+                      (hasOwnerMessages || handler === "OWNER"))) &&
+                  messages[index - 1]?.role !== message.role;
                 const previews = message.photos?.length
                   ? message.photos
                   : (message.photoIds ?? []).flatMap((id) =>
@@ -567,7 +588,9 @@ export default function CustomerConsultation({
                         : styles.assistant
                     }
                   >
-                    <span className={styles.srOnly}>
+                    <span
+                      className={showSender ? styles.sender : styles.srOnly}
+                    >
                       {message.role === "CUSTOMER"
                         ? "고객"
                         : message.role === "OWNER"

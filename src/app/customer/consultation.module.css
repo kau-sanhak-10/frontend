@@ -80,6 +80,11 @@
   border-radius: 50%;
   background: #fff6e6;
 }
+.sender {
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
 .avatar img {
   object-fit: contain;
 }

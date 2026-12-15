@@ -72,6 +72,8 @@ export function consultationError(error: unknown): string {
     return "상담 접근 시간이 만료됐어요. 작성 내용은 남아 있어요. 본인 확인 후 다시 연결해 주세요.";
   if (code === "INTAKE_PAUSED")
     return "업체가 새 접수를 잠시 멈췄어요. 작성 내용은 이 화면에 남아 있어요.";
+  if (code === "INQUIRY_BOOKED")
+    return "예약이 확정돼 메시지를 보내지 못했어요. 작성한 내용은 그대로 남아 있어요.";
   if (code === "TOO_MANY_REQUESTS")
     return "요청이 많아 잠시 기다려야 해요. 작성 내용은 그대로 있어요.";
   return "전송하지 못했어요. 내용과 사진은 그대로 있어요. 다시 시도해 주세요.";

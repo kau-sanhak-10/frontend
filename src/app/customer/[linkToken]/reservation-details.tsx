@@ -610,7 +610,7 @@ export default function ReservationDetails({
           disabled={busy}
           onClick={onConsultation}
         >
-          상담 내용 다시 보기
+          문의로 가기
         </button>
       )}
       {stale && (!requested || canceling) && (

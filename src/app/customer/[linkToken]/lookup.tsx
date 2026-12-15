@@ -292,11 +292,11 @@ export default function CustomerLookup({
               <button
                 type="button"
                 className={ui.lookupCard}
-                aria-label="기존 상담 이어가기"
+                aria-label="문의로 가기"
                 onClick={() => setPurpose("INQUIRY_ACCESS")}
               >
-                <strong>기존 상담 이어가기</strong>
-                <small>전에 나눈 문답과 사진을 이어서 확인해요.</small>
+                <strong>문의로 가기</strong>
+                <small>사장님이 보낸 메시지와 주고받은 사진을 확인해요.</small>
               </button>
               <button
                 type="button"
@@ -318,7 +318,7 @@ export default function CustomerLookup({
             <div className={ui.scope}>
               <strong className={ui.status}>
                 {purpose === "INQUIRY_ACCESS"
-                  ? "기존 상담 이어가기"
+                  ? "내 문의 확인"
                   : "기존 예약 조회"}
               </strong>
               <p>
@@ -348,7 +348,7 @@ export default function CustomerLookup({
             <div className={ui.heading}>
               <h2>
                 {purpose === "INQUIRY_ACCESS"
-                  ? "어떤 상담을 이어볼까요?"
+                  ? "어떤 문의를 확인할까요?"
                   : "내 예약을 확인해요"}
               </h2>
               <p>
@@ -419,14 +419,14 @@ export default function CustomerLookup({
             )}
             {purpose === "RESERVATION_LOOKUP" && recoveryEnabled && (
               <div className={ui.recoverySwitch}>
-                <p>상담을 이어서 하고 싶나요?</p>
+                <p>휴대전화로 다시 인증하면 문의 내용을 확인할 수 있어요.</p>
                 <button
                   type="button"
                   className={styles.textButton}
                   disabled={busy}
                   onClick={recoverInquiry}
                 >
-                  기존 상담 이어가기
+                  문의로 가기
                 </button>
               </div>
             )}
