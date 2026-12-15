@@ -363,6 +363,14 @@
 }
 .ownerDetail .evidence summary {
   padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+.ownerDetail .evidence p a {
+  display: inline-block;
+  padding-block: 6px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .ownerDetail > :last-child {
   margin-top: auto;

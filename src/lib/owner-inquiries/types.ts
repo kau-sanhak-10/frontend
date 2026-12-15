@@ -40,6 +40,21 @@ export type SummaryEvidence =
   | { type: "PHOTO"; photoId: string }
   | { type: "MANUAL"; title: string; location: string };
 
+export type OfficialErrorCode =
+  | { status: "UNCONFIRMED" }
+  | {
+      status: "MATCHED";
+      title: string;
+      description: string | null;
+      manual: {
+        productName: string;
+        documentName: string;
+        documentVersion: string;
+        page: number;
+        sourceUrl: string;
+      };
+    };
+
 export type SummaryField = {
   key:
     | "manufacturer"
@@ -60,6 +75,8 @@ export type SummaryField = {
   /** 미확인·해석일 때 사장님에게 보여 줄 이유 */
   reason?: string;
   evidence?: SummaryEvidence;
+  /** 오류코드를 읽은 근거(사진·대화)와 별개인 제조사 공식 설명 */
+  officialErrorCode?: OfficialErrorCode;
   conflict?: {
     value: string;
     source: "CUSTOMER" | "PHOTO" | "OWNER";

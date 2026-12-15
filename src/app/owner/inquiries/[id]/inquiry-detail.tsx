@@ -306,6 +306,7 @@ function SummaryRow({
 }) {
   const unconfirmed = field.state === "UNCONFIRMED" || field.value === null;
   const interpretation = field.state === "INTERPRETATION";
+  const official = field.officialErrorCode;
 
   return (
     <div className={styles.field}>
@@ -367,6 +368,30 @@ function SummaryRow({
           ) : null}
         </dd>
       ) : null}
+      {official && (
+        <dd className={styles.fieldNote}>
+          {official.status === "MATCHED" ? (
+            <details className={styles.evidence}>
+              <summary>공식 설명 · {official.title}</summary>
+              {official.description && <p>{official.description}</p>}
+              <p>
+                {official.manual.productName} {official.manual.documentName}
+                <br />
+                {official.manual.documentVersion} · {official.manual.page}쪽 ·{" "}
+                <a
+                  href={official.manual.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  제조사 자료실
+                </a>
+              </p>
+            </details>
+          ) : (
+            "공식 설명 미확인"
+          )}
+        </dd>
+      )}
     </div>
   );
 }

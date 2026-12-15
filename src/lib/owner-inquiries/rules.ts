@@ -152,6 +152,7 @@ export function groupMissing(fields: SummaryField[]): {
     (f.state === "UNCONFIRMED" || f.value === null) &&
     f.state !== "INTERPRETATION" &&
     !f.evidence &&
+    !f.officialErrorCode &&
     !f.conflict?.length &&
     !f.history?.length;
 
