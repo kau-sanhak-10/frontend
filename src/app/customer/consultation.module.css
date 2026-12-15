@@ -33,9 +33,6 @@
   align-items: center;
   gap: 8px;
 }
-.shell:has(> .persona) > header {
-  border-bottom: 0;
-}
 .persona {
   flex: none;
   z-index: 1;
