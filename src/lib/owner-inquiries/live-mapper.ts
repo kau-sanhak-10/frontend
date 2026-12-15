@@ -12,6 +12,7 @@ import type {
   InquiryStatus,
   InquirySummary,
   IntakeLink,
+  OfficialErrorCode,
   OwnerCheckReason,
   SummaryField,
   SummarySource,
@@ -98,6 +99,7 @@ export type ServerDetail = {
     workCategory: ServerWorkCategory | null;
   } | null;
   fields: ServerFieldDetail[];
+  officialErrorCode?: OfficialErrorCode | null;
   aiSummary: {
     summary: string | null;
     decidedAt: string | null;
@@ -339,6 +341,33 @@ function sourceOf(source: ServerFieldSource | null): SummarySource {
   return source ?? "NONE";
 }
 
+function mapOfficialErrorCode(
+  info: ServerDetail["officialErrorCode"],
+): OfficialErrorCode {
+  const unknown = { status: "UNCONFIRMED" } as const;
+  if (info?.status !== "MATCHED" || !info.manual) return unknown;
+  const { productName, documentName, documentVersion, page, sourceUrl } =
+    info.manual;
+  if (
+    ![info.title, productName, documentName, documentVersion].every(
+      (s) => typeof s === "string" && s.trim(),
+    ) ||
+    (info.description != null && typeof info.description !== "string") ||
+    !Number.isInteger(page) ||
+    page < 1 ||
+    typeof sourceUrl !== "string" ||
+    !/^https:\/\//i.test(sourceUrl)
+  )
+    return unknown;
+  try {
+    const url = new URL(sourceUrl);
+    if (url.username || url.password) return unknown;
+    return { ...info, manual: { ...info.manual, sourceUrl: url.href } };
+  } catch {
+    return unknown;
+  }
+}
+
 function mapField(
   field: ServerFieldDetail,
   messages: ServerMessage[],
@@ -467,6 +496,11 @@ export function mapDetail(
     .map((f) => {
       const mapped = mapField(f, messages);
       if (mapped) mapped.conflict = mapConflict(f, detail, messages);
+      if (mapped?.key === "errorCode" && mapped.value) {
+        mapped.officialErrorCode = mapOfficialErrorCode(
+          mapped.state === "CONFIRMED" ? detail.officialErrorCode : null,
+        );
+      }
       return mapped;
     })
     .filter((f): f is SummaryField => f !== null);

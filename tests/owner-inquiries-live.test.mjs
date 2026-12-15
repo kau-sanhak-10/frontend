@@ -402,6 +402,56 @@ test("미확인 이유는 서버 코드 대신 한글 문장으로 보여 준다
   assert.equal(reasonOf("SOMETHING_NEW"), "아직 확인하지 못했어요.");
 });
 
+test("공식 설명은 오류코드의 사진과 별개이며 매칭 실패나 잘못된 출처는 미확인이다", () => {
+  const manual = {
+    productName: "거꾸로 ECO 콘덴싱 L20 가스보일러",
+    documentName: "사용·설치 설명서",
+    documentVersion: "S 260911",
+    page: 28,
+    sourceUrl: "https://krb.co.kr/download",
+  };
+  const matched = {
+    status: "MATCHED",
+    title: "과열센서 이상",
+    description: null,
+    manual,
+  };
+  const fields = [
+    field({ fieldKey: "manufacturer", value: "귀뚜라미", status: "CONFIRMED" }),
+    field({ fieldKey: "model", value: "L20-22HFN", status: "CONFIRMED" }),
+    field({
+      fieldKey: "error_code",
+      value: "396",
+      status: "CONFIRMED",
+      source: "PHOTO",
+      photoId: 7,
+    }),
+  ];
+  const mapped = (officialErrorCode) =>
+    mapDetail({ ...detail, fields, officialErrorCode }, messages);
+  const [maker, model, code] = mapped(matched).summary;
+  assert.equal(maker.officialErrorCode, undefined);
+  assert.equal(model.officialErrorCode, undefined);
+  assert.equal(code.value, "396");
+  assert.deepEqual(code.evidence, { type: "PHOTO", photoId: "7" });
+  assert.deepEqual(code.officialErrorCode, matched);
+
+  for (const info of [
+    null,
+    { status: "UNCONFIRMED", reason: "LOOKUP_FAILED" },
+    { ...matched, manual: null },
+    {
+      ...matched,
+      manual: { ...manual, sourceUrl: "https:krb.co.kr/download" },
+    },
+    { ...matched, manual: { ...manual, sourceUrl: "javascript:alert(1)" } },
+  ]) {
+    const inquiry = mapped(info);
+    assert.equal(inquiry.summary[2].officialErrorCode.status, "UNCONFIRMED");
+    assert.equal(inquiry.status, "RESERVED");
+  }
+});
+
 test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮긴다", () => {
   const d = mapDetail(detail, messages);
   assert.equal(d.version, 3);
