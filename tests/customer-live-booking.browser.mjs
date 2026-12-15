@@ -30,6 +30,7 @@ let ownerHandling = false;
 let requestPicture = false;
 let delayDetail;
 let autoHandoff = false;
+let directRequested = false;
 let intakeComplete = false;
 let autoVisit = false;
 let photoReview;
@@ -277,6 +278,7 @@ await page.route(`${api}/**`, async (route) => {
     assert.equal(method, "POST");
     assert.equal(token, "Bearer inq_test");
     handoffCalls.push(req.postData());
+    directRequested = autoHandoff;
     ownerReview = true;
     return respond({ handoffId: 43, status: "WAITING" }, 200);
   }
@@ -482,7 +484,9 @@ await page.route(`${api}/**`, async (route) => {
       handoff:
         token === "Bearer inq_restored" && sentCallback
           ? { requestType: "CALLBACK" }
-          : null,
+          : directRequested
+            ? { requestType: "DIRECT_CHAT" }
+            : null,
       nextAction: requestPicture
         ? "REQUEST_IMAGE"
         : intakeComplete
@@ -995,12 +999,32 @@ try {
   await seen(finalReply);
   await page.getByRole("heading", { name: "사장님 확인 대기" }).waitFor();
   assert.equal(await direct.count(), 0);
+  const askOwner = page.getByRole("button", { name: "직접 문의", exact: true });
+  const profile = page.locator('img[src*="deokgu"]');
+  const feed = page.getByRole("log").locator("..");
+  await feed.evaluate((el) => (el.scrollTop = 0));
+  const top = await profile.boundingBox();
+  assert.ok(top && top.y >= 0);
+  await feed.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  assert.ok(await feed.evaluate((el) => el.scrollTop > 0));
+  assert.deepEqual(await profile.boundingBox(), top);
+  const button = await askOwner.boundingBox();
+  assert.ok(
+    button.y >= 0 && button.y + button.height <= (await feed.boundingBox()).y,
+  );
+  const beforeRequest = handoffCalls.length;
+  await askOwner.click();
+  await click("직접 문의하기");
+  await seen("사장님에게 직접 상담 요청을 전달했어요.");
+  await page.clock.runFor(4000);
+  assert.equal(handoffCalls.length, beforeRequest + 1);
+  assert.equal(await askOwner.count(), 0);
   ownerHandling = true;
   await page.clock.runFor(4000);
   await direct.waitFor();
   assert.equal(await page.locator('img[src*="deokgu"]').count(), 0);
   assert.ok(await page.locator('img[src*="shop-active"]').isVisible());
-  ownerHandling = ownerReview = false;
+  directRequested = ownerHandling = ownerReview = false;
   await page.clock.runFor(4000);
   await page.getByRole("heading", { name: "덕구와 상담" }).waitFor();
   assert.ok(await page.locator('img[src*="deokgu"]').isVisible());
