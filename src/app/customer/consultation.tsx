@@ -100,9 +100,14 @@ export default function CustomerConsultation({
   onContinue,
   onBack,
 }: Props) {
-  const [view, setView] = useState<
+  const [openView, setView] = useState<
     "chat" | "photo" | "fields" | "photo-failure"
   >("chat");
+  // 사진 화면을 연 사이 상담이 닫히면(종료·예약) 대화와 안내가 보이게 채팅으로 돌린다.
+  const view =
+    !onSend && (openView === "photo" || openView === "photo-failure")
+      ? "chat"
+      : openView;
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sentPreviews, setSentPreviews] = useState<

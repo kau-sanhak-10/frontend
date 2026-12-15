@@ -467,20 +467,22 @@ export async function isWaitingForOwner(
   return result.status === "OWNER_CHECK";
 }
 
-// 예약까지 마친 상담 - 고객 대화는 닫고 사장님 연락 안내만 보여 준다.
+// 예약까지 마치고 덕구가 응대 중인 상담 - 고객 대화는 닫고 사장님 연락 안내만 보여 준다.
+// 사장님이 직접 응대 중이면 예약 후에도 답장할 수 있다.
 export async function isInquiryBooked(
   inquiryId: number,
   token: string,
   signal: AbortSignal,
 ) {
   const { path, headers } = inquiryAccess(inquiryId, token);
-  const result = await requestApi<{ inquiryId: number; status: string }>(path, {
-    headers,
-    signal,
-  });
+  const result = await requestApi<{
+    inquiryId: number;
+    status: string;
+    handlerMode: string;
+  }>(path, { headers, signal });
   if (result?.inquiryId !== inquiryId)
     throw new Error("Invalid inquiry status");
-  return result.status === "BOOKED";
+  return result.status === "BOOKED" && result.handlerMode === "AI";
 }
 
 export async function saveCustomerVisitInfo(

@@ -196,7 +196,7 @@ function LiveConsultation({
   const messages = history.filter((message) => !message.ownerOnly);
   const [loadFailed, setLoadFailed] = useState(false);
   const [ended, setEnded] = useState(false);
-  // 예약까지 마친 상담 - 대화는 그대로 보여 주되 더 이어 가지 않는다.
+  // 예약까지 마치고 덕구가 응대 중인 상담 - 대화는 그대로 보여 주되 더 이어 가지 않는다.
   const [booked, setBooked] = useState(false);
   const closed = ended || booked;
   const [showVisit, setShowVisit] = useState(false);
@@ -341,18 +341,23 @@ function LiveConsultation({
     waitingForReply,
   ]);
 
+  // 채팅을 열 때·방문정보 화면에서 돌아올 때·사장님 메시지가 새로 올 때 다시 확인한다.
+  // 예약 뒤 사장님이 직접 응대를 시작하면 막았던 입력을 다시 연다.
+  const ownerMessageCount = messages.filter(
+    (message) => message.role === "OWNER",
+  ).length;
   useEffect(() => {
-    if (showVisit || ended || booked) return;
+    if (showVisit || ended) return;
     const controller = new AbortController();
     isInquiryBooked(inquiryId, inquiryToken, controller.signal)
       .then((value) => {
-        if (!controller.signal.aborted && value) setBooked(true);
+        if (!controller.signal.aborted) setBooked(value);
       })
       .catch(() => {
         // 확인에 실패해도 대화는 막지 않는다. 서버가 예약된 상담 메시지를 거절한다.
       });
     return () => controller.abort();
-  }, [booked, ended, inquiryId, inquiryToken, showVisit]);
+  }, [ended, inquiryId, inquiryToken, ownerMessageCount, showVisit]);
 
   function addMessages(newMessages: CustomerMessage[]) {
     if (!newMessages.length) return;
