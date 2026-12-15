@@ -368,7 +368,7 @@ export default function CustomerBooking({
                   className={styles.quiet}
                   onClick={onConsultation}
                 >
-                  상담 내용 다시 보기
+                  문의로 가기
                 </button>
                 <p className={base.hint}>
                   같은 업체 링크의 ‘내 문의’에서도 다시 확인할 수 있어요.
@@ -742,7 +742,7 @@ export default function CustomerBooking({
             className={base.primary}
             onClick={onConsultation}
           >
-            상담으로 돌아가기
+            {confirmed ? "문의로 가기" : "상담으로 돌아가기"}
           </button>
         ) : request === "edit" ? (
           <button

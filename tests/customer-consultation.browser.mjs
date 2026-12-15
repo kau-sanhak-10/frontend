@@ -396,6 +396,9 @@ try {
   await handoffAction.click();
   await page.getByRole("button", { name: "직접 문의하기" }).click();
   await page.getByText("사장님과 직접 상담 중", { exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "사장님과 상담", exact: true })
+    .waitFor();
   assert.ok(
     await page
       .getByRole("textbox", { name: "메시지", exact: true })

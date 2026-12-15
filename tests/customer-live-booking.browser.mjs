@@ -26,6 +26,7 @@ let purpose,
   mismatch = true;
 let version = 3;
 let ownerReview = false;
+let ownerHandling = false;
 let autoHandoff = false;
 let intakeComplete = false;
 let autoVisit = false;
@@ -468,7 +469,11 @@ await page.route(`${api}/**`, async (route) => {
           : collecting
             ? "COLLECTING"
             : "SCHEDULING",
-      handlerMode: ownerReview && !intakeComplete ? "OWNER" : "AI",
+      handlerMode: ownerHandling ? "OWNER" : "AI",
+      handoff:
+        token === "Bearer inq_restored" && sentCallback
+          ? { requestType: "CALLBACK" }
+          : null,
       nextAction: intakeComplete
         ? "COMPLETE"
         : ownerReview || booked
@@ -712,6 +717,25 @@ try {
   await seen("문자·알림 발송은 다시 확인");
   assert.equal(keys.length, 2);
   assert.equal(keys[0], keys[1]);
+  await click("문의로 가기");
+  const input = page.getByRole("textbox", { name: "메시지", exact: true });
+  const readOnly = page.getByRole("heading", {
+    name: "문의 내역",
+    exact: true,
+  });
+  const direct = page.getByRole("heading", {
+    name: "사장님과 상담",
+    exact: true,
+  });
+  await readOnly.waitFor();
+  assert.ok(!(await input.isEditable()));
+  ownerHandling = true;
+  await direct.waitFor({ timeout: 10000 });
+  assert.ok(await input.isEditable());
+  await page.screenshot({ path: `${shots}/customer-owner-profile.png` });
+  ownerHandling = false;
+  await readOnly.waitFor({ timeout: 10000 });
+  assert.ok(!(await input.isEditable()));
   await open();
   await click("내 문의");
   await click("기존 예약 조회");
@@ -813,7 +837,7 @@ try {
   });
   await open();
   await click("내 문의");
-  await click("기존 상담 이어가기");
+  await click("문의로 가기");
   await page.getByLabel("휴대전화번호").fill("01000000000");
   await click("인증번호 받기");
   await otp();
@@ -826,8 +850,11 @@ try {
   const closed = page.getByRole("button", { name: /종료된 상담/ });
   await closed.waitFor();
   assert.equal(await closed.isDisabled(), true);
+  ownerHandling = true;
   await page.getByRole("button", { name: /온수가 안 나와요/ }).click();
   await seen("복구된 테스트 대화입니다");
+  await direct.waitFor();
+  await page.getByRole("log").getByText("사장님", { exact: true }).waitFor();
   const callback = page.getByRole("button", {
     name: "전화 회신 요청",
     exact: true,
@@ -893,6 +920,7 @@ try {
 
   autoVisit = true;
   booked = false;
+  ownerHandling = false;
   ownerReview = false;
   await page.setViewportSize({ width: 320, height: 360 });
   const now = Date.now();
@@ -901,7 +929,6 @@ try {
   await open();
   await privacy.check();
   await click("동의하고 문의 시작");
-  const input = page.getByRole("textbox", { name: "메시지", exact: true });
   await input.fill("방이 춥다고요");
   await click("메시지 보내기");
   await seen("덕구가 맞는 답변을 고민하고 있어요!");
@@ -932,7 +959,17 @@ try {
   await seen("덕구가 맞는 답변을 고민하고 있어요!");
   await page.clock.runFor(4000);
   await seen(finalReply);
+  await page.getByRole("heading", { name: "사장님 확인 대기" }).waitFor();
+  assert.equal(await direct.count(), 0);
+  ownerHandling = true;
   await page.clock.runFor(4000);
+  await direct.waitFor();
+  assert.equal(await page.locator('img[src*="deokgu"]').count(), 0);
+  assert.ok(await page.locator('img[src*="shop-active"]').isVisible());
+  ownerHandling = ownerReview = false;
+  await page.clock.runFor(4000);
+  await page.getByRole("heading", { name: "덕구와 상담" }).waitFor();
+  assert.ok(await page.locator('img[src*="deokgu"]').isVisible());
   assert.ok(await input.isEditable());
   assert.equal(
     await page.getByText("사장님 확인을 기다리고 있어요").count(),

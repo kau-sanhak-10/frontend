@@ -15,7 +15,6 @@ import {
   getCustomerInquiryVersion,
   getCustomerMessagePhotos,
   getCustomerMessages,
-  isWaitingForOwner,
   requestCustomerHandoff,
   saveCustomerFields,
   saveCustomerVisitInfo,
@@ -43,17 +42,29 @@ test("방문 시연은 지정된 테스트 링크와 개발 서버에서만 열�
   }
 });
 
-test("사장님 확인은 동일 문의의 서버 상태로만 판정한다", async () => {
-  const signal = new AbortController().signal;
-  respond({ inquiryId: 10, status: "COLLECTING" });
-  assert.equal(await isWaitingForOwner(10, "inq_test", signal), false);
-  respond({ inquiryId: 10, status: "OWNER_CHECK" });
-  assert.equal(await isWaitingForOwner(10, "inq_test", signal), true);
-  respond({ inquiryId: 11, status: "OWNER_CHECK" });
-  await assert.rejects(
-    isWaitingForOwner(10, "inq_test", signal),
-    /Invalid inquiry status/,
-  );
+test("사장님 확인 대기와 직접 응대를 구분하고 예약 후에도 직접 응대 중에는 답장을 허용한다", async () => {
+  const inquiry = {
+    inquiryId: 10,
+    version: 3,
+    status: "OWNER_CHECK",
+    handlerMode: "AI",
+  };
+  const read = () =>
+    getCustomerConsultationState(10, "inq_test", AbortSignal.timeout(1000));
+  respond(inquiry);
+  const pending = await read();
+  assert.equal(pending.waitingForOwner, true);
+  assert.equal(pending.handlerMode, "AI");
+  for (const handlerMode of ["AI", "OWNER"]) {
+    respond({ ...inquiry, status: "BOOKED", handlerMode });
+    const state = await read();
+    assert.equal(state.handlerMode, handlerMode);
+    assert.equal(state.booked, handlerMode === "AI");
+  }
+  respond({ ...inquiry, inquiryId: 11 });
+  await assert.rejects(read, /Invalid inquiry version/);
+  respond({ ...inquiry, handlerMode: null });
+  await assert.rejects(read, /Invalid inquiry handler/);
 });
 
 test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접수 시각만 사용한다", async () => {
@@ -70,6 +81,9 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     reservation: null,
   });
   assert.deepEqual(await getCustomerConsultationState(...input), {
+    handlerMode: "AI",
+    handoffType: null,
+    booked: false,
     askingForInfo: false,
     requestsPhoto: true,
     waitingForOwner: false,
@@ -85,10 +99,13 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     handlerMode: "OWNER",
     nextAction: "REQUEST_IMAGE",
     createdAt,
-    handoff: { createdAt: requestedAt },
+    handoff: { createdAt: requestedAt, requestType: "DIRECT_CHAT" },
     reservation: { reservationId: 30 },
   });
   assert.deepEqual(await getCustomerConsultationState(...input), {
+    handlerMode: "OWNER",
+    handoffType: "DIRECT_CHAT",
+    booked: false,
     askingForInfo: false,
     requestsPhoto: false,
     waitingForOwner: true,
@@ -124,6 +141,9 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     reservation: null,
   });
   assert.deepEqual(await getCustomerConsultationState(...input), {
+    handlerMode: "AI",
+    handoffType: null,
+    booked: false,
     askingForInfo: false,
     requestsPhoto: false,
     waitingForOwner: false,
