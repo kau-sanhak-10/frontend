@@ -1,7 +1,7 @@
 "use client";
 
 // 직접 응대·답장·덕구 재개·문의 종료 (FE-10 · B-15·B-16·C-11)
-// - 대화 아래에 한 줄로 고정: 덕구 응대 중이면 '직접 응대하기', 사장님 응대 중이면 답장 입력칸.
+// - 대화 아래에 한 줄로 고정: 확정 예약·직접 응대 중에는 답장 입력칸, 그 외에는 '직접 응대하기'.
 // - 덕구에게 다시 맡기기·문의 종료는 왼쪽 ⋯ 메뉴에 둡니다.
 // - 응대 전환 실패와 답장 전송 실패를 따로 보여 줍니다.
 // - 서버가 바꿨다고 확인해 준 뒤에만 성공으로 표시합니다.
@@ -103,6 +103,7 @@ export function HandlingPanel({
   });
   const [confirmingClose, setConfirmingClose] = useState(false);
   const actions = handlingActionsOf(inquiry);
+  const booked = !inquiry.closed && inquiry.reservation?.status === "CONFIRMED";
   const knownBlockers = resumeBlockersOf(inquiry);
   const working = switchState.kind === "working";
 
@@ -157,7 +158,9 @@ export function HandlingPanel({
       message:
         action === "TAKE_OVER"
           ? "직접 응대를 시작했어요. 덕구의 자동 답변과 자동 예약을 멈췄어요."
-          : "덕구에게 다시 맡겼어요. 덕구가 고객에게 전환을 안내하고 이어서 접수해요.",
+          : booked
+            ? "직접 응대를 마쳤어요. 방문 예약은 그대로 유지돼요."
+            : "덕구에게 다시 맡겼어요. 덕구가 고객에게 전환을 안내하고 이어서 접수해요.",
     });
     await refresh();
   }
@@ -168,13 +171,14 @@ export function HandlingPanel({
       : knownBlockers;
 
   // 아래 한 줄 왼쪽의 ⋯ 메뉴: 덕구에게 다시 맡기기 · 문의 종료
-  const menu =
+  const menu = (sending: boolean) =>
     actions.canResume || actions.canClose ? (
       <MoreMenu
         canResume={actions.canResume}
+        booked={booked}
         resumeBlocked={knownBlockers.length > 0}
         canClose={actions.canClose}
-        working={working}
+        working={working || sending || confirmingClose}
         onResume={() => void runSwitch("RESUME")}
         onClose={() => setConfirmingClose(true)}
       />
@@ -257,22 +261,23 @@ export function HandlingPanel({
         </div>
       ) : null}
 
-      {actions.canReply ? (
+      {actions.canReply || booked ? (
         <ReplyComposer
           key={inquiry.id}
           source={source}
           inquiry={inquiry}
           refresh={refresh}
           menu={menu}
+          disabled={working || confirmingClose}
         />
       ) : actions.canTakeOver ? (
         // 덕구가 응대 중이면 입력칸 자리에 '직접 응대하기'를 둡니다. 누르면 같은 자리가 입력칸으로 바뀌어요.
         <div className={styles.bottomBar}>
-          {menu}
+          {menu(false)}
           <button
             type="button"
             className={styles.takeOver}
-            disabled={working}
+            disabled={working || confirmingClose}
             onClick={() => void runSwitch("TAKE_OVER")}
           >
             {working && switchState.action === "TAKE_OVER"
@@ -291,6 +296,7 @@ export function HandlingPanel({
  */
 function MoreMenu({
   canResume,
+  booked,
   resumeBlocked,
   canClose,
   working,
@@ -298,6 +304,7 @@ function MoreMenu({
   onClose,
 }: {
   canResume: boolean;
+  booked: boolean;
   resumeBlocked: boolean;
   canClose: boolean;
   working: boolean;
@@ -326,10 +333,10 @@ function MoreMenu({
             disabled={resumeBlocked}
             onClick={pick(onResume)}
           >
-            덕구에게 다시 맡기기
+            {booked ? "직접 응대 마치기" : "덕구에게 다시 맡기기"}
             {resumeBlocked ? (
               <span className={styles.moreNote}>
-                안전 신호나 확인 안 된 증상이 있어 지금은 맡길 수 없어요.
+                안전 신호나 확인 안 된 증상이 있어 지금은 전환할 수 없어요.
               </span>
             ) : null}
           </button>
@@ -354,12 +361,14 @@ function ReplyComposer({
   inquiry,
   refresh,
   menu,
+  disabled,
 }: {
   source: InquirySource;
   inquiry: InquiryDetail;
   refresh: () => Promise<void>;
   /** 입력칸 왼쪽 ⋯ 메뉴 */
-  menu: ReactNode;
+  menu: (sending: boolean) => ReactNode;
+  disabled: boolean;
 }) {
   const [text, setText] = useState("");
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
@@ -379,6 +388,20 @@ function ReplyComposer({
 
   async function deliver(item: Outgoing) {
     update(item.clientMsgId, { status: "SENDING", error: undefined });
+    // 확정 예약은 대화를 열 때가 아니라 첫 메시지를 보낼 때 직접 응대로 전환한다.
+    if (inquiry.handler !== "OWNER") {
+      const result = await startOwnerHandling(source, inquiry.id);
+      if (!result.ok || result.data.handler !== "OWNER") {
+        update(item.clientMsgId, {
+          status: "FAILED",
+          error: result.ok
+            ? SWITCH_FAILED.TAKE_OVER
+            : failureMessage("TAKE_OVER", result),
+        });
+        await refresh();
+        return;
+      }
+    }
     // 다시 보낼 때도 같은 clientMsgId를 써서 서버가 중복 저장하지 않게 합니다.
     const res = await sendReply(source, inquiry.id, {
       clientMsgId: item.clientMsgId,
@@ -387,9 +410,15 @@ function ReplyComposer({
     if (!res.ok) {
       update(item.clientMsgId, {
         status: "FAILED",
-        error: SEND_FAILED[res.code] ?? "연결을 확인하고 다시 보내 주세요.",
+        error:
+          (inquiry.handler !== "OWNER" ? "직접 응대로 전환됐어요. " : "") +
+          (SEND_FAILED[res.code] ?? "연결을 확인하고 다시 보내 주세요."),
       });
-      if (res.code === "NOT_OWNER_MODE" || res.code === "CLOSED") {
+      if (
+        inquiry.handler !== "OWNER" ||
+        res.code === "NOT_OWNER_MODE" ||
+        res.code === "CLOSED"
+      ) {
         await refresh();
       }
       return;
@@ -400,7 +429,7 @@ function ReplyComposer({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!trimmed || tooLong) return;
+    if (!trimmed || tooLong || sending || disabled) return;
     const item: Outgoing = {
       clientMsgId: newClientMsgId(),
       text: trimmed,
@@ -411,6 +440,7 @@ function ReplyComposer({
     void deliver(item);
   }
 
+  const sending = pending.some((item) => item.status === "SENDING");
   return (
     <div className={styles.handlingBlock}>
       {pending.length ? (
@@ -432,6 +462,7 @@ function ReplyComposer({
                   <button
                     type="button"
                     className={styles.retryButton}
+                    disabled={sending || disabled}
                     onClick={() => void deliver(o)}
                   >
                     다시 보내기
@@ -457,7 +488,7 @@ function ReplyComposer({
         {tooLong ? " · 너무 길어요" : ""}
       </span>
       <form className={styles.bottomBar} onSubmit={submit}>
-        {menu}
+        {menu(sending)}
         <label className={styles.srOnly} htmlFor="owner-reply">
           고객에게 보낼 답장
         </label>
@@ -466,7 +497,7 @@ function ReplyComposer({
           className={styles.composerInput}
           value={text}
           rows={1}
-          placeholder="메시지를 입력해 주세요"
+          placeholder="답장을 입력하세요"
           aria-invalid={tooLong}
           aria-describedby="owner-reply-count"
           onChange={(e) => setText(e.target.value)}
@@ -475,7 +506,7 @@ function ReplyComposer({
           type="submit"
           className={styles.send}
           aria-label="보내기"
-          disabled={!trimmed || tooLong}
+          disabled={!trimmed || tooLong || sending || disabled}
         />
       </form>
     </div>

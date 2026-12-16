@@ -67,6 +67,7 @@ type Visit = Period & {
 
 export type ScheduleDetail = {
   reservationId: number;
+  customerName?: string | null;
   version: number;
   status: Visit["status"];
   startAt: string;

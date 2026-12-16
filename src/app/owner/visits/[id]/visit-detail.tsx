@@ -219,6 +219,14 @@ function InquiryInfo({
           접수 상세
         </Link>
       </div>
+      {!inquiry.closed && inquiry.reservation?.status === "CONFIRMED" && (
+        <Link
+          href={`/owner/inquiries/${encodeURIComponent(inquiry.id)}/chat`}
+          className={`${auth.button} ${auth.secondary} ${styles.plainLink}`}
+        >
+          고객 채팅
+        </Link>
+      )}
       <dl className={styles.fieldList}>
         <div className={styles.field}>
           <dt className={styles.fieldLabel}>증상</dt>

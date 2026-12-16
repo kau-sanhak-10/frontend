@@ -71,8 +71,14 @@ test("사장님 확인 대기와 직접 응대를 구분하고 예약 후에도 
   assert.equal(pending.waitingForOwner, true);
   assert.equal(pending.handlerMode, "AI");
   for (const handlerMode of ["AI", "OWNER"]) {
-    respond({ ...inquiry, status: "BOOKED", handlerMode });
+    respond({
+      ...inquiry,
+      status: "BOOKED",
+      handlerMode,
+      reservation: { reservationId: 71 },
+    });
     const state = await read();
+    assert.equal(state.reservationId, 71);
     assert.equal(state.handlerMode, handlerMode);
     assert.equal(state.booked, handlerMode === "AI");
   }
@@ -106,6 +112,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     readyForVisit: false,
     requestedAt: createdAt,
     appointmentUnknown: true,
+    reservationId: null,
   });
   respond({
     inquiryId: 10,
@@ -128,6 +135,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     readyForVisit: false,
     requestedAt,
     appointmentUnknown: false,
+    reservationId: null,
   });
   for (const [handlerMode, nextAction, complete] of [
     ["AI", "ESCALATE_TO_OWNER", false],
@@ -166,6 +174,7 @@ test("고객 사진 보완과 접수 안내는 서버의 확인된 판단과 접
     readyForVisit: true,
     requestedAt: createdAt,
     appointmentUnknown: true,
+    reservationId: null,
   });
 });
 

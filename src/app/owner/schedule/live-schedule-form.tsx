@@ -35,11 +35,17 @@ type FormDataFromServer = {
   booking?: BookingPrefill | null;
 };
 type Confirmation = "outside" | "block-conflict";
+export type Proposal = {
+  changeId: number;
+  startAt: number;
+  addressChange: boolean;
+};
 
 export function LiveScheduleForm({
   token,
   mode,
   item,
+  changeReservationId,
   expectedChangeId,
   inquiryId,
   date,
@@ -51,16 +57,17 @@ export function LiveScheduleForm({
   token: string;
   mode: "visit" | "block" | "change" | "cancel";
   item?: ScheduleItem;
+  changeReservationId?: number;
   expectedChangeId?: number;
   /** 접수 상세에서 들어온 문의. 있으면 고객 정보를 채우고 예약에 문의를 연결합니다. (프론트 3) */
   inquiryId?: number;
   date: string;
   open: (mode: "visit" | "block") => void;
-  onSaved: (date: string, message: string) => void;
+  onSaved: (date: string, message: string, proposal?: Proposal) => void;
   onPending: (pending: boolean) => void;
   onError: (error: unknown) => void;
 }) {
-  const reservationId = item?.serverId;
+  const reservationId = item?.serverId ?? changeReservationId;
   const formData = useCallback(async (): Promise<
     LoadResult<FormDataFromServer>
   > => {
@@ -104,10 +111,8 @@ export function LiveScheduleForm({
     }
   }, [mode, reservationId, inquiryId, token, onError]);
   const { result, reload } = useLoad(formData);
-  const [day, setDay] = useState(item ? scheduleDate(item.startAt) : date);
-  const [start, setStart] = useState(
-    item ? scheduleClock(item.startAt) : "14:00",
-  );
+  const [chosenDay, setDay] = useState<string>();
+  const [chosenStart, setStart] = useState<string>();
   const [endDay, setEndDay] = useState(item ? scheduleDate(item.endAt) : date);
   const [end, setEnd] = useState(item ? scheduleClock(item.endAt) : "19:00");
   const [query, setQuery] = useState("");
@@ -139,6 +144,10 @@ export function LiveScheduleForm({
       )
     : undefined;
   const current = result?.ok ? result.data.reservation : undefined;
+  const initialTime = current ? Date.parse(current.startAt) : item?.startAt;
+  const day = chosenDay ?? (initialTime ? scheduleDate(initialTime) : date);
+  const start =
+    chosenStart ?? (initialTime ? scheduleClock(initialTime) : "14:00");
   const booking = result?.ok ? result.data.booking : undefined;
   const bookingBlocked =
     !!booking && (booking.closed || booking.hasReservation);
@@ -205,7 +214,7 @@ export function LiveScheduleForm({
   async function mutate(
     path: string,
     method: "POST" | "PUT" | "DELETE",
-    body: object | undefined,
+    body: Record<string, unknown> | undefined,
     nextDate: string,
     success: string,
     key?: string,
@@ -216,8 +225,23 @@ export function LiveScheduleForm({
     onPending(true);
     setMessage("");
     try {
-      await ownerScheduleRequest(token, path, { method, body, key });
-      onSaved(nextDate, success);
+      const result = await ownerScheduleRequest<{ changeId: number }>(
+        token,
+        path,
+        { method, body, key },
+      );
+      onSaved(
+        nextDate,
+        success,
+        typeof body?.proposedStartAt === "string" &&
+          Number.isSafeInteger(result?.changeId)
+          ? {
+              changeId: result.changeId,
+              startAt: Date.parse(body.proposedStartAt),
+              addressChange: body.applyAddressChange === true,
+            }
+          : undefined,
+      );
     } catch (error) {
       onError(error);
       const unknown =
@@ -298,6 +322,15 @@ export function LiveScheduleForm({
     const value = (key: string) => String(data.get(key) ?? "").trim();
     const startAt = scheduleIso(day, start);
     if (mode !== "cancel" && !Number.isFinite(Date.parse(startAt))) return;
+    if (
+      mode === "change" &&
+      current &&
+      !data.has("acceptAddress") &&
+      Date.parse(startAt) === Date.parse(current.startAt)
+    ) {
+      setMessage("현재 예약과 다른 날짜나 시간을 선택해 주세요.");
+      return;
+    }
     if (mode === "visit") {
       const customerPhone = value("phone").replace(/[ -]/g, "");
       const workTypeId = Number(value("workTypeId"));
@@ -460,6 +493,7 @@ export function LiveScheduleForm({
         )}
         {current && (
           <p className={auth.info}>
+            {current.customerName && <strong>{current.customerName} · </strong>}
             현재 예약 · {scheduleDate(Date.parse(current.startAt))}{" "}
             {scheduleClock(Date.parse(current.startAt))}–
             {scheduleClock(Date.parse(current.endAt))}
@@ -468,7 +502,15 @@ export function LiveScheduleForm({
               : !editable && " · 변경하거나 취소할 수 없어요."}
           </p>
         )}
-        {mode !== "cancel" && (
+        {mode === "change" && editable && (
+          <p className={auth.hint}>
+            {current.activeChange?.status === "PROPOSED"
+              ? "새 제안을 보내면 이전 제안을 대체해요. "
+              : ""}
+            고객이 수락하기 전까지 기존 예약은 유지돼요.
+          </p>
+        )}
+        {mode !== "cancel" && (mode !== "change" || current) && (
           <>
             <label className={auth.field}>
               <span className={auth.label}>날짜</span>

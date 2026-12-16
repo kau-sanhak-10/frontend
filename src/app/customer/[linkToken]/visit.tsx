@@ -43,6 +43,10 @@ export default function CustomerVisit({
   attachments,
   onBack,
   bookingEnabled,
+  initialReservationId,
+  onBooked,
+  ownerMessage,
+  proposalTime,
 }: {
   business: IntakeBusiness;
   inquiryId: number;
@@ -51,6 +55,10 @@ export default function CustomerVisit({
   attachments?: ReviewAttachments;
   onBack: (draft: VisitDraft | null) => void;
   bookingEnabled: boolean;
+  initialReservationId: number | null;
+  onBooked: (id: number) => void;
+  ownerMessage?: string;
+  proposalTime?: string;
 }) {
   const [snapshot, setSnapshot] = useState<Awaited<
     ReturnType<typeof getCustomerVisitInfo>
@@ -67,7 +75,7 @@ export default function CustomerVisit({
   const [sentRequest, setSentRequest] = useState(() =>
     readSentRequest(inquiryId),
   );
-  const [manageId, setManageId] = useState<number | null>(null);
+  const [manageId, setManageId] = useState(initialReservationId);
   const [detail, setDetail] = useState<Awaited<
     ReturnType<typeof getCustomerReservation>
   > | null>(null);
@@ -109,6 +117,7 @@ export default function CustomerVisit({
     return () => controller.abort();
   }, [inquiryToken, manageId]);
   useEffect(() => {
+    if (manageId) return;
     const controller = new AbortController();
     void getCustomerVisitInfo(inquiryId, inquiryToken, controller.signal).then(
       (data) => {
@@ -122,13 +131,13 @@ export default function CustomerVisit({
       },
     );
     return () => controller.abort();
-  }, [inquiryId, inquiryToken, attempt, initialDraft]);
+  }, [inquiryId, inquiryToken, attempt, initialDraft, manageId]);
 
   const hasVisit = Boolean(
     snapshot?.visit.name && snapshot.visit.phone && snapshot.visit.address,
   );
 
-  if ((editing ?? !hasVisit) && snapshot) {
+  if (!manageId && (editing ?? !hasVisit) && snapshot) {
     // 채팅도 문의 버전을 올린다. 실제 방문정보와 좌표가 바뀐 경우에만 덮어쓰기를 막는다.
     const source = JSON.stringify([snapshot.visit, snapshot.coordinates]);
     const conflict = draft && draft.source !== source;
@@ -242,9 +251,12 @@ export default function CustomerVisit({
     return (
       <ReservationDetails
         detail={detail}
+        ownerMessage={ownerMessage}
+        proposalTime={proposalTime}
         token={inquiryToken}
         businessName={business.name}
         onBack={closeReservation}
+        onReview={reviewInquiry}
         onConsultation={() => onBack(draft)}
         onChange={setDetail}
         onBusy={setManageBusy}
@@ -288,6 +300,9 @@ export default function CustomerVisit({
     return (
       <CustomerBooking
         businessName={business.name}
+        onBooked={onBooked}
+        ownerMessage={ownerMessage}
+        proposalTime={proposalTime}
         visitAddress={snapshot.visit.address}
         phoneVerified={snapshot.phoneVerified}
         onBack={() => {
@@ -351,6 +366,11 @@ export default function CustomerVisit({
     );
 
   function closeReservation() {
+    if (initialReservationId) return onBack(draft);
+    reviewInquiry();
+  }
+
+  function reviewInquiry() {
     setManageId(null);
     setDetail(null);
     setManageError("");

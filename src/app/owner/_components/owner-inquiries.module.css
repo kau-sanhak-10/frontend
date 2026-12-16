@@ -627,6 +627,9 @@
   gap: 16px;
   scrollbar-color: #c9cacc #fff;
 }
+.persona .headerAction {
+  flex-shrink: 0;
+}
 .persona {
   display: flex;
   align-items: center;
@@ -1069,15 +1072,6 @@
   margin: 0;
 }
 
-.composer {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  margin: 0 -20px;
-  padding: 12px 20px;
-  background: white;
-  border-top: 1px solid var(--border);
-}
 .composerInput {
   min-width: 0;
   flex: 1;

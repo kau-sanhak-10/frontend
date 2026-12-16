@@ -45,6 +45,9 @@ type Props = {
     reservationId?: number,
   ) => Promise<BookingResult & { address?: string }>;
   onManage?: (reservationId: number) => void;
+  onBooked?: (reservationId: number) => void;
+  ownerMessage?: string;
+  proposalTime?: string;
   /**
    * 사장님 확인 대기처럼 빈 시간을 고를 수 없을 때, 희망 시간 전달만 보여 줍니다.
    * 빈 시간 목록은 불러오지 않습니다.
@@ -132,6 +135,9 @@ export default function CustomerBooking({
   renderVerification,
   onExisting,
   onManage,
+  onBooked,
+  ownerMessage,
+  proposalTime,
   requestOnly = false,
   sentRequest = null,
   onRequestSent,
@@ -265,6 +271,7 @@ export default function CustomerBooking({
       );
       if (!signal.aborted) {
         setConfirmed({ ...result, address: visitAddress });
+        onBooked?.(result.reservationId);
         setUncertain(false);
       }
     }, true);
@@ -392,13 +399,17 @@ export default function CustomerBooking({
             )}
             {onManage && (
               <div className={styles.manageGroup}>
-                <h3>예약 관리</h3>
+                {ownerMessage && (
+                  <p role="status" className={styles.ownerMessage}>
+                    사장님: {ownerMessage}
+                  </p>
+                )}
                 <button
                   type="button"
                   className={styles.quiet}
                   onClick={onConsultation}
                 >
-                  문의로 가기
+                  사장님과 채팅
                 </button>
                 <p className={base.hint}>
                   같은 업체 링크의 ‘내 문의’에서도 다시 확인할 수 있어요.
@@ -744,7 +755,10 @@ export default function CustomerBooking({
                           const value = readBookingResult(
                             await onExisting(signal, issue.reservationId),
                           );
-                          if (!signal.aborted) setConfirmed(value);
+                          if (!signal.aborted) {
+                            setConfirmed(value);
+                            onBooked?.(value.reservationId);
+                          }
                         },
                         false,
                         true,
@@ -775,7 +789,9 @@ export default function CustomerBooking({
             className={base.primary}
             onClick={() => onManage(confirmed.reservationId)}
           >
-            예약 상세·변경·취소
+            {proposalTime
+              ? `${proposalTime} 변경 제안 확인`
+              : "예약 상세·변경·취소"}
           </button>
         ) : confirmed || blocked || request === "sent" ? (
           <button

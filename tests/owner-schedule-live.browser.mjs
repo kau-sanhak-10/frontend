@@ -31,10 +31,13 @@ try {
     status: "ACTIVE",
   };
   let visit;
+  let otherVisit;
+  let otherChange;
   let block;
   let version = 1;
   let proposal;
   let changeStatus = "REQUESTED";
+  let proposedStartAt = null;
   let dropsManualResponse = true;
   let manualKey;
   let reloaded = 0;
@@ -95,7 +98,7 @@ try {
             {
               date: "2026-11-26",
               blocks: block ? [block] : [],
-              visits: visit ? [visit] : [],
+              visits: [visit, otherVisit].filter(Boolean),
             },
           ],
         });
@@ -157,6 +160,7 @@ try {
         assert.ok(searchParams.get("status").includes("APPLIED"));
         return reply({
           changes: [
+            ...(otherChange ? [otherChange] : []),
             {
               changeId: 91,
               reservationId: 11,
@@ -166,10 +170,7 @@ try {
               prevStartAt: "2026-11-26T14:00:00+09:00",
               prevEndAt: "2026-11-26T15:00:00+09:00",
               prevAddress: "서울시 가상로 1",
-              proposedStartAt:
-                changeStatus === "REQUESTED"
-                  ? null
-                  : "2026-11-26T16:00:00+09:00",
+              proposedStartAt,
               proposedAddress: null,
               addressChangeApplied: false,
               expiresAt:
@@ -179,13 +180,29 @@ try {
             },
           ],
         });
+      case "GET /api/v1/owner/reservations/12":
+        return reply(otherVisit);
+      case "POST /api/v1/owner/reservations/12/proposals":
+        otherChange = {
+          changeId: 92,
+          reservationId: 12,
+          status: "PROPOSED",
+          proposedStartAt: request.postDataJSON().proposedStartAt,
+          addressChangeApplied: false,
+        };
+        otherVisit.activeChange = otherChange;
+        return reply(otherChange);
       case "GET /api/v1/owner/reservations/11":
         return reply({ ...visit, version, activeChange: proposal ?? null });
       case "POST /api/v1/owner/reservations/11/proposals": {
         const body = request.postDataJSON();
         assert.equal(body.baseVersion, version);
-        assert.equal(body.changeId, 91);
-        assert.equal(body.proposedStartAt, "2026-11-26T16:00:00+09:00");
+        assert.equal(body.changeId, proposal?.changeId ?? null);
+        assert.equal(
+          body.proposedStartAt,
+          proposal ? "2026-11-26T16:00:00+09:00" : "2026-11-27T14:00:00+09:00",
+        );
+        proposedStartAt = body.proposedStartAt;
         proposal = { changeId: 91, status: "PROPOSED", proposed: null };
         changeStatus = "PROPOSED";
         visit.activeChange = proposal;
@@ -307,6 +324,53 @@ try {
   await blockButton.click();
   await button("차단 시간 해제").click();
   await page.getByText("차단 시간을 해제했어요.").waitFor();
+  // 고객 요청 없이 채팅에서 들어와 다음 날로 제안하는 경우
+  otherVisit = {
+    ...visit,
+    reservationId: 12,
+    customerName: "두번째 고객",
+    version: 1,
+    startAt: "2026-11-26T09:00:00+09:00",
+    endAt: "2026-11-26T10:00:00+09:00",
+  };
+  await page.goto(`${base}/owner/schedule?change=11`);
+  await heading("변경 시간 제안").waitFor();
+  await button("변경 시간 제안").click();
+  await page
+    .getByText("현재 예약과 다른 날짜나 시간을 선택해 주세요.")
+    .waitFor();
+  await page.getByLabel("날짜", { exact: true }).fill("2026-11-27");
+  await page.getByLabel("시작 시간", { exact: true }).fill("14:00");
+  await button("변경 시간 제안").click();
+  await page.getByText("변경 제안 · 예약 유지", { exact: true }).waitFor();
+  assert.match(await savedVisit.innerText(), /16:00/);
+  const other = page.getByRole("button", { name: /두번째 고객.*작업/ });
+  await other.click();
+  await button("변경 시간 제안").click();
+  await page.getByLabel("시작 시간", { exact: true }).fill("11:00");
+  await button("변경 시간 제안").click();
+  await other.getByText("변경 제안 · 예약 유지").waitFor();
+  // 다른 기기에서 바꾼 시간이 수락돼도 내 제안이 확정됐다고 알리지 않는다.
+  otherChange.status = "APPLIED";
+  otherVisit.activeChange = null;
+  otherVisit.startAt = otherChange.proposedStartAt =
+    "2026-11-26T12:00:00+09:00";
+  otherVisit.endAt = "2026-11-26T13:00:00+09:00";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await other.getByText(/12:00/).first().waitFor({ timeout: 12000 });
+  assert.equal(await page.getByText("새 방문 시간이 확정됐어요.").count(), 0);
+  // 먼저 보낸 제안도 계속 확인한다.
+  visit.startAt = "2026-11-27T14:00:00+09:00";
+  visit.endAt = "2026-11-27T15:00:00+09:00";
+  changeStatus = "APPLIED";
+  visit.activeChange = proposal = null;
+  version++;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page
+    .getByText("새 방문 시간이 확정됐어요.")
+    .waitFor({ timeout: 12000 });
+  await savedVisit.waitFor();
+  assert.match(await savedVisit.innerText(), /14:00/);
   await savedVisit.click();
   await button("예약 취소").click();
   await page.getByLabel("취소 사유").fill("검증용 취소");

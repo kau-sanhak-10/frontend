@@ -161,6 +161,34 @@ export function splitNotifications(list: OwnerNotification[]): {
   };
 }
 
+/** 알림함 보기 구분: 전체(시간순) · 안전 확인 요청 · 업무 알림 */
+export type NotificationFilter = "ALL" | "SAFETY" | "WORK";
+
+export const NOTIFICATION_FILTER_LABEL: Record<NotificationFilter, string> = {
+  ALL: "전체",
+  SAFETY: "안전 확인",
+  WORK: "업무",
+};
+
+/** 고른 구분의 알림을 최신 것부터. 전체는 종류를 섞어 시간순으로 보여 줍니다. */
+export function filterNotifications(
+  list: OwnerNotification[],
+  filter: NotificationFilter,
+): OwnerNotification[] {
+  return [...list]
+    .filter((n) =>
+      filter === "ALL" ? true : filter === "SAFETY" ? n.safety : !n.safety,
+    )
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function countByFilter(
+  list: OwnerNotification[],
+): Record<NotificationFilter, number> {
+  const safety = list.filter((n) => n.safety).length;
+  return { ALL: list.length, SAFETY: safety, WORK: list.length - safety };
+}
+
 export function unreadCount(list: OwnerNotification[]): number {
   return list.filter((n) => n.readAt === null).length;
 }

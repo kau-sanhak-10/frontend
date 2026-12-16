@@ -312,6 +312,13 @@
   color: var(--ink);
   font-weight: 500 !important;
 }
+.ownerMessage {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .secondary:hover:not(:disabled) {
   background: #f4f4f5;
 }

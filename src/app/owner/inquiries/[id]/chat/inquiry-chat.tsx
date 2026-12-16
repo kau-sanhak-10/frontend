@@ -4,7 +4,7 @@ import type { InquirySource } from "@/lib/owner-inquiries/source";
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { OwnerGate } from "../../../_components/owner-gate";
 import {
   OwnerPhoto,
@@ -15,7 +15,10 @@ import styles from "../../../_components/owner-inquiries.module.css";
 import { DetailError, DetailSkeleton } from "../detail-states";
 import { useInquiryDetail } from "../use-inquiry-detail";
 import { HandlingPanel } from "./handling-panel";
-import { formatReceivedAt } from "@/lib/owner-inquiries/format";
+import {
+  formatReceivedAt,
+  formatVisitRange,
+} from "@/lib/owner-inquiries/format";
 import type { InquiryDetail } from "@/lib/owner-inquiries/types";
 
 const SENDER_LABEL = { CUSTOMER: "고객", DUKGU: "덕구", OWNER: "사장님" };
@@ -48,6 +51,14 @@ function ChatBody({
     source,
     inquiryId,
   );
+  const feed = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const last = result?.ok ? result.data.messages.at(-1) : undefined;
+  useEffect(() => {
+    const list = feed.current;
+    if (list && (follow.current || last?.from === "OWNER"))
+      list.scrollTop = list.scrollHeight;
+  }, [last?.id, last?.from]);
 
   return (
     <main className={`${auth.page} ${styles.ownerDetail}`}>
@@ -77,8 +88,20 @@ function ChatBody({
         <DetailError code={result.code} onRetry={() => void reload()} />
       ) : (
         <PhotoRefreshContext.Provider value={() => void refresh()}>
-          <ChatStatus inquiry={result.data} businessName={businessName} />
-          <div className={styles.chatFeed}>
+          <ChatStatus
+            inquiry={result.data}
+            businessName={businessName}
+            now={loadedAt}
+            live={source.kind === "live"}
+          />
+          <div
+            className={styles.chatFeed}
+            ref={feed}
+            onScroll={({ currentTarget: el }) => {
+              follow.current =
+                el.scrollHeight - el.clientHeight - el.scrollTop < 64;
+            }}
+          >
             <HandoffNote inquiry={result.data} />
             <MessageList inquiry={result.data} now={loadedAt} />
           </div>
@@ -134,10 +157,37 @@ function PhoneMenu({ inquiry }: { inquiry: InquiryDetail }) {
 function ChatStatus({
   inquiry,
   businessName,
+  now,
+  live,
 }: {
   inquiry: InquiryDetail;
   businessName: string;
+  now: number;
+  live: boolean;
 }) {
+  const visit =
+    !inquiry.closed && inquiry.reservation?.status === "CONFIRMED"
+      ? inquiry.reservation
+      : null;
+  if (visit)
+    return (
+      <div className={styles.persona}>
+        <div>
+          <strong>방문 예약</strong>
+          <p className={styles.cardNote}>
+            {formatVisitRange(visit.startAt, visit.endAt, now)}
+          </p>
+        </div>
+        {live && visit.id && visit.startAt > now && (
+          <Link
+            className={`${styles.headerAction} ${styles.headerActionOutlined}`}
+            href={`/owner/schedule?change=${visit.id}`}
+          >
+            변경 시간 제안
+          </Link>
+        )}
+      </div>
+    );
   const byOwner = !inquiry.closed && inquiry.handler === "OWNER";
   const name = inquiry.closed
     ? "종료된 문의"
