@@ -23,7 +23,7 @@ const labels = {
   CLOSED: "변경 요청 종료",
 } as const;
 
-type Change = {
+export type Change = {
   changeId: number;
   reservationId: number;
   status: keyof typeof labels;
@@ -38,10 +38,14 @@ type Change = {
   expiresAt: string | null;
 };
 
-export function getOwnerChanges(token: string, signal?: AbortSignal) {
+export function getOwnerChanges(
+  token: string,
+  signal?: AbortSignal,
+  status = Object.keys(labels).join(","),
+) {
   return ownerScheduleRequest<{ changes: Change[] }>(
     token,
-    `change-requests?status=${Object.keys(labels).join(",")}`,
+    `change-requests?status=${status}`,
     { signal },
   );
 }
@@ -87,6 +91,21 @@ export function OwnerChangeList({
   }, [token, onError]);
   const { result, loadedAt, reload } = useLoad(load);
 
+  const groups = { "진행 중": [] as Change[], "지난 이력": [] as Change[] };
+  if (result?.ok)
+    for (const change of result.data) {
+      const status =
+        change.status === "PROPOSED" &&
+        Date.parse(change.expiresAt ?? "") <= loadedAt
+          ? "EXPIRED"
+          : change.status;
+      const active =
+        status === "REQUESTED" ||
+        status === "PROPOSED" ||
+        status === "ACCEPTED";
+      groups[active ? "진행 중" : "지난 이력"].push({ ...change, status });
+    }
+
   return (
     <section className={auth.section} aria-label="예약 변경 이력">
       <p className={auth.hint}>
@@ -108,76 +127,83 @@ export function OwnerChangeList({
       ) : !result.data.length ? (
         <p>아직 예약 변경 요청이 없어요.</p>
       ) : (
-        result.data.map((change) => {
-          const status =
-            change.status === "PROPOSED" &&
-            Date.parse(change.expiresAt ?? "") <= loadedAt
-              ? "EXPIRED"
-              : change.status;
-          const name = change.customerName || "고객";
-          return (
-            <article key={change.changeId} className={auth.card}>
-              <h2 className={auth.sectionTitle}>
-                {name} · {labels[status]}
-              </h2>
-              <p className={auth.hint}>
-                기존 예약 · {when(change.prevStartAt)}
-                {change.prevAddress ? ` · ${change.prevAddress}` : ""}
-              </p>
-              {change.requestNote && (
-                <p
-                  className={auth.info}
-                  style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
-                >
-                  고객 희망 일정·사유: {change.requestNote}
-                </p>
-              )}
-              {change.proposedAddress && (
-                <p className={auth.hint}>
-                  {change.addressChangeApplied
-                    ? "제안에 반영된 주소"
-                    : "고객 요청 주소"}{" "}
-                  · {change.proposedAddress}
-                </p>
-              )}
-              {when(change.proposedStartAt) && (
-                <p className={auth.hint}>
-                  {status === "APPLIED" ? "새 예약" : "제안 시간"} ·{" "}
-                  {when(change.proposedStartAt)}
-                </p>
-              )}
-              {(status === "PROPOSED" || status === "EXPIRED") &&
-                when(change.expiresAt) && (
-                  <p className={auth.hint}>
-                    수락 기한 · {when(change.expiresAt)}
-                  </p>
-                )}
-              {status === "REQUESTED" && (
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={() =>
-                    open(
-                      {
-                        id: `reservation-${change.reservationId}`,
-                        serverId: change.reservationId,
-                        kind: "visit",
-                        name,
-                        title: "방문 예약",
-                        status: "변경 요청",
-                        startAt: Date.parse(change.prevStartAt),
-                        endAt: Date.parse(change.prevEndAt),
-                      },
-                      change.changeId,
-                    )
-                  }
-                >
-                  새 시간 제안하기
-                </button>
-              )}
-            </article>
-          );
-        })
+        Object.entries(groups).map(
+          ([label, entries]) =>
+            entries.length > 0 && (
+              <div className={styles.history} key={label}>
+                <h2>{label}</h2>
+                {entries.map((change) => {
+                  const status = change.status;
+                  const name = change.customerName || "고객";
+                  return (
+                    <article key={change.changeId}>
+                      <h3 className={auth.sectionTitle}>
+                        {name} · {labels[status]}
+                      </h3>
+                      <p className={auth.hint}>
+                        기존 예약 · {when(change.prevStartAt)}
+                        {change.prevAddress ? ` · ${change.prevAddress}` : ""}
+                      </p>
+                      {change.requestNote && (
+                        <p
+                          className={auth.info}
+                          style={{
+                            whiteSpace: "pre-wrap",
+                            overflowWrap: "anywhere",
+                          }}
+                        >
+                          고객 희망 일정·사유: {change.requestNote}
+                        </p>
+                      )}
+                      {change.proposedAddress && (
+                        <p className={auth.hint}>
+                          {change.addressChangeApplied
+                            ? "제안에 반영된 주소"
+                            : "고객 요청 주소"}{" "}
+                          · {change.proposedAddress}
+                        </p>
+                      )}
+                      {when(change.proposedStartAt) && (
+                        <p className={auth.hint}>
+                          {status === "APPLIED" ? "새 예약" : "제안 시간"} ·{" "}
+                          {when(change.proposedStartAt)}
+                        </p>
+                      )}
+                      {(status === "PROPOSED" || status === "EXPIRED") &&
+                        when(change.expiresAt) && (
+                          <p className={auth.hint}>
+                            수락 기한 · {when(change.expiresAt)}
+                          </p>
+                        )}
+                      {status === "REQUESTED" && (
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          onClick={() =>
+                            open(
+                              {
+                                id: `reservation-${change.reservationId}`,
+                                serverId: change.reservationId,
+                                kind: "visit",
+                                name,
+                                title: "방문 예약",
+                                status: "변경 요청",
+                                startAt: Date.parse(change.prevStartAt),
+                                endAt: Date.parse(change.prevEndAt),
+                              },
+                              change.changeId,
+                            )
+                          }
+                        >
+                          새 시간 제안하기
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            ),
+        )
       )}
     </section>
   );

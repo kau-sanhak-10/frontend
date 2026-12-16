@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { scheduleReturnHref } from "@/lib/owner-schedule-api";
 import { useCallback, useState } from "react";
 import { OwnerGate } from "../../_components/owner-gate";
 import { StatusPanel } from "../../_components/status-panel";
@@ -33,14 +34,17 @@ import type { Visit } from "@/lib/owner-work/types";
 export function VisitDetailView({ visitId }: { visitId: string }) {
   const params = useSearchParams();
   const from = params.get("from");
+  const schedule = scheduleReturnHref(params);
   const back =
-    from === "notifications"
+    schedule ??
+    (from === "notifications"
       ? notificationListHref(params)
       : from === "home"
         ? "/owner"
-        : "/owner/visits";
-  const label =
-    from === "notifications"
+        : "/owner/visits");
+  const label = schedule
+    ? "일정으로 돌아가기"
+    : from === "notifications"
       ? "알림으로 돌아가기"
       : from === "home"
         ? "홈으로 돌아가기"

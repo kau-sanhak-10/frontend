@@ -5,7 +5,9 @@ import type { InquirySource } from "@/lib/owner-inquiries/source";
 import { ConsultationPersona } from "@/app/customer/consultation-persona";
 import { Chevron } from "../../../_components/inquiry-icon";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { scheduleReturnHref } from "@/lib/owner-schedule-api";
 import { useEffect, useId, useRef } from "react";
 import { OwnerGate } from "../../../_components/owner-gate";
 import {
@@ -49,6 +51,7 @@ function ChatBody({
   inquiryId: string;
   businessName: string;
 }) {
+  const schedule = scheduleReturnHref(useSearchParams());
   const { result, loadedAt, reload, refresh } = useInquiryDetail(
     source,
     inquiryId,
@@ -68,9 +71,9 @@ function ChatBody({
     >
       <header className={styles.detailHeader}>
         <Link
-          href={`/owner/inquiries/${inquiryId}`}
+          href={schedule ?? `/owner/inquiries/${inquiryId}`}
           className={auth.backLink}
-          aria-label="접수 상세로 돌아가기"
+          aria-label={schedule ? "일정으로 돌아가기" : "접수 상세로 돌아가기"}
         >
           <Chevron back />
         </Link>

@@ -60,6 +60,14 @@ try {
       style: "nextjs-portal { display: none !important; }",
     });
   await capture("mobile.png");
+  await daily.getByRole("button", { name: "다음 주" }).click();
+  await daily
+    .getByRole("button", { name: "11월 18일 수요일", pressed: true })
+    .waitFor();
+  await daily.getByRole("button", { name: "오늘", exact: true }).click();
+  await daily
+    .getByRole("button", { name: "11월 11일 수요일", pressed: true })
+    .waitFor();
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(
@@ -75,7 +83,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: /10:00.*작업 완료/ }).press("Enter");
   await page.waitForFunction(
-    () => document.activeElement?.textContent === "방문 정보",
+    () => document.activeElement?.textContent === "방문 상세",
   );
   await page.getByRole("button", { name: "완료 기록 정정" }).click();
   await page.getByRole("button", { name: "정정 사유 저장" }).click();
