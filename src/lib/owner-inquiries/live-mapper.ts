@@ -3,6 +3,7 @@
 // 서버 형식 출처: backend OwnerInquiryListResponse · OwnerInquiryDetailResponse ·
 // MessagesResponse · OwnerHomeResponse · IntakeLinkResponse (develop, 11/9 기준)
 import type {
+  BookingPrefill,
   EditableFieldKey,
   FieldHistoryItem,
   HandoffRequestInfo,
@@ -94,8 +95,12 @@ export type ServerDetail = {
   version: number;
   visitInfo: {
     name: string | null;
+    /** 예약 폼을 채울 때만 씁니다. 화면에는 보여 주지 않습니다. */
+    phone?: string | null;
     address: string | null;
     addressDetail?: string | null;
+    lat?: number | null;
+    lng?: number | null;
     workCategory: ServerWorkCategory | null;
   } | null;
   fields: ServerFieldDetail[];
@@ -561,6 +566,72 @@ export function mapDetail(
     closed: detail.status === "CLOSED",
     safetyFlag: detail.safetyFlag,
     activeHandoff: activeHandoffOf(detail.handoffRequests),
+  };
+}
+
+/** 고객이 남긴 희망 방문시간 메시지의 머리말 (고객 화면 visit.tsx와 같아야 합니다) */
+export const VISIT_REQUEST_PREFIX = "방문시간 상담 요청:";
+
+const requestDay = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+  weekday: "short",
+});
+
+/** "2026-12-18 · 오후" → "12월 18일 (금) 오후". 모양이 다르면 받은 글자를 그대로 둡니다. */
+export function formatVisitRequest(text: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:\s*·\s*(.+))?$/.exec(text.trim());
+  const time = match ? Date.parse(`${match[1]}T12:00:00+09:00`) : NaN;
+  if (!match || !Number.isFinite(time)) return text.trim();
+  const parts = requestDay.formatToParts(time);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  const day = `${part("month")} ${part("day")}일 (${part("weekday")})`;
+  return match[2] ? `${day} ${match[2].trim()}` : day;
+}
+
+/**
+ * 문의 → 수동 예약 폼 미리 채우기 (프론트 3)
+ * 희망 시간은 날짜칸에 넣지 않고 글자로만 보여 줍니다. 최종 시간은 사장님이 고릅니다.
+ */
+export function mapBookingPrefill(
+  detail: ServerDetail,
+  messages: ServerMessage[],
+): BookingPrefill {
+  const info = detail.visitInfo;
+  const text = (value: string | null | undefined) =>
+    value?.trim() ? value.trim() : undefined;
+  const coordinate = (value: number | null | undefined) =>
+    typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  const request = [...messages]
+    .reverse()
+    .find(
+      (m) =>
+        m.sender === "CUSTOMER" &&
+        m.content?.trim().startsWith(VISIT_REQUEST_PREFIX),
+    );
+  const lat = coordinate(info?.lat);
+  const lng = coordinate(info?.lng);
+  const address = text(info?.address);
+  return {
+    inquiryId: detail.inquiryId,
+    closed: detail.status === "CLOSED" || detail.status === "UNSERVICEABLE",
+    hasReservation:
+      !!detail.reservation && detail.reservation.status !== "CANCELED",
+    name: text(info?.name),
+    phone: text(info?.phone)?.replace(/[ -]/g, ""),
+    address,
+    addressDetail: text(info?.addressDetail),
+    location:
+      address && lat !== undefined && lng !== undefined
+        ? { address, lat, lng }
+        : undefined,
+    workCategory: info?.workCategory ?? undefined,
+    requestedTime: request?.content
+      ? formatVisitRequest(
+          request.content.trim().slice(VISIT_REQUEST_PREFIX.length),
+        )
+      : undefined,
   };
 }
 

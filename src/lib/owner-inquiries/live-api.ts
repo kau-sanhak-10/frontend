@@ -3,6 +3,7 @@
 import { ApiError, requestApi } from "../api.ts";
 import {
   SERVER_FIELD_KEY,
+  mapBookingPrefill,
   mapDetail,
   mapIntakeLink,
   mapListItem,
@@ -19,6 +20,7 @@ import {
   type ServerPhotoUrl,
 } from "./live-mapper.ts";
 import type {
+  BookingPrefill,
   FieldChange,
   Handler,
   HandlingResult,
@@ -113,6 +115,28 @@ export async function fetchInquiryDetailLive(
     ]);
     const mapped = mapDetail(detail, messages);
     return { ok: true, data: await withPhotoUrls(token, mapped) };
+  } catch (error) {
+    return loadFailure(error);
+  }
+}
+
+/** 문의로 예약 잡기 (프론트 3): 폼에 채울 고객 정보와 희망 시간. 사진 주소는 받지 않습니다. */
+export async function fetchBookingPrefillLive(
+  token: string,
+  inquiryId: string,
+  signal?: AbortSignal,
+): Promise<LoadResult<BookingPrefill>> {
+  try {
+    const [detail, messages] = await Promise.all([
+      requestApi<ServerDetail>(
+        `/api/v1/owner/inquiries/${encodeURIComponent(inquiryId)}`,
+        { headers: auth(token), signal },
+      ),
+      loadMessages(token, inquiryId),
+    ]);
+    if (String(detail?.inquiryId) !== inquiryId)
+      return { ok: false, code: "LOAD_FAILED" };
+    return { ok: true, data: mapBookingPrefill(detail, messages) };
   } catch (error) {
     return loadFailure(error);
   }

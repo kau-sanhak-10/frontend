@@ -213,6 +213,23 @@ export type InquiryDetail = InquirySummary & {
   activeHandoff?: HandoffRequestInfo;
 };
 
+/** 문의로 수동 예약을 잡을 때 폼에 미리 채울 값 (프론트 3). 전화번호는 화면에 보여 주지 않습니다. */
+export type BookingPrefill = {
+  inquiryId: number;
+  closed: boolean;
+  /** 취소되지 않은 예약이 이미 있음 */
+  hasReservation: boolean;
+  name?: string;
+  phone?: string;
+  address?: string;
+  addressDetail?: string;
+  /** 좌표까지 있으면 주소를 다시 검색하지 않아도 됩니다. */
+  location?: { address: string; lat: number; lng: number };
+  workCategory?: "INSPECTION" | "REPAIR" | "LEAK" | "REPLACEMENT";
+  /** 고객이 남긴 희망 시간 (예: 12월 18일 (금) 오후) */
+  requestedTime?: string;
+};
+
 /** 업체 전용 접수 링크 (B-11, QR 제외) */
 export type IntakeLink =
   | { status: "READY"; url: string; businessName: string; isExample?: boolean }

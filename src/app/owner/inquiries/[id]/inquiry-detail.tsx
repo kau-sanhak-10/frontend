@@ -10,6 +10,7 @@ import styles from "../../_components/owner-inquiries.module.css";
 import { DetailError, DetailSkeleton } from "./detail-states";
 import { useInquiryDetail } from "./use-inquiry-detail";
 import {
+  canBookFromInquiry,
   OWNER_CHECK_REASON_LABEL,
   SOURCE_LABEL,
   STATUS_LABEL,
@@ -256,9 +257,17 @@ function DetailContent({
         </section>
       ) : null}
       <div className={auth.stickyAction}>
+        {canBookFromInquiry(inquiry) && (
+          <Link
+            href={`/owner/schedule?add=visit&inquiryId=${encodeURIComponent(inquiry.id)}`}
+            className={`${auth.button} ${auth.primary} ${auth.full} ${styles.plainLink} ${styles.bookAction}`}
+          >
+            이 문의로 예약 잡기
+          </Link>
+        )}
         <Link
           href={`/owner/inquiries/${inquiry.id}/edit`}
-          className={`${auth.button} ${auth.primary} ${auth.full} ${styles.plainLink}`}
+          className={`${auth.button} ${canBookFromInquiry(inquiry) ? auth.secondary : auth.primary} ${auth.full} ${styles.plainLink}`}
         >
           접수 정보 수정
         </Link>
