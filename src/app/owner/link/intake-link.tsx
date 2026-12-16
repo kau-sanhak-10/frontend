@@ -143,8 +143,16 @@ function ReadyLink({
         링크 공유
       </button>
       <p role="status">{message}</p>
-      {!link.isExample && (
-        <Row icon="outside" name="고객 접수 화면 열기" href={link.url} />
+      {link.isExample ? (
+        <button className={ui.secondary} type="button" disabled>
+          <Icon name="outside" />
+          고객 접수 화면 열기
+        </button>
+      ) : (
+        <>
+          <Row icon="outside" name="고객 접수 화면 열기" href={link.url} />
+          <p>이 화면에서 상담을 시작하면 실제 문의가 접수돼요.</p>
+        </>
       )}
     </div>
   );
