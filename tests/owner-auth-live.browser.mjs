@@ -207,6 +207,9 @@ try {
           return route.abort("failed");
         }
         return reply({ intakePaused });
+      case "GET /api/v1/owner/notifications":
+        assert.equal(request.headers().authorization, "Bearer own_test");
+        return reply({ content: [], isLast: true });
       case "GET /api/v1/owner/inquiries":
         assert.equal(request.headers().authorization, "Bearer own_test");
         return reply({
@@ -345,6 +348,19 @@ try {
   await page.goto(`${base}/owner`);
   await page.reload();
   await page.getByRole("link", { name: "업체", exact: true }).click();
+  const installLink = page.getByRole("link", { name: "홈 화면에 추가" });
+  await installLink.waitFor();
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  const lastRow = await installLink.boundingBox();
+  const tabs = await page
+    .getByRole("navigation", { name: "사장님 메뉴" })
+    .boundingBox();
+  assert.ok(
+    lastRow && tabs && lastRow.y + lastRow.height <= tabs.y,
+    "하단 탭이 기본 설정의 마지막 항목을 가리지 않아야 합니다.",
+  );
   await page.getByRole("link", { name: "내 계정" }).click();
   await page.getByText("010-••••-0000").waitFor();
   const name = page.getByLabel("이름", { exact: true });
