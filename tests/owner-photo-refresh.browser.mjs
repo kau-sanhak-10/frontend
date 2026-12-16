@@ -254,6 +254,15 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${base}/owner/inquiries/14`);
   await page.getByText("사진 없음", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "접수 #14" }).waitFor();
+  const tools = page.getByRole("navigation", { name: "접수 처리" });
+  assert.equal(await tools.locator("a,button").count(), 4);
+  await tools.getByRole("button", { name: "안전 확인" }).click();
+  await page
+    .getByRole("dialog", { name: "안전 확인" })
+    .getByRole("button", { name: "닫기" })
+    .click();
+  assert.equal(takeovers, 0);
   assert.equal(
     await page.getByText("처음 받은 값: 귀뚜라미", { exact: true }).count(),
     1,
@@ -315,14 +324,14 @@ try {
     fullPage: true,
   });
   hasPhoto = false;
-  await page.getByRole("link", { name: "대화", exact: true }).click();
+  await page.getByRole("link", { name: "직접 상담", exact: true }).click();
   await page
     .getByRole("heading", { name: "고객과 대화", exact: true })
     .waitFor();
   await page.getByText("온수가 안 나와요", { exact: true }).waitFor();
   await page.setViewportSize({ width: 320, height: 480 });
   const profile = page.locator('main > [role="status"]');
-  await profile.getByText("덕구가 응대 중").waitFor();
+  await profile.getByText("덕구", { exact: true }).waitFor();
   const composer = page.getByLabel("고객에게 보낼 답장");
   const manage = page.getByRole("button", { name: "응대 메뉴" });
   const takeover = page.getByRole("button", { name: "직접 응대하기" });
@@ -338,7 +347,8 @@ try {
   await page
     .getByAltText("고객 사진 1", { exact: true })
     .waitFor({ timeout: 12_000 });
-  await profile.getByText("사장님이 응대 중").waitFor();
+  await profile.getByText("사장님과 직접 상담 중").waitFor();
+  assert.equal(await page.getByText(/직접 상담 중/).count(), 1);
   await composer.waitFor();
   assert.equal(await takeover.count(), 0);
   await manage.click();
@@ -360,7 +370,16 @@ try {
     endAt: new Date(Date.now() + 90000000).toISOString(),
   };
   await page.goto(`${base}/owner/inquiries/14`);
-  await page.getByRole("link", { name: "고객 채팅" }).click();
+  assert.equal(
+    await tools.getByRole("link", { name: "시간 변경" }).getAttribute("href"),
+    "/owner/schedule?change=71",
+  );
+  await page.getByRole("link", { name: "직접 상담" }).click();
+  await profile.getByText("덕구", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "변경 시간 제안" }).waitFor();
+  await page.getByRole("button", { name: "시간 조율" }).click();
+  assert.match(await composer.inputValue(), /방문 시간/);
+  assert.equal(handlerMode, "AI");
   await composer.fill("화요일 오후 2시에 방문드려도 괜찮을까요?");
   assert.equal(await takeover.count(), 0);
   assert.equal(takeovers, 0);

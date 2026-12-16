@@ -430,8 +430,7 @@
   padding: 12px;
   gap: 8px;
 }
-.ownerDetail .fieldValue,
-.ownerDetail .quote {
+.ownerDetail .fieldValue {
   font-size: 0.9375rem;
 }
 
@@ -500,23 +499,253 @@
   text-decoration: none;
 }
 
-/* 접수 상세의 '대화'처럼 눈에 잘 띄어야 하는 머리 버튼 */
-.headerActionOutlined {
-  padding: 6px 14px;
-  border: 1px solid #e3e5e8;
-  border-radius: 999px;
-  background: #fff;
+.ownerDetail.receipt {
+  gap: 16px;
+  padding-bottom: 0;
 }
-
-.detailTitle {
+.receipt .detailHeader .cardTime {
+  margin-left: auto;
+  text-align: right;
+}
+.receipt .checkCard {
+  grid-template-columns: minmax(0, 1fr) 64px;
+  padding: 16px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.receipt .checkCopy {
+  padding: 0;
+}
+.receipt .checkCardTitle {
+  font-size: 1.3125rem;
+  display: block;
+  overflow: visible;
+}
+.receipt .checkCardNote {
+  font-size: 0.9375rem;
+}
+.receipt .checkCard > :last-child {
+  margin: 0;
+}
+.receipt .portrait {
+  width: 100%;
+}
+.receiptBlock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.receiptBlock + .receiptBlock {
+  margin-inline: -20px;
+  padding: 14px 20px 0;
+  border-top: 8px solid #f3f5f8;
+}
+.receiptBlock h2,
+.safetyDialog h2 {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.detailName {
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   font-size: 1.125rem;
+  letter-spacing: -0.025em;
+}
+.receiptBlock .headerAction {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-block: -6px;
+  color: var(--sub);
+}
+.receiptBlock .field {
+  grid-template-columns: 4.7rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.receiptBlock .field + .field {
+  padding: 0;
+  border: 0;
+}
+.receiptBlock .fieldLabel {
+  color: #626b77;
+  font-size: 0.9375rem;
+}
+.receiptBlock .fieldValue {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.receiptBlock .fieldValue :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 44px;
+  margin-block: -6px;
+  width: 100%;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+}
+.receiptBlock .fieldValue .badge {
+  margin: 0 auto 0 4px;
+}
+.receiptBlock .fieldValue svg {
+  flex: none;
+  color: #69717d;
+}
+.receiptBlock .unconfirmed {
+  color: #a14b00;
+  font-size: 0.9375rem;
+}
+.readings {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.readings .field {
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  gap: 3px 6px;
+}
+.readings .field + .field {
+  border-top: 1px solid #edf0f3;
+  padding-top: 9px;
+}
+.readings .fieldList {
+  gap: 9px;
+}
+.readings .fieldLabel {
+  font-size: 0.875rem;
+}
+.readings .photoGallery {
+  gap: 8px;
+}
+.readings :is(.photoItem, .photoLink, .photoFailure, .photoThumb) {
+  width: 100%;
+}
+.readings .photoThumb {
+  height: auto;
+  aspect-ratio: 1/1.12;
+  color: var(--sub);
+  background: #f2f4f7;
+}
+.tools {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-inline: -20px;
+  background: #fff;
+  border-top: 1px solid #e5e8ed;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+}
+.tools > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 60px;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  color: #384253;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  padding: 5px 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+.tools svg,
+.receiptBlock .headerAction svg {
+  height: 23px;
+  width: 23px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.receiptBlock .headerAction svg {
+  height: 17px;
+  width: 17px;
+}
+.tools .emphasis {
+  color: #a74900;
+  background: var(--warm);
+}
+.receipt .critical,
+.receiptBlock .fieldValue button.critical {
+  color: #b42927;
+}
+.tools .critical {
+  background: #fff1ef;
+}
+.tools > :is(a, button):is(:active, :hover),
+.quickReplies button:hover {
+  background: #edf0f4;
+}
+.receipt :is(a, button, summary):focus-visible,
+.quickReplies button:focus-visible {
+  outline: 2px solid var(--primary-deep);
+  outline-offset: 2px;
+}
+.receipt .tools {
+  margin-top: auto;
+}
+.receiptBlock {
+  scroll-margin-bottom: 84px;
+}
+.receiptBlock :is(a, button, summary) {
+  scroll-margin-bottom: 90px;
+}
+.safetyDialog {
+  margin: auto;
+  padding: 22px;
+  border: none;
+  border-radius: 20px;
+  width: min(368px, 92%);
+  max-height: 78dvh;
+  overflow: auto;
+  color: var(--text);
+}
+.safetyDialog::backdrop {
+  background: rgb(23 30 42 / 40%);
+}
+.safetyDialog p,
+.safetyDialog h2 {
+  margin: 0 0 12px;
+}
+.safetyDialog strong {
+  display: block;
+  margin-bottom: 12px;
+}
+.safetyDialog form {
+  margin-top: 18px;
+}
+@media (max-width: 359px) {
+  .readings {
+    grid-template-columns: 30% minmax(0, 1fr);
+    gap: 10px;
+  }
+  .readings .field {
+    grid-template-columns: 1fr;
+  }
+  .tools > * {
+    font-size: 0.8125rem;
+  }
+  .receipt .checkCard {
+    grid-template-columns: minmax(0, 1fr) 50px;
+    gap: 8px;
+  }
 }
 
 .infoCard {
@@ -562,26 +791,6 @@
 .fieldValue {
   margin: 0;
   font-weight: 700;
-}
-
-/* 아직 못 받은 정보: 제목 한 줄, 항목 한 줄로 위아래로 놓아 줄바꿈이 어색하지 않게 합니다. */
-.missingField {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.missingField .fieldLabel {
-  white-space: nowrap;
-}
-.missingList {
-  margin: 0;
-  color: #b35300;
-  font-size: 0.875rem;
-  font-weight: 600;
-  word-break: keep-all;
-}
-.missingField .fieldNote {
-  margin-top: 2px;
 }
 
 .fieldNote {
@@ -649,18 +858,6 @@
   outline-offset: 3px;
 }
 
-.customerPhotos {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.customerPhotos .photoThumb {
-  width: 100px;
-  height: 100px;
-}
-.customerPhotos .photoGallery {
-  gap: 12px;
-}
 .photoGallery {
   display: flex;
   flex-wrap: wrap;
@@ -690,35 +887,14 @@
   cursor: pointer;
 }
 
-.quoteBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 0;
-  border-top: 1px solid #e4e4e4;
-  border-bottom: 1px solid #e4e4e4;
-}
-
-.quoteLabel {
-  margin: 0;
-  color: #56595c;
-  font-size: 0.8125rem;
-  font-weight: 400;
-}
-
-.quote {
-  margin: 0;
-  color: #242527;
-}
-
 /* 고객과 대화 (B04) */
 /* 고객과 대화: 고객 화면의 덕구 소개 줄과 같은 모양 (누가 응대 중인지) */
-.ownerDetail:has(> .persona) {
+.ownerDetail.chatPage {
   height: 100dvh;
   padding: 0;
   gap: 0;
 }
-.ownerDetail:has(> .persona) .detailHeader {
+.ownerDetail.chatPage .detailHeader {
   margin: 0;
   border-bottom: 0;
 }
@@ -731,48 +907,46 @@
   gap: 16px;
   scrollbar-color: #c9cacc #fff;
 }
-.persona .headerAction {
-  flex-shrink: 0;
-}
-.persona {
+.chatVisit {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 4px 20px 0;
+  font-size: 0.875rem;
+  color: var(--sub);
+  min-height: 36px;
+}
+.chatVisit span {
+  text-wrap: balance;
+}
+.chatVisit .headerAction {
   flex: none;
-  z-index: 1;
-  margin: 4px 12px 0;
-  padding: 8px 12px;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 4px 16px rgb(36 37 39 / 10%);
 }
-.persona > div {
-  min-width: 0;
-  word-break: keep-all;
+.quickReplies {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
-.personaAvatar {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #fff6e6;
-}
-.persona strong {
-  display: block;
-  font-size: 0.9375rem;
-}
-.persona .cardNote {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.quickReplies button {
+  flex: auto;
   white-space: nowrap;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   font-size: 0.8125rem;
-  line-height: 19px;
+  min-height: 40px;
+  padding: 0 7px;
+  background: #f2f4f7;
+  color: #434d5b;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
 }
 
 /* 머리 전화 버튼과 메뉴 (고객 화면과 같은 모양) */
 .phoneButton {
+  margin-left: auto;
   display: grid;
   place-items: center;
   width: 44px;
@@ -1581,8 +1755,4 @@
   .bizName {
     padding-left: 8px;
   }
-}
-/* 접수 상세 아래 버튼이 두 개일 때 사이 간격 (프론트 3) */
-.bookAction {
-  margin-bottom: 8px;
 }

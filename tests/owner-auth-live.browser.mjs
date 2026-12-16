@@ -207,6 +207,9 @@ try {
           return route.abort("failed");
         }
         return reply({ intakePaused });
+      case "GET /api/v1/owner/notifications":
+        assert.equal(request.headers().authorization, "Bearer own_test");
+        return reply({ content: [], isLast: true });
       case "GET /api/v1/owner/inquiries":
         assert.equal(request.headers().authorization, "Bearer own_test");
         return reply({
@@ -322,7 +325,7 @@ try {
   assert.equal(await page.getByRole("note").count(), 0);
   await page.getByRole("link", { name: "접수", exact: true }).click();
   await page.getByRole("link", { name: /시연 테스트/ }).click();
-  await page.getByRole("heading", { name: "접수 상세" }).waitFor();
+  await page.getByRole("heading", { name: /접수 #\d+/ }).waitFor();
   await page.getByText(address, { exact: true }).waitFor();
   await page.getByText(`“${symptom}”`, { exact: true }).waitFor();
   await page.getByText("서로 다른 값이 있어 확인이 필요해요.").waitFor();

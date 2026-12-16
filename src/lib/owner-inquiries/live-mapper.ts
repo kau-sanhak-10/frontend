@@ -2,6 +2,7 @@
 // 화면 코드는 목업과 같은 타입만 보면 되도록, 서버 이름·구조 차이는 이 파일에서만 다룹니다.
 // 서버 형식 출처: backend OwnerInquiryListResponse · OwnerInquiryDetailResponse ·
 // MessagesResponse · OwnerHomeResponse · IntakeLinkResponse (develop, 11/9 기준)
+import { maskPhone } from "../owner-auth/phone.ts";
 import type {
   BookingPrefill,
   EditableFieldKey,
@@ -527,6 +528,10 @@ export function mapDetail(
     alt: `고객 사진 ${i + 1}`,
   }));
   const address = detail.visitInfo?.address ?? null;
+  const { phone, workCategory, requestedTime } = mapBookingPrefill(
+    detail,
+    messages,
+  );
 
   return {
     id: String(detail.inquiryId),
@@ -554,6 +559,10 @@ export function mapDetail(
           address: address ?? "주소 미확인",
         }
       : undefined,
+    maskedPhone:
+      phone && /^01\d{8,9}$/.test(phone) ? maskPhone(phone) : undefined,
+    workCategory,
+    requestedTime,
     customerDescription: firstCustomer?.content ?? "",
     visitAddress: address
       ? [address, detail.visitInfo?.addressDetail].filter(Boolean).join(" ")
