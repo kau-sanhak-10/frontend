@@ -12,6 +12,7 @@ import { useLoad } from "./_components/use-load";
 import auth from "./_components/owner-auth.module.css";
 import styles from "./_components/owner-inquiries.module.css";
 import { loadOverview, type InquirySource } from "@/lib/owner-inquiries/source";
+import { scheduleVisitHref } from "@/lib/owner-schedule-api";
 import { unreadCount } from "@/lib/owner-work/rules";
 import {
   groupOf,
@@ -170,8 +171,8 @@ function HomeContent({
           >
             예약 직접 추가
           </Link>
-          <Link href="/owner/visits" className={styles.homeSectionLink}>
-            방문 작업 보기
+          <Link href="/owner/schedule" className={styles.homeSectionLink}>
+            일정 보기
           </Link>
         </StatusPanel>
       )}
@@ -200,10 +201,9 @@ function HomeContent({
               <h2 id="home-visits">
                 오늘 방문 <span>{visits.length}건</span>
               </h2>
-              {/* 방문 작업(메모·완료)은 일정 탭과 별도 화면이라 여기서 들어갑니다. (FE-13) */}
-              <Link href="/owner/visits">
+              <Link href="/owner/schedule">
                 {visits.length === 0
-                  ? "방문 작업 보기"
+                  ? "일정 보기"
                   : remaining === 0
                     ? "오늘 방문 끝"
                     : `남은 ${remaining}곳`}
@@ -229,7 +229,11 @@ function HomeContent({
                       <Link
                         href={
                           reservation.id != null
-                            ? `/owner/visits/${encodeURIComponent(reservation.id)}?from=home`
+                            ? scheduleVisitHref(
+                                reservation.id,
+                                reservation.startAt,
+                                "home",
+                              )
                             : `/owner/inquiries/${encodeURIComponent(visit.id)}?from=home`
                         }
                         className={styles.timelineItem}

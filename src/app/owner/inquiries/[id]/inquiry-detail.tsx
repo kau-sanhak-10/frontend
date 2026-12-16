@@ -10,7 +10,10 @@ import Image from "next/image";
 import { workCategories } from "@/lib/owner-settings";
 import { Chevron, InquiryIcon } from "../../_components/inquiry-icon";
 import Link from "next/link";
-import { scheduleReturnHref } from "@/lib/owner-schedule-api";
+import {
+  scheduleReturnHref,
+  scheduleVisitHref,
+} from "@/lib/owner-schedule-api";
 import { notificationListHref } from "@/lib/owner-work/rules";
 import { useSearchParams } from "next/navigation";
 import { OwnerGate } from "../../_components/owner-gate";
@@ -158,7 +161,10 @@ function DetailContent({
   const book = canBookFromInquiry(inquiry)
     ? `/owner/schedule?add=visit&inquiryId=${encodeURIComponent(inquiry.id)}`
     : undefined;
-  const visitLink = visit?.id != null ? `/owner/visits/${visit.id}` : undefined;
+  const visitLink =
+    visit?.id != null
+      ? scheduleVisitHref(visit.id, visit.startAt, "inquiry")
+      : undefined;
   const evidence = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<{
     item: SummaryField;

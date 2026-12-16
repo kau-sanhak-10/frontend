@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { OwnerGate } from "../_components/owner-gate";
 import { OwnerTabBar } from "../_components/owner-tab-bar";
 import { StatusPanel } from "../_components/status-panel";
@@ -27,7 +27,7 @@ import {
   notificationHref,
   type NotificationFilter,
 } from "@/lib/owner-work/rules";
-import { readNotification } from "@/lib/owner-work/source";
+import { loadVisit, readNotification } from "@/lib/owner-work/source";
 import type { OwnerNotification } from "@/lib/owner-work/types";
 
 const EVENT_ICON = {
@@ -94,7 +94,19 @@ function NotificationsBody({ source }: { source: InquirySource }) {
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const request = useRef(0);
+  useEffect(() => {
+    return () => {
+      request.current += 1;
+    };
+  }, [source]);
+
   function select(tab: NotificationFilter, only = onlyUnread) {
+    request.current += 1;
+    setOpening(null);
+    setOpenError(null);
     setFilter(tab);
     setOnlyUnread(only);
     const query = new URLSearchParams({ tab, unread: only ? "1" : "0" });
@@ -143,14 +155,49 @@ function NotificationsBody({ source }: { source: InquirySource }) {
     );
   }
   async function open(n: OwnerNotification) {
-    if (n.readAt === null) {
-      const saved = await readNotification(source, n.id);
-      if (!sameSession()) return;
-      if (saved.ok) setReadIds((prev) => new Set(prev).add(n.id));
+    if (saving || opening === n.id || !sameSession()) return;
+    const id = ++request.current;
+    const page = window.location.href;
+    // 다른 알림이나 화면을 선택한 뒤에는 이전 요청이 화면을 바꾸지 않게 합니다.
+    const current = () =>
+      id === request.current && page === window.location.href && sameSession();
+    function fail() {
+      if (!current()) return;
+      request.current += 1;
+      setOpening(null);
+      setOpenError(n.id);
     }
-    const origin = new URLSearchParams({ from: "notifications", tab: filter });
-    if (onlyUnread) origin.set("unread", "1");
-    router.push(notificationHref(n) + "?" + origin);
+    setOpening(n.id);
+    setOpenError(null);
+    const timer = window.setTimeout(fail, 10000);
+    try {
+      let inquiryId: string | null = null;
+      if (n.refType === "RESERVATION") {
+        const visit = await loadVisit(source, n.refId);
+        if (!current()) return;
+        if (!visit.ok || visit.data.id !== n.refId) return fail();
+        inquiryId = visit.data.inquiryId;
+      }
+      if (n.readAt === null) {
+        const saved = await readNotification(source, n.id);
+        if (!current()) return;
+        if (saved.ok) setReadIds((prev) => new Set(prev).add(n.id));
+      }
+      const origin = new URLSearchParams({
+        from: "notifications",
+        tab: filter,
+      });
+      if (onlyUnread) origin.set("unread", "1");
+      const href = notificationHref(n, inquiryId);
+      startTransition(() => {
+        router.push(href + "?" + origin);
+        setOpening(null);
+      });
+    } catch {
+      fail();
+    } finally {
+      window.clearTimeout(timer);
+    }
   }
 
   async function readAll() {
@@ -220,7 +267,7 @@ function NotificationsBody({ source }: { source: InquirySource }) {
           </label>
           <button
             type="button"
-            disabled={saving || !unread.length}
+            disabled={saving || opening !== null || !unread.length}
             onClick={() => void readAll()}
           >
             {saving ? "읽음 처리 중…" : "모두 읽음"}
@@ -235,7 +282,7 @@ function NotificationsBody({ source }: { source: InquirySource }) {
           <button
             type="button"
             className={styles.priority}
-            disabled={saving}
+            disabled={saving || (priority.length === 1 && opening === first.id)}
             onClick={() =>
               priority.length > 1 ? select("SAFETY", true) : void open(first)
             }
@@ -247,9 +294,11 @@ function NotificationsBody({ source }: { source: InquirySource }) {
                 {priority.length > 1 ? " " + priority.length + "건" : ""}
               </strong>
               <small>
-                {priority.length > 1
-                  ? "최근 알림"
-                  : "문의 " + first.refId + "번"}{" "}
+                {opening === first.id
+                  ? "불러오는 중…"
+                  : priority.length > 1
+                    ? "최근 알림"
+                    : "문의 " + first.refId + "번"}{" "}
                 · {formatReceivedAt(first.createdAt, loadedAt)}
               </small>
             </span>
@@ -258,6 +307,11 @@ function NotificationsBody({ source }: { source: InquirySource }) {
               <Chevron />
             </span>
           </button>
+        )}
+        {first && openError === first.id && (
+          <p role="alert" className={auth.hint}>
+            상세 내용을 열지 못했어요. 알림을 다시 눌러 주세요.
+          </p>
         )}
         {!first && !rows.length && (
           <p className={auth.info}>
@@ -277,7 +331,7 @@ function NotificationsBody({ source }: { source: InquirySource }) {
                   <button
                     type="button"
                     className={work.notiButton}
-                    disabled={saving}
+                    disabled={saving || opening === n.id}
                     data-unread={n.readAt === null}
                     onClick={() => void open(n)}
                   >
@@ -303,10 +357,17 @@ function NotificationsBody({ source }: { source: InquirySource }) {
                           </>
                         )}
                       </strong>
-                      <small>{n.body}</small>
+                      <small>
+                        {opening === n.id ? "불러오는 중…" : n.body}
+                      </small>
                     </span>
                     <time>{formatClock(n.createdAt)}</time>
                   </button>
+                  {openError === n.id && (
+                    <p role="alert" className={auth.hint}>
+                      상세 내용을 열지 못했어요. 알림을 다시 눌러 주세요.
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

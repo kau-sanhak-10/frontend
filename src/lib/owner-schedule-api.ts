@@ -41,6 +41,18 @@ export function scheduleReturnHref(params: Pick<URLSearchParams, "get">) {
   return day ? `/owner/schedule?date=${day}` : "/owner/schedule";
 }
 
+export function scheduleVisitHref(
+  id: number,
+  startAt: number,
+  from: "home" | "inquiry",
+) {
+  if (!Number.isFinite(startAt)) return "/owner/schedule";
+  const day = `/owner/schedule?date=${scheduleDate(startAt)}`;
+  return Number.isSafeInteger(id) && id > 0
+    ? `${day}&visit=${id}&from=${from}`
+    : day;
+}
+
 export type ScheduleItem = {
   id: string;
   kind: "visit" | "block";

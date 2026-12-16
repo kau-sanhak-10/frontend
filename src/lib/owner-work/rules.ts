@@ -142,11 +142,15 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   CANCEL: true,
 };
 
-/** 알림을 누르면 갈 상세 화면 (B-26 ②) */
-export function notificationHref(n: OwnerNotification): string {
-  return n.refType === "RESERVATION"
-    ? `/owner/visits/${encodeURIComponent(n.refId)}`
-    : `/owner/inquiries/${encodeURIComponent(n.refId)}`;
+/** 예약 번호와 문의 번호는 다릅니다. 연결된 문의가 없는 예약만 방문 작업으로 엽니다. */
+export function notificationHref(
+  n: OwnerNotification,
+  linkedInquiryId: string | null = null,
+): string {
+  const inquiryId = n.refType === "INQUIRY" ? n.refId : linkedInquiryId;
+  return inquiryId
+    ? `/owner/inquiries/${encodeURIComponent(inquiryId)}`
+    : `/owner/visits/${encodeURIComponent(n.refId)}`;
 }
 
 /** 안전 확인 요청과 일반 알림을 나눕니다. 각각 최신 것부터 (B-26 ③) */

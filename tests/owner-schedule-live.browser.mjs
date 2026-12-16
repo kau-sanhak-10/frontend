@@ -364,11 +364,23 @@ try {
     .waitFor();
   await page.goto(base + "/owner");
   await page.getByRole("link", { name: "남은 1곳" }).waitFor();
-  assert.equal(await page.locator('a[href^="/owner/visits/"]').count(), 3);
+  assert.equal(await page.locator('a[href*="&visit="]').count(), 3);
+  const next = page.getByRole("link", { name: /다음 방문/ });
   assert.equal(
-    await page.getByRole("link", { name: /다음 방문/ }).getAttribute("href"),
-    "/owner/visits/11?from=home",
+    await next.getAttribute("href"),
+    "/owner/schedule?date=2026-11-26&visit=11&from=home",
   );
+  await next.click();
+  await heading("방문 상세").waitFor();
+  assert.equal(
+    await page
+      .getByRole("link", { name: "작업 정보 보기" })
+      .getAttribute("href"),
+    "/owner/visits/11?from=schedule&date=2026-11-26",
+  );
+  await button("예약 취소").click();
+  await button("방문 상세로 돌아가기").click();
+  await button("홈으로 돌아가기").click();
   await page.getByRole("link", { name: "전체 보기" }).click();
   await page
     .getByRole("tab", { name: "확인 필요 1", selected: true })
@@ -384,13 +396,26 @@ try {
     ...visit,
     reservationId: 12,
     inquiryId: 14,
+    version: 1,
     isManual: false,
     customerName: "연결 예약",
     startAt: "2026-11-27T14:00:00+09:00",
     endAt: "2026-11-27T15:00:00+09:00",
     activeChange: { status: "REQUESTED", changeId: 92 },
   };
-  await page.goto(base + "/owner/schedule?date=2026-11-27");
+  await page.reload();
+  await button("작업 확인").click();
+  await page.getByRole("link", { name: "예약 확인" }).click();
+  await page.waitForURL(
+    "**/owner/schedule?date=2026-11-27&visit=12&from=inquiry",
+  );
+  await heading("방문 상세").waitFor();
+  await button("변경 시간 제안").click();
+  await button("방문 상세로 돌아가기").click();
+  await button("접수 상세로 돌아가기").click();
+  await heading("접수 #14").waitFor();
+  // 날짜가 달라진 예약의 오래된 링크는 다른 예약을 열지 않는다.
+  await page.goto(base + "/owner/schedule?date=2026-11-27&visit=11&from=home");
   for (const [name, path, title] of [
     ["고객 접수 보기", "inquiries/14", "접수 #14"],
     ["고객 채팅", "inquiries/14/chat", "고객과 대화"],

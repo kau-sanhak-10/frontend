@@ -44,7 +44,7 @@ export function VisitNote({
         <h2 id="visit-note" className={auth.sectionTitle}>
           작업 메모
         </h2>
-        <span className={work.privateTag}>🔒 사장님만 볼 수 있어요</span>
+        <span className={auth.hint}>사장님만 볼 수 있어요</span>
       </div>
       {result === null ? (
         <p className={auth.info} aria-busy="true">
@@ -117,7 +117,7 @@ function NoteEditor({
   }
 
   return (
-    <div className={styles.groups}>
+    <div className={work.noteEditor}>
       <label className={styles.srOnly} htmlFor="work-note">
         사장님 전용 작업 메모
       </label>
@@ -125,7 +125,7 @@ function NoteEditor({
         id="work-note"
         className={work.noteInput}
         value={draft}
-        placeholder="방문 전 준비할 것, 현장에서 확인한 내용 등을 적어 두세요. (선택)"
+        placeholder="점검 내용이나 교체한 부품을 적어 주세요."
         readOnly={state.kind === "saving"}
         aria-invalid={Boolean(invalid) || state.kind === "failed"}
         aria-describedby={
@@ -153,7 +153,9 @@ function NoteEditor({
           {draft.length}/{MAX_NOTE_LENGTH}
         </span>
       </div>
-      <p className={auth.hint}>메모는 작업 완료와 별도로 저장해 주세요.</p>
+      {changed && (
+        <p className={auth.hint}>메모는 작업 완료와 별도로 저장해 주세요.</p>
+      )}
       {invalid ? (
         <p id="work-note-error" className={auth.error}>
           {invalid}
@@ -171,7 +173,7 @@ function NoteEditor({
       ) : null}
       <button
         type="button"
-        className={`${auth.button} ${auth.primary} ${auth.full}`}
+        className={`${auth.button} ${auth.secondary} ${auth.full}`}
         disabled={!changed || Boolean(invalid) || state.kind === "saving"}
         onClick={() => void save()}
       >

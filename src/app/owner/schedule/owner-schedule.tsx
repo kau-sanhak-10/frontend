@@ -202,7 +202,7 @@ function Schedule({ source }: { source: InquirySource }) {
   ).result;
   const requested = requests?.ok ? requests.data : undefined;
   const [edits, setEdits] = useState<Record<string, Item | null>>({});
-  const [view, setView] = useState<{
+  const [localView, setView] = useState<{
     mode: Mode;
     item?: Item;
     expectedChangeId?: number;
@@ -218,6 +218,24 @@ function Schedule({ source }: { source: InquirySource }) {
       ? { mode: "visit", inquiryId }
       : { mode: "visit" };
   });
+  // 홈·접수의 예약은 선택한 날짜의 실제 일정에서만 연다. 이동·삭제된 건은 목록을 유지한다.
+  const visitId = params.get("visit");
+  const linkedVisit =
+    visitId &&
+    !hasChange &&
+    !params.has("add") &&
+    scheduleDayParam(params) === date &&
+    result?.ok &&
+    result.data.kind === "live"
+      ? result.data.items.find(
+          (item) =>
+            item.kind === "visit" &&
+            String(item.serverId) === visitId &&
+            keyOf(item.startAt) === date,
+        )
+      : undefined;
+  const view: typeof localView =
+    localView ?? (linkedVisit ? { mode: "detail", item: linkedVisit } : null);
   const [feedback, setFeedback] = useState("");
   const [pending, setPending] = useState<
     (Proposal & {
@@ -374,10 +392,27 @@ function Schedule({ source }: { source: InquirySource }) {
       item.endAt > loadedAt,
   );
   const next = date === today ? remaining[0] : undefined;
+  const origin =
+    linkedVisit && view?.mode === "detail" && view.item?.id === linkedVisit.id
+      ? params.get("from")
+      : null;
+  const backInquiryId =
+    view?.inquiryId ?? (origin === "inquiry" ? linkedVisit?.inquiryId : null);
+
+  function showList(day: string) {
+    if (params.has("visit")) router.replace(`/owner/schedule?date=${day}`);
+    else if (params.has("change") || params.has("add"))
+      router.replace("/owner/schedule");
+    setView(null);
+  }
 
   function goBack() {
-    if (view?.inquiryId) {
-      router.replace(`/owner/inquiries/${view.inquiryId}`);
+    if (origin === "home") {
+      router.replace("/owner");
+      return;
+    }
+    if (backInquiryId) {
+      router.replace(`/owner/inquiries/${encodeURIComponent(backInquiryId)}`);
       return;
     }
     if (view?.expectedChangeId) {
@@ -388,9 +423,7 @@ function Schedule({ source }: { source: InquirySource }) {
       setView({ mode: "detail", item: view.item });
       return;
     }
-    if (params.has("change") || params.has("add"))
-      router.replace("/owner/schedule");
-    setView(null);
+    showList(date);
     if (token) void reload();
   }
 
@@ -420,10 +453,8 @@ function Schedule({ source }: { source: InquirySource }) {
           ...items.filter((p) => p.id !== id),
         ]);
     }
-    if (params.has("change") || params.has("add"))
-      router.replace("/owner/schedule");
     setFeedback(message);
-    setView(null);
+    showList(savedDate);
     select(savedDate);
     const nextWeek = weekStart(savedDate);
     if (nextWeek === first) void reload();
@@ -492,9 +523,11 @@ function Schedule({ source }: { source: InquirySource }) {
                 ? "변경 이력으로 돌아가기"
                 : view.item && (mode === "change" || mode === "cancel")
                   ? "방문 상세로 돌아가기"
-                  : view.inquiryId
+                  : backInquiryId
                     ? "접수 상세로 돌아가기"
-                    : "일정으로 돌아가기"
+                    : origin === "home"
+                      ? "홈으로 돌아가기"
+                      : "일정으로 돌아가기"
             }
             disabled={saving}
             onClick={goBack}
