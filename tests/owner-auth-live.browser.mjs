@@ -207,6 +207,9 @@ try {
           return route.abort("failed");
         }
         return reply({ intakePaused });
+      case "GET /api/v1/owner/notifications":
+        assert.equal(request.headers().authorization, "Bearer own_test");
+        return reply({ content: [], isLast: true });
       case "GET /api/v1/owner/inquiries":
         assert.equal(request.headers().authorization, "Bearer own_test");
         return reply({
