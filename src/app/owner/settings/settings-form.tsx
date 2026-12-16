@@ -160,6 +160,7 @@ function LocationSearch({
 
 export default function SettingsForm({
   initialSection = null,
+  onBack,
   initialData,
   onSave,
   onReload,
@@ -168,6 +169,7 @@ export default function SettingsForm({
 }: {
   initialData: SettingsData;
   initialSection?: SettingsSection | null;
+  onBack?: () => void;
   onSave: (
     section: SettingsSection,
     data: SettingsData,
@@ -351,9 +353,16 @@ export default function SettingsForm({
           <button
             type="button"
             className={common.backLink}
-            onClick={() => open(null)}
+            onClick={() => {
+              if (!onBack) return open(null);
+              if (
+                !dirty ||
+                window.confirm("저장하지 않은 변경 사항을 버리고 나갈까요?")
+              )
+                onBack();
+            }}
             disabled={busy}
-            aria-label="설정 목록으로"
+            aria-label={onBack ? "업체 운영으로" : "설정 목록으로"}
           >
             <Image
               src="/owner/settings-back.svg"

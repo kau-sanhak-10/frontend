@@ -36,8 +36,6 @@ const OUTCOME_MESSAGE: Record<ShareOutcome, string | null> = {
 };
 
 function IntakeLinkBody({ source }: { source: InquirySource }) {
-  const fetcher = useCallback(() => loadIntakeLink(source), [source]);
-  const { result, reload } = useLoad(fetcher);
   return (
     <main className={auth.page}>
       <header className={auth.header}>
@@ -51,46 +49,69 @@ function IntakeLinkBody({ source }: { source: InquirySource }) {
         <h1 className={auth.headerTitle}>우리 업체 문의 링크</h1>
       </header>
 
-      {result === null ? (
-        <div aria-busy="true" className={styles.skeletonCard}>
-          <span className={styles.srOnly}>문의 링크를 불러오는 중이에요.</span>
-          <span className={`${styles.skeleton} ${styles.skeletonShort}`} />
-          <span className={styles.skeleton} />
-          <span className={`${styles.skeleton} ${styles.skeletonMid}`} />
-        </div>
-      ) : !result.ok || result.data.status === "ERROR" ? (
-        <StatusPanel
-          tone="error"
-          title="문의 링크를 불러오지 못했어요."
-          body={
-            "잠시 후 다시 시도해 주세요.\n계속 안 되면 운영팀에 알려 주세요."
-          }
-        >
-          <button
-            type="button"
-            className={`${auth.button} ${auth.secondary} ${auth.full}`}
-            onClick={() => void reload()}
-          >
-            다시 시도
-          </button>
-        </StatusPanel>
-      ) : result.data.status === "NOT_ISSUED" ? (
-        <StatusPanel
-          title="아직 문의 링크가 없어요."
-          body={
-            "운영팀이 업체 연결을 마치면 이곳에 링크가 생겨요.\n운영 확인이 필요해요."
-          }
-        />
-      ) : (
-        <ReadyLink link={result.data} />
-      )}
+      <IntakeLinkContent source={source} />
     </main>
+  );
+}
+
+type LinkActions = (props: {
+  link: ReadyIntakeLink;
+  copy: () => void;
+  share: () => void;
+  message: string | null;
+}) => React.ReactNode;
+
+export function IntakeLinkContent({
+  source,
+  actions,
+}: {
+  source: InquirySource;
+  actions?: LinkActions;
+}) {
+  const fetcher = useCallback(() => loadIntakeLink(source), [source]);
+  const { result, reload } = useLoad(fetcher);
+  return result === null ? (
+    <div aria-busy="true" className={styles.skeletonCard}>
+      <span className={styles.srOnly}>문의 링크를 불러오는 중이에요.</span>
+      <span className={`${styles.skeleton} ${styles.skeletonShort}`} />
+      <span className={styles.skeleton} />
+      <span className={`${styles.skeleton} ${styles.skeletonMid}`} />
+    </div>
+  ) : !result.ok || result.data.status === "ERROR" ? (
+    <StatusPanel
+      tone="error"
+      title="문의 링크를 불러오지 못했어요."
+      body={"잠시 후 다시 시도해 주세요.\n계속 안 되면 운영팀에 알려 주세요."}
+    >
+      <button
+        type="button"
+        className={`${auth.button} ${auth.secondary} ${auth.full}`}
+        onClick={() => void reload()}
+      >
+        다시 시도
+      </button>
+    </StatusPanel>
+  ) : result.data.status === "NOT_ISSUED" ? (
+    <StatusPanel
+      title="아직 문의 링크가 없어요."
+      body={
+        "운영팀이 업체 연결을 마치면 이곳에 링크가 생겨요.\n운영 확인이 필요해요."
+      }
+    />
+  ) : (
+    <ReadyLink link={result.data} actions={actions} />
   );
 }
 
 type ReadyIntakeLink = Extract<IntakeLink, { status: "READY" }>;
 
-function ReadyLink({ link }: { link: ReadyIntakeLink }) {
+function ReadyLink({
+  link,
+  actions,
+}: {
+  link: ReadyIntakeLink;
+  actions?: LinkActions;
+}) {
   const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
 
   async function onCopy(url: string) {
@@ -102,6 +123,13 @@ function ReadyLink({ link }: { link: ReadyIntakeLink }) {
   }
 
   const message = outcome ? OUTCOME_MESSAGE[outcome] : null;
+  if (actions && !link.isExample)
+    return actions({
+      link,
+      message,
+      copy: () => onCopy(link.url),
+      share: () => onShare(link.url, link.businessName),
+    });
 
   return (
     <>
