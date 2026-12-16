@@ -6,7 +6,10 @@ const { chromium } = await import(
 );
 const base = process.env.PREVIEW_BASE_URL || "http://127.0.0.1:3112";
 const origin = new URL(base).origin;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+});
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [],
   external = [];
@@ -120,14 +123,22 @@ try {
   });
   await check("시간 역전·점심·정수 한도 검증", async () => {
     await open("영업시간");
+    await page.getByRole("button", { name: /월요일 시간 편집/ }).click();
     await page.getByLabel("월요일 종료", { exact: true }).fill("08:00");
-    await page
-      .getByRole("button", { name: "변경사항 저장", exact: true })
-      .click();
+    const apply = page.getByRole("button", { name: "적용", exact: true });
+    assert.equal(await apply.isDisabled(), true);
     await page
       .getByText("종료시간을 시작시간보다 늦게 설정해 주세요.", { exact: true })
       .waitFor();
     await page.getByLabel("월요일 종료", { exact: true }).fill("18:00");
+    await apply.click();
+    await page.getByRole("button", { name: "여러 요일 편집" }).click();
+    await page.getByLabel("여러 요일 시작").fill("08:30");
+    await apply.click();
+    assert.equal(
+      await page.getByRole("button", { name: /시간 편집 08:30/ }).count(),
+      5,
+    );
     await page
       .getByLabel("하루 최대 방문 건수 (선택)", { exact: true })
       .fill("0");
@@ -210,7 +221,7 @@ try {
       await page.getByLabel("자동 예약 켜기", { exact: true }).isChecked(),
       false,
     );
-    await page.getByLabel("신규 접수 잠시 중지", { exact: true }).check();
+    await page.getByLabel("새 문의 받기", { exact: true }).uncheck();
     await page
       .getByText(
         "저장하면 새 고객의 접수를 받지 않아요. 기존 접수와 예약은 그대로예요.",
@@ -302,7 +313,7 @@ try {
     console.log(`PASS ${width}px 화면·줄바꿈`);
   }
   await page.goto(`${base}/owner/settings`);
-  await page.getByText("실제 업체 설정은 아직 연결되지 않았어요.").waitFor();
+  await page.getByText("로그인이 필요해요.").waitFor();
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log("PASS 운영 경로 인증 차단·외부 요청 없음·화면 오류 없음");

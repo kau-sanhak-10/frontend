@@ -74,13 +74,23 @@ try {
   });
   await page.goto(web + "/owner/business");
   const pick = async () => {
-    const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "업체 사진 변경" }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "사진 선택" }).click();
     await (await chooser).setFiles("public/owner/examples/boiler-example.png");
   };
+  const apply = page.getByRole("button", { name: "사진 적용" });
   await pick();
-  await page.getByText("업체 사진을 변경했어요.").waitFor();
-  const photo = page.getByAltText("업체 프로필");
+  await page.getByRole("dialog").getByAltText("업체 프로필").waitFor();
+  await page.getByRole("button", { name: "취소" }).click();
+  assert.equal(jpeg, null);
+  await pick();
+  await apply.click();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "업체 사진을 변경했어요." })
+    .waitFor();
+  const photo = page.getByRole("img", { name: "업체 프로필" });
   await page.reload();
   assert.equal(
     await photo.getAttribute("src"),
@@ -90,7 +100,12 @@ try {
   assert.equal(await photo.evaluate((im) => im.naturalWidth), 384);
   fail = true;
   await pick();
-  await page.getByText(/사진을 저장하지 못했어요/).waitFor();
+  await apply.click();
+  await page
+    .getByRole("dialog")
+    .getByText(/사진을 저장하지 못했어요/)
+    .waitFor();
+  await page.getByRole("button", { name: "취소" }).click();
   assert.equal(
     await photo.getAttribute("src"),
     "data:image/jpeg;base64," + jpeg,

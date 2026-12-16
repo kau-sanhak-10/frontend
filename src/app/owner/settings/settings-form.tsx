@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
-import Link from "next/link";
+import { Icon, Row, DetailHeader } from "../business/controls";
+import ProfilePhoto from "../business/profile-photo";
+import s from "../business/business.module.css";
+import { Hours } from "./hours";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import type { searchOwnerLocation } from "@/lib/owner-settings-api";
 import {
@@ -31,7 +35,13 @@ const sections: Record<SettingsSection, string> = {
   intake: "접수·예약",
 };
 const sectionKeys = Object.keys(sections) as SettingsSection[];
-const weekdays = ["월", "화", "수", "목", "금", "토", "일"];
+const titles = {
+  business: "업체 정보",
+  regions: "출장 지역",
+  work: "작업별 소요시간",
+  intake: "접수·예약 설정",
+  hours: "영업시간",
+};
 const subscribe = () => () => {};
 
 function Field({
@@ -74,10 +84,12 @@ type Search = (
 function LocationSearch({
   kind,
   search,
+  selected,
   onSelect,
 }: {
   kind: "addresses" | "regions";
   search: Search;
+  selected?: SettingsData["serviceAreas"];
   onSelect: (item: Awaited<ReturnType<Search>>[number]) => void;
 }) {
   const [input, setInput] = useState("");
@@ -96,7 +108,11 @@ function LocationSearch({
     setError(false);
     setBusy(true);
     try {
-      const items = await search(kind, input, controller.signal);
+      const items = await search(
+        kind,
+        input,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+      );
       if (!controller.signal.aborted) setResults(items);
     } catch {
       if (!controller.signal.aborted) setError(true);
@@ -108,26 +124,37 @@ function LocationSearch({
   const address = kind === "addresses";
   return (
     <div className={styles.searchBox} aria-busy={busy}>
-      <Field
-        id="location-search"
-        label={address ? "새 출발지 검색어" : "방문지역 검색어"}
-        value={input}
-        maxLength={100}
-        disabled={busy}
-        onChange={(event) => {
-          setInput(event.target.value);
-          setResults(null);
-          setError(false);
-        }}
-      />
-      <button
-        className={`${common.button} ${common.secondary}`}
-        type="button"
-        disabled={busy || !input.trim()}
-        onClick={() => void find()}
-      >
-        {busy ? "검색 중…" : address ? "출발지 검색" : "방문지역 검색"}
-      </button>
+      <div className={styles.search}>
+        <button
+          type="button"
+          aria-label={address ? "출발지 검색" : "방문지역 검색"}
+          disabled={busy || !input.trim()}
+          onClick={() => void find()}
+        >
+          <Icon name="search" />
+        </button>
+        <input
+          type="search"
+          aria-label={address ? "새 출발지 검색어" : "방문지역 검색어"}
+          placeholder={address ? "도로명 또는 건물명 검색" : "시·군·구 검색"}
+          enterKeyHint="search"
+          maxLength={100}
+          disabled={busy}
+          value={input}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (!e.nativeEvent.isComposing) void find();
+            }
+          }}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setResults(null);
+            setError(false);
+          }}
+        />
+      </div>
+      {busy && <p role="status">검색 중…</p>}
       {error && (
         <p role="alert" className={common.error}>
           검색하지 못했어요. 다시 시도해 주세요.
@@ -139,18 +166,23 @@ function LocationSearch({
         </p>
       )}
       {results?.map((item, index) => {
+        const added = selected?.some((a) => a.regionCode === item.regionCode);
         const label = "address" in item ? item.address : item.regionName;
         return (
           <button
-            className={`${common.button} ${common.secondary}`}
+            className={styles.result}
+            disabled={added}
+            aria-label={label + (added ? " 추가됨" : " 선택")}
             type="button"
             key={`${label}-${index}`}
             onClick={() => {
               onSelect(item);
+              setInput("");
               setResults(null);
             }}
           >
-            {label} 선택
+            {label}
+            {added ? "추가됨" : <Icon name="plus" />}
           </button>
         );
       })}
@@ -158,8 +190,88 @@ function LocationSearch({
   );
 }
 
+function Stepper({
+  id,
+  label,
+  name,
+  value,
+  error,
+  onChange,
+  max = 1440,
+  min = 1,
+  step = 15,
+}: {
+  id: string;
+  label: string;
+  name: string;
+  value: number | null;
+  error?: string;
+  onChange: (value: string) => void;
+  max?: number;
+  min?: number;
+  step?: number;
+}) {
+  const valid = value !== null && Number.isFinite(value);
+  return (
+    <div>
+      <div className={styles.line}>
+        <label htmlFor={id}>{label}</label>
+        <div className={styles.stepper}>
+          <button
+            type="button"
+            aria-label={label + " 줄이기"}
+            disabled={value === null || (valid && value <= min && step !== 1)}
+            onClick={() =>
+              onChange(
+                step === 1 && value === 1
+                  ? ""
+                  : String(valid ? Math.max(min, value - step) : min),
+              )
+            }
+          >
+            <Icon name="minus" />
+          </button>
+          <input
+            id={id}
+            aria-label={name}
+            type="number"
+            inputMode="numeric"
+            value={valid ? value : ""}
+            placeholder={step === 1 ? "제한 없음" : ""}
+            min={min}
+            max={max}
+            aria-invalid={!!error}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          {valid && <span>{step === 1 ? "건" : "분"}</span>}
+          <button
+            type="button"
+            aria-label={label + " 늘리기"}
+            disabled={valid && value >= max}
+            onClick={() =>
+              onChange(
+                String(
+                  valid ? Math.min(max, value + step) : Math.max(min, step),
+                ),
+              )
+            }
+          >
+            <Icon name="plus" />
+          </button>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className={common.error}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 export default function SettingsForm({
   initialSection = null,
+  token,
+  expire,
   onBack,
   initialData,
   onSave,
@@ -168,6 +280,8 @@ export default function SettingsForm({
   preview = false,
 }: {
   initialData: SettingsData;
+  token?: string;
+  expire?: () => void;
   initialSection?: SettingsSection | null;
   onBack?: () => void;
   onSave: (
@@ -193,8 +307,8 @@ export default function SettingsForm({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [needsReload, setNeedsReload] = useState(false);
-  const [confirmPause, setConfirmPause] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const [addressTab, setAddressTab] = useState(false);
+  const heading = useRef<HTMLElement>(null);
   const lock = useRef(false);
   const mounted = useRef(true);
   const dirty = sectionKeys.some((key) =>
@@ -213,11 +327,22 @@ export default function SettingsForm({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  const router = useRouter();
+  function related(next: SettingsSection) {
+    if (!onBack) return open(next);
+    if (
+      !dirty ||
+      window.confirm("저장하지 않은 변경 사항을 버리고 이동할까요?")
+    )
+      router.push("/owner/settings?from=business&section=" + next);
+  }
   function open(next: SettingsSection | null) {
     setSection(next);
+    setAddressTab(false);
+    window.scrollTo(0, 0);
     setErrors({});
     setNotice("");
-    setConfirmPause(false);
+
     requestAnimationFrame(() => heading.current?.focus());
   }
   function cancel() {
@@ -284,6 +409,8 @@ export default function SettingsForm({
                   autoBookingError
                 ? { auto: autoBookingError }
                 : {};
+    if (section === "business" && Object.keys(found).length)
+      setAddressTab(!!found.address);
     setErrors(found);
     setNotice("");
     if (Object.keys(found).length) {
@@ -302,7 +429,6 @@ export default function SettingsForm({
       setNotice(
         preview ? "이 항목을 미리보기에 저장했어요." : "이 항목을 저장했어요.",
       );
-      setConfirmPause(false);
     } catch (e) {
       if (section === "intake" && onReload) await reconcile();
       if (mounted.current)
@@ -321,6 +447,8 @@ export default function SettingsForm({
     key: "maxDailyVisits" | "bufferMinutes",
     value: string,
   ) {
+    setNotice("");
+    setErrors({});
     setDraft((d) => ({
       ...d,
       booking: {
@@ -342,53 +470,39 @@ export default function SettingsForm({
     section !== null && isSettingsSectionDirty(section, draft, saved);
 
   return (
-    <main className={`${common.page} ${styles.page}`}>
+    <main
+      tabIndex={-1}
+      ref={heading}
+      className={`${common.page} ${s.page} ${styles.page}`}
+    >
       {preview && (
         <p className={styles.preview}>
           화면 검증용 · 예시 정보 · 새로고침하면 초기화돼요
         </p>
       )}
-      <header className={common.header}>
-        {section ? (
-          <button
-            type="button"
-            className={common.backLink}
-            onClick={() => {
-              if (!onBack) return open(null);
-              if (
-                !dirty ||
-                window.confirm("저장하지 않은 변경 사항을 버리고 나갈까요?")
-              )
-                onBack();
-            }}
-            disabled={busy}
-            aria-label={onBack ? "업체 운영으로" : "설정 목록으로"}
-          >
-            <Image
-              src="/owner/settings-back.svg"
-              alt=""
-              width={22}
-              height={22}
-            />
-          </button>
-        ) : !preview ? (
-          <Link
-            href="/owner/account"
-            className={common.backLink}
-            aria-label="내 계정으로"
-          >
-            <Image
-              src="/owner/settings-back.svg"
-              alt=""
-              width={22}
-              height={22}
-            />
-          </Link>
-        ) : null}
-        <h1 ref={heading} tabIndex={-1} className={common.headerTitle}>
-          {section ? sections[section] : "업체 설정"}
-        </h1>
-      </header>
+      {section ? (
+        <DetailHeader
+          title={titles[section]}
+          disabled={busy}
+          backLabel={onBack ? "업체 운영으로" : "설정 목록으로"}
+          onBack={() => {
+            if (!onBack) return open(null);
+            if (
+              !dirty ||
+              window.confirm("저장하지 않은 변경 사항을 버리고 나갈까요?")
+            )
+              onBack();
+          }}
+        />
+      ) : preview ? (
+        <h1>업체 설정</h1>
+      ) : (
+        <DetailHeader
+          title="업체 설정"
+          href="/owner/account"
+          backLabel="내 계정으로"
+        />
+      )}
       {!section ? (
         <>
           <div>
@@ -441,160 +555,240 @@ export default function SettingsForm({
         </>
       ) : (
         <form
-          className={common.form}
+          className={styles.form}
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            void save(e.currentTarget);
+            if (!e.currentTarget.querySelector("dialog[open]"))
+              void save(e.currentTarget);
           }}
         >
-          <fieldset disabled={busy || needsReload} className={styles.fields}>
+          <fieldset
+            disabled={busy || needsReload}
+            className={styles.fields}
+            onChangeCapture={() => {
+              setNotice("");
+              setErrors({});
+            }}
+          >
             {section === "business" && (
               <>
-                <h2 className={styles.sectionTitle}>
-                  고객에게 보이는 업체 정보
-                </h2>
-                <Field
-                  id="businessName"
-                  label="업체 이름"
-                  value={draft.business.businessName}
-                  maxLength={100}
-                  autoComplete="organization"
-                  error={errors.businessName}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      business: {
-                        ...draft.business,
-                        businessName: e.target.value,
-                      },
-                    })
-                  }
-                />
-                <Field
-                  id="contactPhone"
-                  label="대표 연락처 (선택)"
-                  type="tel"
-                  value={draft.business.contactPhone ?? ""}
-                  error={errors.contactPhone}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      business: {
-                        ...draft.business,
-                        contactPhone: e.target.value || null,
-                      },
-                    })
-                  }
-                >
-                  <p className={common.hint}>
-                    비워두면 로그인 전화번호를 사용해요.
-                  </p>
-                </Field>
-                <Field
-                  id="address"
-                  label="출발지 주소"
-                  value={draft.business.address ?? "미설정"}
-                  readOnly
-                  error={errors.address}
-                >
-                  <p className={common.hint}>
-                    새 출발지는 검색 결과에서 선택한 뒤 저장해 주세요.
-                  </p>
-                </Field>
-                {onSearchLocation && (
-                  <LocationSearch
-                    kind="addresses"
-                    search={onSearchLocation}
-                    onSelect={(item) => {
-                      if (!("address" in item)) return;
-                      setDraft((value) => ({
-                        ...value,
-                        business: { ...value.business, ...item },
-                      }));
-                      setErrors((value) => {
-                        const next = { ...value };
-                        delete next.address;
-                        return next;
-                      });
-                    }}
-                  />
-                )}
-                <Field
-                  id="serviceDescription"
-                  label="제공 서비스 안내 (선택)"
-                  value={draft.business.serviceDescription ?? ""}
-                  maxLength={255}
-                  error={errors.serviceDescription}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      business: {
-                        ...draft.business,
-                        serviceDescription: e.target.value || null,
-                      },
-                    })
-                  }
-                />
-                <div className={common.field}>
-                  <label htmlFor="customerNotice" className={common.label}>
-                    고객 안내 문구 (선택)
-                  </label>
-                  <textarea
-                    id="customerNotice"
-                    className={styles.textarea}
-                    value={draft.business.customerNotice ?? ""}
-                    maxLength={500}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        business: {
-                          ...draft.business,
-                          customerNotice: e.target.value || null,
-                        },
-                      })
-                    }
-                  />
-                  <p className={common.hint}>
-                    자동 예약을 허용할 작업은 ‘작업시간’에서 선택해요.
-                  </p>
+                <div className={styles.tabs}>
+                  <button
+                    type="button"
+                    aria-pressed={!addressTab}
+                    onClick={() => setAddressTab(false)}
+                  >
+                    고객에게 보이는 정보
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={addressTab}
+                    onClick={() => setAddressTab(true)}
+                  >
+                    출장 출발지
+                  </button>
                 </div>
+                {addressTab ? (
+                  <>
+                    <div className={styles.summary}>
+                      <Icon name="region" />
+                      <div>
+                        <h2>출장 출발지</h2>
+                        <p>첫 방문지까지의 이동시간을 계산할 때 써요.</p>
+                      </div>
+                    </div>
+                    <Field
+                      id="address"
+                      label="출발지 주소"
+                      value={draft.business.address ?? "미설정"}
+                      readOnly
+                      error={errors.address}
+                    >
+                      <p className={common.hint}>
+                        새 출발지는 검색 결과에서 선택한 뒤 저장해 주세요.
+                      </p>
+                    </Field>
+                    {onSearchLocation && (
+                      <LocationSearch
+                        kind="addresses"
+                        search={onSearchLocation}
+                        onSelect={(item) => {
+                          if (!("address" in item)) return;
+                          setNotice("");
+                          setDraft((value) => ({
+                            ...value,
+                            business: { ...value.business, ...item },
+                          }));
+                          setErrors((value) => {
+                            const next = { ...value };
+                            delete next.address;
+                            return next;
+                          });
+                        }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {token && (
+                      <ProfilePhoto
+                        token={token}
+                        expire={expire}
+                        mode="edit"
+                        businessName={saved.business.businessName}
+                      />
+                    )}
+                    <Field
+                      id="businessName"
+                      label="업체 이름"
+                      value={draft.business.businessName}
+                      maxLength={100}
+                      autoComplete="organization"
+                      error={errors.businessName}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          business: {
+                            ...draft.business,
+                            businessName: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                    <Field
+                      id="contactPhone"
+                      label="대표 연락처 (선택)"
+                      placeholder="로그인 번호와 같으면 비워 주세요"
+                      type="tel"
+                      value={draft.business.contactPhone ?? ""}
+                      error={errors.contactPhone}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          business: {
+                            ...draft.business,
+                            contactPhone: e.target.value || null,
+                          },
+                        })
+                      }
+                    ></Field>
+                    <Field
+                      id="serviceDescription"
+                      label="제공 서비스 안내 (선택)"
+                      value={draft.business.serviceDescription ?? ""}
+                      maxLength={255}
+                      error={errors.serviceDescription}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          business: {
+                            ...draft.business,
+                            serviceDescription: e.target.value || null,
+                          },
+                        })
+                      }
+                    />
+                    <div className={common.field}>
+                      <label htmlFor="customerNotice" className={common.label}>
+                        고객 안내 문구 (선택)
+                      </label>
+                      <textarea
+                        id="customerNotice"
+                        className={styles.textarea}
+                        value={draft.business.customerNotice ?? ""}
+                        maxLength={500}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            business: {
+                              ...draft.business,
+                              customerNotice: e.target.value || null,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  </>
+                )}
               </>
             )}
             {section === "regions" && (
               <>
-                <h2 className={styles.sectionTitle}>출장 가능한 시·군·구</h2>
-                <p className={common.hint}>
-                  지역 경계가 불분명한 주소는 사장님 확인으로 전달해요.
-                </p>
-                {draft.serviceAreas.length ? (
-                  <ul className={styles.regionList}>
-                    {draft.serviceAreas.map((a) => (
-                      <li key={a.regionCode}>
-                        <span>{a.regionName}</span>
-                        {(preview || onSearchLocation) && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraft({
-                                ...draft,
-                                serviceAreas: draft.serviceAreas.filter(
-                                  (v) => v.regionCode !== a.regionCode,
-                                ),
-                              })
-                            }
-                            aria-label={`${a.regionName} 삭제`}
-                          >
-                            삭제
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className={common.info}>선택한 방문지역이 없어요.</p>
+                {onSearchLocation && (
+                  <LocationSearch
+                    kind="regions"
+                    selected={draft.serviceAreas}
+                    search={onSearchLocation}
+                    onSelect={(item) => {
+                      if (!item.regionCode || !item.regionName) return;
+                      const { regionCode, regionName } = item;
+                      setDraft((value) =>
+                        value.serviceAreas.some(
+                          (area) => area.regionCode === regionCode,
+                        )
+                          ? value
+                          : {
+                              ...value,
+                              serviceAreas: [
+                                ...value.serviceAreas,
+                                { regionCode, regionName },
+                              ],
+                            },
+                      );
+                      setNotice("");
+                      setErrors({});
+                    }}
+                  />
                 )}
-                {preview ? (
+                <h2>
+                  출장 지역{" "}
+                  <strong className={styles.count}>
+                    {draft.serviceAreas.length}곳
+                  </strong>
+                </h2>
+                {!draft.serviceAreas.length && (
+                  <p className={styles.hint}>
+                    출장 가능한 시·군·구를 검색해 추가해 주세요.
+                  </p>
+                )}
+                {Object.entries(
+                  Object.groupBy(
+                    draft.serviceAreas,
+                    (a) => a.regionName.trim().split(/\s+/)[0],
+                  ),
+                ).map(([area, items]) => (
+                  <div key={area}>
+                    <p className={styles.hint}>{area}</p>
+                    <div className={styles.chips}>
+                      {items?.map((a) => (
+                        <button
+                          type="button"
+                          key={a.regionCode}
+                          disabled={!preview && !onSearchLocation}
+                          aria-label={a.regionName + " 삭제"}
+                          onClick={() => {
+                            setDraft({
+                              ...draft,
+                              serviceAreas: draft.serviceAreas.filter(
+                                (v) => v.regionCode !== a.regionCode,
+                              ),
+                            });
+                            setNotice("");
+                            setErrors({});
+                          }}
+                        >
+                          <span>
+                            {a.regionName.trim().slice(area.length).trim() ||
+                              area}
+                          </span>
+                          <Icon name="close" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {preview && (
                   <>
                     <p className={common.hint}>검증용 예시 지역 선택</p>
                     {[
@@ -623,34 +817,11 @@ export default function SettingsForm({
                       </button>
                     ))}
                   </>
-                ) : onSearchLocation ? (
-                  <LocationSearch
-                    kind="regions"
-                    search={onSearchLocation}
-                    onSelect={(item) => {
-                      if (!item.regionCode || !item.regionName) return;
-                      const { regionCode, regionName } = item;
-                      setDraft((value) =>
-                        value.serviceAreas.some(
-                          (area) => area.regionCode === regionCode,
-                        )
-                          ? value
-                          : {
-                              ...value,
-                              serviceAreas: [
-                                ...value.serviceAreas,
-                                { regionCode, regionName },
-                              ],
-                            },
-                      );
-                      setNotice("");
-                    }}
-                  />
-                ) : (
-                  <p className={common.info}>
-                    지역 검색을 연결한 뒤 방문지역을 추가할 수 있어요.
-                  </p>
                 )}
+                <p className={styles.hint}>
+                  <Icon name="info" />
+                  지역을 구분하기 어려운 주소는 사장님께 확인을 요청해요.
+                </p>
                 {errors.serviceAreas && (
                   <p role="alert" className={common.error}>
                     {errors.serviceAreas}
@@ -660,275 +831,245 @@ export default function SettingsForm({
             )}
             {section === "hours" && (
               <>
-                <h2 className={styles.sectionTitle}>방문을 받는 시간</h2>
-                <div className={styles.hours}>
-                  {draft.booking.businessHours.map((h, i) => (
-                    <div key={h.dayOfWeek} className={styles.day}>
-                      <div className={styles.dayHeading}>
-                        <strong>{weekdays[h.dayOfWeek - 1]}요일</strong>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={h.isClosed}
-                            onChange={(e) =>
-                              setDraft({
-                                ...draft,
-                                booking: {
-                                  ...draft.booking,
-                                  businessHours:
-                                    draft.booking.businessHours.map((v, n) =>
-                                      n === i
-                                        ? {
-                                            ...v,
-                                            isClosed: e.target.checked,
-                                            openTime: e.target.checked
-                                              ? null
-                                              : "09:00",
-                                            closeTime: e.target.checked
-                                              ? null
-                                              : "18:00",
-                                          }
-                                        : v,
-                                    ),
-                                },
-                              })
-                            }
-                          />{" "}
-                          휴무
-                        </label>
-                      </div>
-                      {!h.isClosed && (
-                        <div className={styles.pair}>
-                          {(["openTime", "closeTime"] as const).map((key) => (
-                            <Field
-                              key={key}
-                              id={`${key}-${i}`}
-                              label={`${weekdays[h.dayOfWeek - 1]}요일 ${key === "openTime" ? "시작" : "종료"}`}
-                              type="time"
-                              value={h[key] ?? ""}
-                              error={errors[`businessHours[${i}].${key}`]}
-                              onChange={(e) =>
-                                setDraft({
-                                  ...draft,
-                                  booking: {
-                                    ...draft.booking,
-                                    businessHours:
-                                      draft.booking.businessHours.map((v, n) =>
-                                        n === i
-                                          ? { ...v, [key]: e.target.value }
-                                          : v,
-                                      ),
-                                  },
-                                })
-                              }
-                            />
-                          ))}
-                        </div>
-                      )}
+                <Hours
+                  hours={draft.booking.businessHours}
+                  onChange={(businessHours) => {
+                    setErrors({});
+                    setNotice("");
+                    setDraft({
+                      ...draft,
+                      booking: { ...draft.booking, businessHours },
+                    });
+                  }}
+                />
+                <div className={styles.divider}>
+                  <h2>예약 기준</h2>
+                  <label className={styles.line}>
+                    점심시간
+                    <input
+                      type="checkbox"
+                      className={styles.toggle}
+                      aria-label="점심시간 설정"
+                      checked={draft.booking.lunchStart !== null}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          booking: {
+                            ...draft.booking,
+                            lunchStart: e.target.checked ? "12:00" : null,
+                            lunchEnd: e.target.checked ? "13:00" : null,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  {draft.booking.lunchStart !== null && (
+                    <div className={styles.pair}>
+                      {(["lunchStart", "lunchEnd"] as const).map((key) => (
+                        <Field
+                          key={key}
+                          id={key}
+                          label={
+                            key === "lunchStart" ? "점심 시작" : "점심 종료"
+                          }
+                          type="time"
+                          value={draft.booking[key] ?? ""}
+                          error={errors[key]}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              booking: {
+                                ...draft.booking,
+                                [key]: e.target.value,
+                              },
+                            })
+                          }
+                        />
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <h2 className={styles.sectionTitle}>
-                  예약을 받지 않는 점심시간
-                </h2>
-                <label className={styles.check}>
-                  <input
-                    type="checkbox"
-                    checked={draft.booking.lunchStart !== null}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        booking: {
-                          ...draft.booking,
-                          lunchStart: e.target.checked ? "12:00" : null,
-                          lunchEnd: e.target.checked ? "13:00" : null,
-                        },
-                      })
-                    }
+                  )}
+
+                  <Stepper
+                    id="maxDailyVisits"
+                    label="하루 방문 한도"
+                    name="하루 최대 방문 건수 (선택)"
+                    value={draft.booking.maxDailyVisits}
+                    step={1}
+                    max={Number.MAX_SAFE_INTEGER}
+                    error={errors.maxDailyVisits}
+                    onChange={(v) => updateBooking("maxDailyVisits", v)}
                   />
-                  점심시간 설정
-                </label>
-                {draft.booking.lunchStart !== null && (
-                  <div className={styles.pair}>
-                    {(["lunchStart", "lunchEnd"] as const).map((key) => (
-                      <Field
-                        key={key}
-                        id={key}
-                        label={key === "lunchStart" ? "점심 시작" : "점심 종료"}
-                        type="time"
-                        value={draft.booking[key] ?? ""}
-                        error={errors[key]}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            booking: {
-                              ...draft.booking,
-                              [key]: e.target.value,
-                            },
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-                <Field
-                  id="maxDailyVisits"
-                  label="하루 최대 방문 건수 (선택)"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  step={1}
-                  value={draft.booking.maxDailyVisits ?? ""}
-                  error={errors.maxDailyVisits}
-                  onChange={(e) =>
-                    updateBooking("maxDailyVisits", e.target.value)
-                  }
-                >
-                  <p className={common.hint}>
-                    비워두면 제한하지 않아요. 취소되지 않은 방문을 기준으로
-                    해요.
+                  <Stepper
+                    id="bufferMinutes"
+                    label="이동 여유시간"
+                    name="일정 사이 여유시간 (분)"
+                    min={0}
+                    value={draft.booking.bufferMinutes}
+                    error={errors.bufferMinutes}
+                    onChange={(v) => updateBooking("bufferMinutes", v)}
+                  />
+                  <p className={styles.hint}>
+                    <Icon name="info" />
+                    변경된 시간은 새 예약부터 적용돼요.
                   </p>
-                </Field>
-                <p className={common.info}>
-                  시간 변경은 이후 예약에 적용해요. 기존 예약은 변경하지 않아요.
-                </p>
+                </div>
               </>
             )}
             {section === "work" && (
               <>
-                <h2 className={styles.sectionTitle}>작업별 예약 시간</h2>
-                <p className={common.hint}>
-                  제공하는 작업을 선택하고, 자동으로 예약을 받아도 되는 작업만
-                  허용해요.
-                </p>
-                {draft.workTypes.map((w, i) => (
-                  <section key={w.workCategory} className={styles.work}>
-                    <label className={styles.check}>
-                      <input
-                        type="checkbox"
-                        checked={w.isActive}
-                        onChange={(e) => {
-                          const isActive = e.target.checked;
-                          setDraft((current) => ({
-                            ...current,
-                            workTypes: current.workTypes.map((v) =>
-                              v.workCategory === w.workCategory
-                                ? setWorkTypeActive(
-                                    v,
-                                    isActive,
-                                    saved.workTypes,
-                                  )
-                                : v,
-                            ),
-                          }));
-                        }}
-                      />
-                      <strong>{workCategories[w.workCategory]}</strong>
-                    </label>
-                    {w.isActive && (
-                      <>
-                        <Field
-                          id={`duration-${i}`}
-                          label="작업시간 (분)"
-                          type="number"
-                          min={1}
-                          max={1440}
-                          step={1}
-                          inputMode="numeric"
-                          value={
-                            Number.isNaN(w.durationMinutes)
-                              ? ""
-                              : w.durationMinutes
-                          }
-                          error={errors[`workTypes[${i}].durationMinutes`]}
-                          onChange={(e) =>
-                            setDraft({
-                              ...draft,
-                              workTypes: draft.workTypes.map((v, n) =>
-                                n === i
-                                  ? {
-                                      ...v,
-                                      durationMinutes:
-                                        e.target.value === ""
-                                          ? NaN
-                                          : Number(e.target.value),
-                                    }
+                <div className={styles.summary}>
+                  <Icon name="work" />
+                  <div>
+                    <h2>
+                      제공하는 작업{" "}
+                      {draft.workTypes.filter((w) => w.isActive).length}개
+                    </h2>
+                    <p>현장에서 걸리는 시간만 설정해 주세요.</p>
+                  </div>
+                </div>
+                <div>
+                  {draft.workTypes.map((w, i) => (
+                    <section key={w.workCategory} className={styles.work}>
+                      <label className={styles.line}>
+                        <strong>{workCategories[w.workCategory]}</strong>
+                        <input
+                          type="checkbox"
+                          className={styles.toggle}
+                          checked={w.isActive}
+                          onChange={(e) => {
+                            const isActive = e.target.checked;
+                            setDraft((current) => ({
+                              ...current,
+                              workTypes: current.workTypes.map((v) =>
+                                v.workCategory === w.workCategory
+                                  ? setWorkTypeActive(
+                                      v,
+                                      isActive,
+                                      saved.workTypes,
+                                    )
                                   : v,
                               ),
-                            })
-                          }
+                            }));
+                          }}
                         />
-                        <label className={styles.check}>
-                          <input
-                            type="checkbox"
-                            checked={w.autoBookingAllowed}
-                            onChange={(e) =>
-                              setDraft({
-                                ...draft,
-                                workTypes: draft.workTypes.map((v, n) =>
-                                  n === i
-                                    ? {
-                                        ...v,
-                                        autoBookingAllowed: e.target.checked,
-                                      }
-                                    : v,
-                                ),
-                              })
-                            }
-                          />
-                          자동 예약 허용
-                        </label>
-                      </>
-                    )}
-                  </section>
-                ))}
-                <p className={common.info}>
-                  작업시간은 현장에서 작업하는 시간이에요. 이동시간과 일정 사이
-                  여유시간은 따로 더해요.
+                      </label>
+                      {w.isActive && (
+                        <>
+                          <div className={styles.workDetails}>
+                            <Stepper
+                              id={`duration-${i}`}
+                              label="소요시간"
+                              name="작업시간 (분)"
+                              value={w.durationMinutes}
+                              error={errors[`workTypes[${i}].durationMinutes`]}
+                              onChange={(v) => {
+                                setNotice("");
+                                setErrors({});
+                                setDraft({
+                                  ...draft,
+                                  workTypes: draft.workTypes.map((item, n) =>
+                                    n === i
+                                      ? {
+                                          ...item,
+                                          durationMinutes:
+                                            v === "" ? NaN : Number(v),
+                                        }
+                                      : item,
+                                  ),
+                                });
+                              }}
+                            />
+                            <label className={styles.line}>
+                              자동 예약 허용
+                              <input
+                                type="checkbox"
+                                className={styles.toggle}
+                                checked={w.autoBookingAllowed}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    workTypes: draft.workTypes.map((v, n) =>
+                                      n === i
+                                        ? {
+                                            ...v,
+                                            autoBookingAllowed:
+                                              e.target.checked,
+                                          }
+                                        : v,
+                                    ),
+                                  })
+                                }
+                              />
+                            </label>
+                          </div>
+                        </>
+                      )}
+                    </section>
+                  ))}
+                </div>
+                <p className={styles.hint}>
+                  <Icon name="info" />
+                  이동시간과 여유시간은 별도로 더해요.
                 </p>
-                <p className={common.hint}>
-                  일정 사이 여유시간은 ‘영업시간’의 예약 기준과 함께 저장해요.
-                </p>
+                <Row
+                  name="영업시간"
+                  icon="hours"
+                  value={`여유시간 ${saved.booking.bufferMinutes}분`}
+                  onClick={() => related("hours")}
+                />
               </>
-            )}
-            {section === "hours" && (
-              <Field
-                id="bufferMinutes"
-                label="일정 사이 여유시간 (분)"
-                type="number"
-                min={0}
-                max={1440}
-                step={1}
-                inputMode="numeric"
-                value={
-                  Number.isNaN(draft.booking.bufferMinutes)
-                    ? ""
-                    : draft.booking.bufferMinutes
-                }
-                error={errors.bufferMinutes}
-                onChange={(e) => updateBooking("bufferMinutes", e.target.value)}
-              >
-                <p className={common.hint}>
-                  자동차 이동시간에 추가하는 여유시간이에요.
-                </p>
-              </Field>
             )}
             {section === "intake" && (
               <>
-                {!preview && (
-                  <p className={common.info}>
-                    자동 예약과 신규 접수는 하나씩 변경하고 저장해 주세요.
-                  </p>
-                )}
-                <section className={styles.work}>
-                  <h2 className={styles.sectionTitle}>자동 예약</h2>
-                  <p className={common.hint}>
-                    꺼도 상담과 접수는 계속돼요. 사장님이 직접 시간을 확인할 수
-                    있어요.
-                  </p>
-                  <label className={styles.check}>
+                <div className={styles.summary}>
+                  <Icon name="intake" />
+                  <div>
+                    <h2>
+                      {draft.intakePaused
+                        ? "새 문의 접수 중지"
+                        : "새 문의 받는 중"}
+                    </h2>
+                    <p>
+                      {draft.intakePaused
+                        ? "기존 상담과 확정된 예약은 유지돼요."
+                        : draft.booking.autoBookingEnabled
+                          ? "조건에 맞는 작업은 고객이 시간을 선택해요."
+                          : "방문시간은 사장님이 직접 정해요."}
+                    </p>
+                  </div>
+                </div>
+                <div>
+                  <label className={styles.line}>
+                    <span>
+                      새 문의 받기
+                      <small>
+                        영업시간이 끝나도 고객이 문의를 남길 수 있어요.
+                      </small>
+                    </span>
                     <input
                       type="checkbox"
+                      className={styles.toggle}
+                      aria-label="새 문의 받기"
+                      checked={!draft.intakePaused}
+                      disabled={
+                        !preview &&
+                        draft.booking.autoBookingEnabled !==
+                          saved.booking.autoBookingEnabled
+                      }
+                      onChange={(e) =>
+                        setDraft({ ...draft, intakePaused: !e.target.checked })
+                      }
+                    />
+                  </label>
+                  <label className={styles.line}>
+                    <span>
+                      자동 예약
+                      <small>출장 지역과 영업시간, 이동시간을 반영해요.</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      className={styles.toggle}
+                      aria-label="자동 예약 켜기"
                       checked={draft.booking.autoBookingEnabled}
                       disabled={
                         !preview && draft.intakePaused !== saved.intakePaused
@@ -938,7 +1079,6 @@ export default function SettingsForm({
                           setErrors({ auto: autoBookingError });
                           return;
                         }
-                        setErrors({});
                         setDraft({
                           ...draft,
                           booking: {
@@ -948,81 +1088,98 @@ export default function SettingsForm({
                         });
                       }}
                     />
-                    자동 예약 켜기
                   </label>
-                  {errors.auto && (
-                    <p role="alert" className={common.error}>
-                      {errors.auto}
-                    </p>
-                  )}
-                  {missing.length > 0 && (
-                    <p className={common.info}>
-                      자동 예약에 필요한 설정: {missing.join(" · ")}
-                    </p>
-                  )}
-                </section>
-                <section className={styles.work}>
-                  <h2 className={styles.sectionTitle}>새로운 접수</h2>
-                  <p className={common.hint}>
-                    중지해도 기존 고객과의 대화와 확정된 예약은 유지돼요.
-                  </p>
-                  <label className={styles.check}>
-                    <input
-                      type="checkbox"
-                      checked={draft.intakePaused}
-                      disabled={
-                        !preview &&
-                        draft.booking.autoBookingEnabled !==
-                          saved.booking.autoBookingEnabled
-                      }
-                      onChange={(e) => {
-                        setConfirmPause(e.target.checked);
-                        setDraft({ ...draft, intakePaused: e.target.checked });
-                      }}
-                    />
-                    신규 접수 잠시 중지
-                  </label>
-                  {confirmPause && (
+                  {draft.intakePaused && !saved.intakePaused && (
                     <p className={common.notice}>
                       저장하면 새 고객의 접수를 받지 않아요. 기존 접수와 예약은
                       그대로예요.
                     </p>
                   )}
-                </section>
-                <p className={common.info}>
-                  이동시간은 자동차 기준으로 계산해요.
-                </p>
+                  {draft.intakePaused && draft.booking.autoBookingEnabled && (
+                    <p className={styles.hint}>
+                      새 문의를 다시 받을 때까지 자동 예약도 쉬어요.
+                    </p>
+                  )}
+                  {selectedDirty && !preview && (
+                    <p className={styles.hint}>
+                      다른 설정을 바꾸려면 먼저 이 변경을 저장해 주세요.
+                    </p>
+                  )}
+                  {errors.auto ? (
+                    <p role="alert" className={common.error}>
+                      {errors.auto}
+                    </p>
+                  ) : (
+                    missing.length > 0 && (
+                      <p className={styles.hint}>
+                        자동 예약에 필요한 설정: {missing.join(" · ")}
+                      </p>
+                    )
+                  )}
+                </div>
+                <div className={styles.divider}>
+                  <h2>자동 예약 조건</h2>
+                  <Row
+                    icon="work"
+                    name="허용 작업"
+                    value={
+                      saved.workTypes.filter(
+                        (w) => w.isActive && w.autoBookingAllowed,
+                      ).length + "개"
+                    }
+                    onClick={() => related("work")}
+                  />
+                  <Row
+                    icon="region"
+                    name="출장 지역"
+                    value={saved.serviceAreas.length + "곳"}
+                    onClick={() => related("regions")}
+                  />
+                  <Row
+                    icon="hours"
+                    name="영업시간"
+                    onClick={() => related("hours")}
+                  />
+                  {!saved.business.address && (
+                    <Row
+                      icon="business"
+                      name="출장 출발지"
+                      value="미설정"
+                      onClick={() => related("business")}
+                    />
+                  )}
+                </div>
               </>
             )}
           </fieldset>
-          {errors.save && (
-            <p role="alert" className={common.error}>
-              {errors.save}
-            </p>
-          )}
-          <p role="status" className={styles.status}>
-            {notice ||
-              (selectedDirty ? "저장하지 않은 변경사항이 있어요." : "")}
-          </p>
           <footer className={styles.footer}>
+            {errors.save && (
+              <p role="alert" className={common.error}>
+                {errors.save}
+              </p>
+            )}
+            <p role="status" className={styles.status}>
+              {notice}
+            </p>
             <button
               type="button"
-              className={`${common.button} ${common.secondary}`}
-              disabled={busy || needsReload || !selectedDirty}
-              onClick={cancel}
+              disabled={busy || needsReload || (!selectedDirty && !onBack)}
+              onClick={selectedDirty ? cancel : onBack}
             >
               취소
             </button>
             <button
-              className={`${common.button} ${styles.primary}`}
+              aria-label={
+                busy
+                  ? "처리 중…"
+                  : needsReload
+                    ? "서버 상태 다시 확인"
+                    : "변경사항 저장"
+              }
               type="submit"
               disabled={busy || (!selectedDirty && !needsReload)}
             >
-              {busy
-                ? "처리 중…"
-                : needsReload
-                  ? "서버 상태 다시 확인"
-                  : "변경사항 저장"}
+              {busy ? "처리 중…" : needsReload ? "서버 상태 다시 확인" : "저장"}
             </button>
           </footer>
         </form>

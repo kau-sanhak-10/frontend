@@ -57,9 +57,9 @@ function SettingsStatus({
     <main className={common.page}>
       <header className={common.header}>
         <Link
-          href="/owner/account"
+          href="/owner/business"
           className={common.backLink}
-          aria-label="내 계정으로"
+          aria-label="업체 운영으로"
         >
           ‹
         </Link>
@@ -158,7 +158,11 @@ function LiveSettings({ token }: { token: string }) {
   if (result?.ok)
     return (
       <SettingsForm
+        key={section}
+        token={token}
+        expire={expire}
         initialSection={
+          section === "intake" ||
           section === "hours" ||
           section === "business" ||
           section === "work" ||
