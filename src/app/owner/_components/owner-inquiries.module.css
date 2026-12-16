@@ -92,7 +92,6 @@
   overflow-wrap: anywhere;
 }
 .intakeRow,
-.businessCard,
 .menuRow {
   display: flex;
   align-items: center;
@@ -148,12 +147,6 @@
   color: var(--sub);
   font-size: 0.875rem;
 }
-.businessCard {
-  background: var(--soft);
-  padding: 16px;
-  border-radius: 12px;
-  gap: 20px;
-}
 .menuRow {
   min-height: 56px;
   font-size: 1rem;
@@ -164,11 +157,6 @@
 }
 .menuRow img:last-child {
   margin-left: auto;
-}
-.businessCard .cardTime {
-  display: block;
-  margin-top: 4px;
-  font-weight: 400;
 }
 .cardBody .cardNote,
 .checkCardSubject,
