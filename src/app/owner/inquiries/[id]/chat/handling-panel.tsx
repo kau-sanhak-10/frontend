@@ -101,6 +101,7 @@ export function HandlingPanel({
   });
   const [confirmingClose, setConfirmingClose] = useState(false);
   const actions = handlingActionsOf(inquiry);
+  const booked = !inquiry.closed && inquiry.reservation?.status === "CONFIRMED";
   const knownBlockers = resumeBlockersOf(inquiry);
   const working = switchState.kind === "working";
 
@@ -177,7 +178,7 @@ export function HandlingPanel({
         </p>
       ) : null}
 
-      {actions.canTakeOver ? (
+      {actions.canTakeOver && !booked ? (
         <div className={styles.handlingBlock}>
           <p className={auth.hint}>
             직접 응대를 시작하면 덕구의 자동 답변과 자동 예약이 멈춰요.
@@ -195,7 +196,7 @@ export function HandlingPanel({
         </div>
       ) : null}
 
-      {actions.canResume || actions.canClose ? (
+      {!booked && (actions.canResume || actions.canClose) ? (
         <div className={styles.handlingBlock}>
           {actions.canResume ? (
             <>
@@ -278,7 +279,7 @@ export function HandlingPanel({
           ) : null}
         </div>
       ) : null}
-      {actions.canReply ? (
+      {actions.canReply || booked ? (
         <ReplyComposer
           key={inquiry.id}
           source={source}
@@ -318,6 +319,20 @@ function ReplyComposer({
 
   async function deliver(item: Outgoing) {
     update(item.clientMsgId, { status: "SENDING", error: undefined });
+    // 확정 예약은 대화를 열 때가 아니라 첫 메시지를 보낼 때 직접 응대로 전환한다.
+    if (inquiry.handler !== "OWNER") {
+      const result = await startOwnerHandling(source, inquiry.id);
+      if (!result.ok || result.data.handler !== "OWNER") {
+        update(item.clientMsgId, {
+          status: "FAILED",
+          error: result.ok
+            ? SWITCH_FAILED.TAKE_OVER
+            : failureMessage("TAKE_OVER", result),
+        });
+        await refresh();
+        return;
+      }
+    }
     // 다시 보낼 때도 같은 clientMsgId를 써서 서버가 중복 저장하지 않게 합니다.
     const res = await sendReply(source, inquiry.id, {
       clientMsgId: item.clientMsgId,
@@ -339,7 +354,7 @@ function ReplyComposer({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!trimmed || tooLong) return;
+    if (!trimmed || tooLong || sending) return;
     const item: Outgoing = {
       clientMsgId: newClientMsgId(),
       text: trimmed,
@@ -350,6 +365,7 @@ function ReplyComposer({
     void deliver(item);
   }
 
+  const sending = pending.some((item) => item.status === "SENDING");
   return (
     <div className={styles.handlingBlock}>
       {pending.length ? (
@@ -371,6 +387,7 @@ function ReplyComposer({
                   <button
                     type="button"
                     className={styles.retryButton}
+                    disabled={sending}
                     onClick={() => void deliver(o)}
                   >
                     다시 보내기
@@ -404,7 +421,7 @@ function ReplyComposer({
           type="submit"
           className={styles.send}
           aria-label="보내기"
-          disabled={!trimmed || tooLong}
+          disabled={!trimmed || tooLong || sending}
         />
       </form>
       <span

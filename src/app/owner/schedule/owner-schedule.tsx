@@ -29,6 +29,8 @@ import { sourceKey, type InquirySource } from "@/lib/owner-inquiries/source";
 import type { LoadResult } from "@/lib/owner-inquiries/types";
 import {
   loadOwnerSchedule,
+  ownerScheduleRequest,
+  type ScheduleDetail,
   scheduleIssue,
   scheduleDate as keyOf,
   scheduleClock as formatClock,
@@ -166,9 +168,13 @@ function Schedule({ source }: { source: InquirySource }) {
     mode: Mode;
     item?: Item;
     expectedChangeId?: number;
+    changeReservationId?: number;
     /** 접수 상세 '이 문의로 예약 잡기'에서 들어온 문의 (프론트 3) */
     inquiryId?: number;
   } | null>(() => {
+    const change = Number(params.get("change"));
+    if (token && Number.isSafeInteger(change) && change > 0)
+      return { mode: "change", changeReservationId: change };
     if (params.get("add") !== "visit") return null;
     const inquiryId = Number(params.get("inquiryId"));
     return Number.isSafeInteger(inquiryId) && inquiryId > 0
@@ -176,9 +182,66 @@ function Schedule({ source }: { source: InquirySource }) {
       : { mode: "visit" };
   });
   const [feedback, setFeedback] = useState("");
+  const [pendingProposal, setPendingProposal] = useState<{
+    id: number;
+    date: string;
+  }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const previousMode = useRef<Mode | null>(null);
   const mode = view?.mode ?? null;
+  // 방금 보낸 제안만 추적한다. 원래 일정은 수락 후 서버가 돌려준 시간으로만 바꾼다.
+  useEffect(() => {
+    if (!pendingProposal || !token || mode) return;
+    const controller = new AbortController();
+    let checking = false;
+    const check = async () => {
+      if (document.hidden || checking || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const current = await ownerScheduleRequest<ScheduleDetail>(
+          token,
+          `reservations/${pendingProposal.id}`,
+          {
+            signal: AbortSignal.any([
+              controller.signal,
+              AbortSignal.timeout(5000),
+            ]),
+          },
+        );
+        if (
+          controller.signal.aborted ||
+          current.reservationId !== pendingProposal.id ||
+          current.activeChange?.status === "PROPOSED" ||
+          !Number.isFinite(Date.parse(current.startAt))
+        )
+          return;
+        setPendingProposal(undefined);
+        const updatedDate = keyOf(Date.parse(current.startAt));
+        if (
+          current.status === "CONFIRMED" &&
+          date === pendingProposal.date &&
+          updatedDate !== date
+        ) {
+          select(updatedDate);
+          setWeek(weekStart(updatedDate));
+          setFeedback("새 방문 시간이 확정됐어요.");
+          if (weekStart(updatedDate) !== first) return;
+        } else setFeedback("");
+        void reload();
+      } catch (error) {
+        if (!controller.signal.aborted) handleError(error);
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(check, 5000);
+    window.addEventListener("focus", check);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [pendingProposal, token, mode, reload, handleError, date, first]);
   useEffect(() => {
     if (mode || previousMode.current) heading.current?.focus();
     previousMode.current = mode;
@@ -263,6 +326,11 @@ function Schedule({ source }: { source: InquirySource }) {
   }
 
   function savedLive(savedDate: string, message: string) {
+    if (view?.mode === "change") {
+      const id = view.item?.serverId ?? view.changeReservationId;
+      if (id) setPendingProposal({ id, date: savedDate });
+      if (view.changeReservationId) router.replace("/owner/schedule");
+    }
     setFeedback(message);
     setView(null);
     select(savedDate);
@@ -281,6 +349,7 @@ function Schedule({ source }: { source: InquirySource }) {
             aria-label="일정으로 돌아가기"
             disabled={saving}
             onClick={() => {
+              if (view.changeReservationId) router.replace("/owner/schedule");
               setView(null);
               if (token) void reload();
             }}
@@ -353,6 +422,14 @@ function Schedule({ source }: { source: InquirySource }) {
               view.item.status === "변경 요청" ||
               view.item.status === "변경 제안" ? (
               <>
+                {view.item.inquiryId && (
+                  <Link
+                    className={styles.secondary}
+                    href={`/owner/inquiries/${view.item.inquiryId}/chat`}
+                  >
+                    고객 채팅
+                  </Link>
+                )}
                 <button
                   className={styles.secondary}
                   onClick={() => setView({ mode: "change", item: view.item })}
@@ -380,6 +457,7 @@ function Schedule({ source }: { source: InquirySource }) {
             item={view.item}
             inquiryId={view.inquiryId}
             expectedChangeId={view.expectedChangeId}
+            changeReservationId={view.changeReservationId}
             date={date}
             open={(mode) => setView({ mode })}
             onSaved={savedLive}

@@ -78,6 +78,13 @@ async function readInquiry(
   return value;
 }
 
+function linkedReservationId(reservation?: { reservationId?: unknown } | null) {
+  const id = reservation?.reservationId;
+  return typeof id === "number" && Number.isSafeInteger(id) && id > 0
+    ? id
+    : null;
+}
+
 export async function getCustomerConsultationState(
   inquiryId: number,
   token: string,
@@ -98,6 +105,8 @@ export async function getCustomerConsultationState(
         ? requestType
         : null,
     booked: data.status === "BOOKED" && data.handlerMode === "AI",
+    reservationId:
+      data.status === "BOOKED" ? linkedReservationId(data.reservation) : null,
     askingForInfo:
       data.status === "COLLECTING" &&
       data.handlerMode === "AI" &&
@@ -225,12 +234,7 @@ export async function getCustomerVisitInfo(
     phoneVerified: data.phoneVerified === true,
     photoConsent:
       Array.isArray(data.consents) && data.consents.includes("PHOTO"),
-    reservationId:
-      typeof data.reservation?.reservationId === "number" &&
-      Number.isSafeInteger(data.reservation.reservationId) &&
-      data.reservation.reservationId > 0
-        ? data.reservation.reservationId
-        : null,
+    reservationId: linkedReservationId(data.reservation),
     coordinates,
     visit: {
       ...emptyVisitInfo,

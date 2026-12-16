@@ -86,6 +86,8 @@ export default function ReservationDetails({
   onBack,
   businessName,
   onConsultation,
+  ownerMessage,
+  proposalTime,
 }: {
   detail: Detail;
   token: string;
@@ -96,6 +98,8 @@ export default function ReservationDetails({
   onBack?: () => void;
   businessName?: string;
   onConsultation?: () => void;
+  ownerMessage?: string;
+  proposalTime?: string;
 }) {
   const requestId = useId();
   const [mode, setMode] = useState<"request" | "cancel" | null>(null);
@@ -604,15 +608,35 @@ export default function ReservationDetails({
       {canceled && (
         <p className={ui.changeInfo}>사장님 일정에도 취소 상태가 반영돼요.</p>
       )}
-      {(canceled || updated) && onConsultation && (
-        <button
-          className={styles.textButton}
-          disabled={busy}
-          onClick={onConsultation}
-        >
-          문의로 가기
-        </button>
-      )}
+      {proposalTime &&
+        !mode &&
+        !proposed &&
+        !updated &&
+        !stale &&
+        detail.status === "CONFIRMED" && (
+          <button
+            className={ui.secondary}
+            disabled={busy}
+            onClick={() => void run()}
+          >
+            {proposalTime} 변경 제안 확인
+          </button>
+        )}
+      {!mode &&
+        onConsultation &&
+        (canceled || detail.status === "CONFIRMED") && (
+          <button
+            className={ui.secondary}
+            disabled={busy}
+            onClick={onConsultation}
+          >
+            {canceled
+              ? "문의로 가기"
+              : ownerMessage
+                ? "사장님 메시지 확인"
+                : "사장님과 채팅"}
+          </button>
+        )}
       {stale && (!requested || canceling) && (
         <button
           className={ui.secondary}

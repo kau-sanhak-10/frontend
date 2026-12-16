@@ -627,6 +627,16 @@
   gap: 16px;
   scrollbar-color: #c9cacc #fff;
 }
+.chatFeed .handling:has(.composer) {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  border-top: none;
+  padding-top: 0;
+}
+.persona .headerAction {
+  flex-shrink: 0;
+}
 .persona {
   display: flex;
   align-items: center;

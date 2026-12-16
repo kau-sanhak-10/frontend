@@ -68,7 +68,10 @@ function DetailBody({
             href={`/owner/inquiries/${inquiryId}/chat`}
             className={`${styles.headerAction} ${styles.headerActionOutlined}`}
           >
-            대화
+            {!result.data.closed &&
+            result.data.reservation?.status === "CONFIRMED"
+              ? "고객 채팅"
+              : "대화"}
           </Link>
         ) : null}
       </header>
