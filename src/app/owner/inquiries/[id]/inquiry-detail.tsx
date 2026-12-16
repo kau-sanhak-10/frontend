@@ -7,6 +7,7 @@ import Image from "next/image";
 import { workCategories } from "@/lib/owner-settings";
 import { Chevron, InquiryIcon } from "../../_components/inquiry-icon";
 import Link from "next/link";
+import { scheduleReturnHref } from "@/lib/owner-schedule-api";
 import { notificationListHref } from "@/lib/owner-work/rules";
 import { useSearchParams } from "next/navigation";
 import { OwnerGate } from "../../_components/owner-gate";
@@ -60,13 +61,16 @@ function DetailBody({
     if (fromHome) backParams.set("from", "home");
   }
   const fromAlerts = params.get("from") === "notifications";
-  const back = fromAlerts
-    ? notificationListHref(params)
-    : backParams.size
-      ? "/owner/inquiries?" + backParams.toString()
-      : fromHome
-        ? "/owner"
-        : "/owner/inquiries";
+  const schedule = scheduleReturnHref(params);
+  const back =
+    schedule ??
+    (fromAlerts
+      ? notificationListHref(params)
+      : backParams.size
+        ? "/owner/inquiries?" + backParams.toString()
+        : fromHome
+          ? "/owner"
+          : "/owner/inquiries");
   const { result, loadedAt, reload, refresh } = useInquiryDetail(
     source,
     inquiryId,
@@ -79,13 +83,15 @@ function DetailBody({
           href={back}
           className={auth.backLink}
           aria-label={
-            fromAlerts
-              ? "알림으로 돌아가기"
-              : back === "/owner"
-                ? "홈으로 돌아가기"
-                : backParams.has("safety")
-                  ? "안전 문의 목록으로 돌아가기"
-                  : "접수함으로 돌아가기"
+            schedule
+              ? "일정으로 돌아가기"
+              : fromAlerts
+                ? "알림으로 돌아가기"
+                : back === "/owner"
+                  ? "홈으로 돌아가기"
+                  : backParams.has("safety")
+                    ? "안전 문의 목록으로 돌아가기"
+                    : "접수함으로 돌아가기"
           }
         >
           <Chevron back />

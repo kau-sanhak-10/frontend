@@ -25,6 +25,22 @@ export function shiftDay(day: string, amount: number) {
   );
 }
 
+export function scheduleDayParam(params: Pick<URLSearchParams, "get">) {
+  const date = params.get("date") ?? "";
+  const time = Date.parse(scheduleIso(date, "12:00"));
+  return /^20\d\d-\d\d-\d\d$/.test(date) &&
+    Number.isFinite(time) &&
+    scheduleDate(time) === date
+    ? date
+    : null;
+}
+
+export function scheduleReturnHref(params: Pick<URLSearchParams, "get">) {
+  if (params.get("from") !== "schedule") return null;
+  const day = scheduleDayParam(params);
+  return day ? `/owner/schedule?date=${day}` : "/owner/schedule";
+}
+
 export type ScheduleItem = {
   id: string;
   kind: "visit" | "block";

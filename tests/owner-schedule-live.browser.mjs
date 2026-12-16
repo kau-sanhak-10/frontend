@@ -157,6 +157,20 @@ try {
         return reply({ reservationId: 11 });
       }
       case "GET /api/v1/owner/change-requests":
+        if (searchParams.get("status") === "REQUESTED")
+          return reply({
+            changes:
+              changeStatus === "REQUESTED"
+                ? [
+                    {
+                      changeId: 92,
+                      reservationId: 12,
+                      status: "REQUESTED",
+                      requestNote: "오후 방문 희망",
+                    },
+                  ]
+                : [],
+          });
         assert.ok(searchParams.get("status").includes("APPLIED"));
         return reply({
           changes: [
@@ -179,6 +193,38 @@ try {
                   : "2026-11-27T15:00:00+09:00",
             },
           ],
+        });
+      case "GET /api/v1/owner/inquiries/14":
+        return reply({
+          inquiryId: 14,
+          status: "BOOKED",
+          handlerMode: "OWNER",
+          safetyFlag: false,
+          version: 1,
+          photos: [],
+          fields: [],
+          createdAt: now.toISOString(),
+          reservation: otherVisit,
+        });
+      case "GET /api/v1/owner/inquiries/14/messages":
+        return reply({
+          messages: [
+            {
+              messageId: 2,
+              sender: "CUSTOMER",
+              content: "온수가 안 나와요",
+              photoIds: [],
+              createdAt: now.toISOString(),
+            },
+          ],
+          hasMore: false,
+        });
+      case "GET /api/v1/owner/reservations/11/work-note":
+      case "GET /api/v1/owner/reservations/12/work-note":
+        return reply({
+          reservationId: Number(pathname.split("/").at(-2)),
+          content: "도착 전 연락",
+          updatedAt: now.toISOString(),
         });
       case "GET /api/v1/owner/reservations/12":
         return reply(otherVisit);
@@ -265,16 +311,59 @@ try {
   await button("같은 예약 요청 다시 확인").click();
   await page.getByText("방문 예약을 저장했어요.").waitFor();
   await page.getByText("예상 이동 18분 · 2.4km", { exact: true }).waitFor();
-  const savedVisit = page.getByRole("button", { name: /가상 예약.*작업/ });
-  await button("예약 변경 요청과 이력").click();
+  const savedVisit = page.getByRole("button", { name: /가상 예약.*수리/ });
+  await savedVisit.getByText("다음 방문").waitFor();
+  await savedVisit.click();
+  await heading("방문 상세").waitFor();
+  await page.getByText("도착 전 연락").waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: /고객 채팅|고객 접수 보기/ }).count(),
+    0,
+  );
+  await page.getByRole("link", { name: "작업 정보 보기" }).click();
+  await heading("방문 작업").waitFor();
+  await page.getByRole("link", { name: "일정으로 돌아가기" }).click();
+  await page.waitForURL("**/owner/schedule?date=2026-11-26");
+  otherVisit = {
+    ...visit,
+    reservationId: 12,
+    inquiryId: 14,
+    isManual: false,
+    customerName: "연결 예약",
+    startAt: "2026-11-27T14:00:00+09:00",
+    endAt: "2026-11-27T15:00:00+09:00",
+    activeChange: { status: "REQUESTED", changeId: 92 },
+  };
+  await page.goto(base + "/owner/schedule?date=2026-11-27");
+  for (const [name, path, title] of [
+    ["고객 접수 보기", "inquiries/14", "접수 #14"],
+    ["고객 채팅", "inquiries/14/chat", "고객과 대화"],
+    ["작업 정보 보기", "visits/12", "방문 작업"],
+  ]) {
+    await page.getByRole("button", { name: /연결 예약/ }).click();
+    await page.getByText("온수가 안 나와요").waitFor();
+    await page.getByText("오후 방문 희망").waitFor();
+    await button("변경 시간 제안").waitFor();
+    await page.getByRole("link", { name }).click();
+    await page.waitForURL(`**/owner/${path}?from=schedule&date=2026-11-27`);
+    await heading(title).waitFor();
+    await page.getByRole("link", { name: "일정으로 돌아가기" }).click();
+    await page
+      .getByRole("button", { name: "11월 27일 금요일", pressed: true })
+      .waitFor();
+  }
+  otherVisit = undefined;
+  await page.goto(base + "/owner/schedule");
+  await button("변경 요청 1건").click();
   await heading("가상 예약 · 고객 변경 요청").waitFor();
   await page.getByText(/16시 이후 부탁드립니다/).waitFor();
   await button("새 시간 제안하기").click();
   await page.getByText(/이 요청의 상태가 바뀌었어요/).waitFor();
   assert.equal(await button("변경 시간 제안").isDisabled(), true);
+  await button("변경 이력으로 돌아가기").click();
   await button("일정으로 돌아가기").click();
   proposal = { changeId: 91, status: "REQUESTED", proposed: null };
-  await button("예약 변경 요청과 이력").click();
+  await button("변경 요청 1건").click();
   await button("새 시간 제안하기").click();
   await page.getByLabel("시작 시간", { exact: true }).fill("16:00");
   await button("변경 시간 제안").click();
@@ -344,7 +433,7 @@ try {
   await button("변경 시간 제안").click();
   await page.getByText("변경 제안 · 예약 유지", { exact: true }).waitFor();
   assert.match(await savedVisit.innerText(), /16:00/);
-  const other = page.getByRole("button", { name: /두번째 고객.*작업/ });
+  const other = page.getByRole("button", { name: /두번째 고객.*수리/ });
   await other.click();
   await button("변경 시간 제안").click();
   await page.getByLabel("시작 시간", { exact: true }).fill("11:00");

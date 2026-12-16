@@ -51,6 +51,7 @@ export function LiveScheduleForm({
   date,
   open,
   onSaved,
+  onBack,
   onPending,
   onError,
 }: {
@@ -63,6 +64,7 @@ export function LiveScheduleForm({
   inquiryId?: number;
   date: string;
   open: (mode: "visit" | "block") => void;
+  onBack: () => void;
   onSaved: (date: string, message: string, proposal?: Proposal) => void;
   onPending: (pending: boolean) => void;
   onError: (error: unknown) => void;
@@ -492,7 +494,7 @@ export function LiveScheduleForm({
           </div>
         )}
         {current && (
-          <p className={auth.info}>
+          <p className={styles.current}>
             {current.customerName && <strong>{current.customerName} · </strong>}
             현재 예약 · {scheduleDate(Date.parse(current.startAt))}{" "}
             {scheduleClock(Date.parse(current.startAt))}–
@@ -512,29 +514,31 @@ export function LiveScheduleForm({
         )}
         {mode !== "cancel" && (mode !== "change" || current) && (
           <>
-            <label className={auth.field}>
-              <span className={auth.label}>날짜</span>
-              <input
-                className={auth.input}
-                type="date"
-                value={day}
-                required
-                onChange={(e) => {
-                  if (endDay === day) setEndDay(e.target.value);
-                  setDay(e.target.value);
-                }}
-              />
-            </label>
-            <label className={auth.field}>
-              <span className={auth.label}>시작 시간</span>
-              <input
-                className={auth.input}
-                type="time"
-                value={start}
-                required
-                onChange={(e) => setStart(e.target.value)}
-              />
-            </label>
+            <div className={styles.twoColumns}>
+              <label className={auth.field}>
+                <span className={auth.label}>날짜</span>
+                <input
+                  className={auth.input}
+                  type="date"
+                  value={day}
+                  required
+                  onChange={(e) => {
+                    if (endDay === day) setEndDay(e.target.value);
+                    setDay(e.target.value);
+                  }}
+                />
+              </label>
+              <label className={auth.field}>
+                <span className={auth.label}>시작 시간</span>
+                <input
+                  className={auth.input}
+                  type="time"
+                  value={start}
+                  required
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </label>
+            </div>
             {mode === "block" && (
               <div className={styles.twoColumns}>
                 <label className={auth.field}>
@@ -606,6 +610,7 @@ export function LiveScheduleForm({
                 className={auth.input}
                 name="phone"
                 type="tel"
+                placeholder="010-0000-0000"
                 autoComplete="off"
                 maxLength={20}
                 required
@@ -616,6 +621,7 @@ export function LiveScheduleForm({
               <span className={auth.label}>방문 주소</span>
               <input
                 className={auth.input}
+                placeholder="동 이름과 도로명 주소"
                 value={shownQuery}
                 maxLength={100}
                 onChange={(e) => {
@@ -680,7 +686,8 @@ export function LiveScheduleForm({
             <span className={auth.label}>
               {mode === "cancel" ? "취소 사유" : "사유 (선택)"}
             </span>
-            <input
+            <textarea
+              rows={2}
               className={auth.input}
               name="reason"
               maxLength={mode === "block" ? 100 : 255}
@@ -701,9 +708,6 @@ export function LiveScheduleForm({
                 고객이 요청한 주소 반영: {current.activeChange.proposed.address}
               </label>
             )}
-            <p className={auth.info}>
-              고객이 수락하기 전까지 기존 방문 시간은 그대로예요.
-            </p>
           </>
         )}
         {mode === "block" && (
@@ -731,24 +735,6 @@ export function LiveScheduleForm({
               : "기존 예약을 유지하고 차단 시간을 추가해요."}
           </label>
         )}
-        {!retryVisit && (
-          <button
-            className={styles.primary}
-            type="submit"
-            disabled={
-              busy || uncertain || !canSubmit || (!!confirmation && !confirmed)
-            }
-          >
-            {busy
-              ? "저장 중…"
-              : {
-                  visit: "예약 저장",
-                  block: "차단 시간 저장",
-                  change: "변경 시간 제안",
-                  cancel: "예약 취소",
-                }[mode]}
-          </button>
-        )}
         {mode === "block" && item && (
           <button
             className={styles.secondary}
@@ -765,6 +751,33 @@ export function LiveScheduleForm({
           >
             차단 시간 해제
           </button>
+        )}
+        {!retryVisit && (
+          <div className={styles.footer}>
+            <button type="button" className={styles.secondary} onClick={onBack}>
+              {mode === "cancel" ? "돌아가기" : "취소"}
+            </button>
+            <button
+              className={styles.primary}
+              data-danger={mode === "cancel"}
+              type="submit"
+              disabled={
+                busy ||
+                uncertain ||
+                !canSubmit ||
+                (!!confirmation && !confirmed)
+              }
+            >
+              {busy
+                ? "저장 중…"
+                : {
+                    visit: "예약 저장",
+                    block: "차단 시간 저장",
+                    change: "변경 시간 제안",
+                    cancel: "예약 취소",
+                  }[mode]}
+            </button>
+          </div>
         )}
       </fieldset>
       {retryVisit && (

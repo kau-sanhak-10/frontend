@@ -10,6 +10,8 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { Chevron } from "../_components/inquiry-icon";
+import { loadWorkNote } from "@/lib/owner-work/source";
 import { OwnerGate } from "../_components/owner-gate";
 import { OwnerTabBar } from "../_components/owner-tab-bar";
 import { StatusPanel } from "../_components/status-panel";
@@ -25,13 +27,18 @@ import {
   snapshotToState,
 } from "@/lib/owner-auth/session";
 import { fetchInquiries } from "@/lib/owner-inquiries/mock-api";
-import { sourceKey, type InquirySource } from "@/lib/owner-inquiries/source";
-import type { LoadResult } from "@/lib/owner-inquiries/types";
+import {
+  loadInquiryDetail,
+  sourceKey,
+  type InquirySource,
+} from "@/lib/owner-inquiries/source";
+import type { InquiryDetail, LoadResult } from "@/lib/owner-inquiries/types";
 import {
   loadOwnerSchedule,
   ownerScheduleRequest,
   type ScheduleDetail,
   scheduleIssue,
+  scheduleDayParam,
   scheduleDate as keyOf,
   scheduleClock as formatClock,
   scheduleIso,
@@ -43,14 +50,18 @@ import { emptyVisitInfo, validateVisitInfo } from "@/lib/customer-intake";
 import { createClientId } from "@/lib/customer-consultation";
 import { MINUTE, checkSchedule } from "@/lib/owner-inquiries/schedule";
 import { LiveScheduleForm, type Proposal } from "./live-schedule-form";
-import { getOwnerChanges, OwnerChangeList } from "./owner-change-list";
+import {
+  getOwnerChanges,
+  OwnerChangeList,
+  type Change,
+} from "./owner-change-list";
 
 type Mode =
   "visit" | "block" | "detail" | "change" | "cancel" | "correct" | "requests";
 const headings: Record<Mode, string> = {
   visit: "일정 추가",
   block: "예약 불가 시간",
-  detail: "방문 정보",
+  detail: "방문 상세",
   change: "변경 시간 제안",
   cancel: "예약 취소 확인",
   correct: "완료 기록 정정",
@@ -113,12 +124,10 @@ function Schedule({ source }: { source: InquirySource }) {
   const token = source.kind === "live" ? source.token : null;
   const businessId = source.kind === "mock" ? source.businessId : null;
   const [today] = useState(() => keyOf(Date.now()));
-  const [selected, select] = useState("");
-  const [week, setWeek] = useState("");
+  const [date, select] = useState(() => scheduleDayParam(params) ?? today);
   const [saving, setSaving] = useState(false);
   const [loadMessage, setLoadMessage] = useState("");
-  const date = selected || today;
-  const first = week || weekStart(today);
+  const first = weekStart(date);
   const liveRange = token ? first : "";
   const handleError = useCallback(
     (error: unknown) => {
@@ -156,13 +165,33 @@ function Schedule({ source }: { source: InquirySource }) {
       return { ok: false, code: "LOAD_FAILED" };
     }
   }, [businessId, token, liveRange, handleError]);
-  const { result: response, reload } = useLoad(fetcher);
+  const { result: response, loadedAt, reload } = useLoad(fetcher);
   const result =
     response?.ok &&
     response.data.kind === "live" &&
     response.data.from !== first
       ? null
       : response;
+  const requests = useLoad(
+    useCallback(async (): Promise<LoadResult<Change[]>> => {
+      if (!token || !result?.ok) return { ok: true, data: [] };
+      try {
+        const { changes } = await getOwnerChanges(
+          token,
+          undefined,
+          "REQUESTED",
+        );
+        return {
+          ok: true,
+          data: changes.filter((c) => c.status === "REQUESTED"),
+        };
+      } catch (error) {
+        handleError(error);
+        return { ok: false, code: "LOAD_FAILED" };
+      }
+    }, [token, result, handleError]),
+  ).result;
+  const requested = requests?.ok ? requests.data : undefined;
   const [edits, setEdits] = useState<Record<string, Item | null>>({});
   const [view, setView] = useState<{
     mode: Mode;
@@ -242,7 +271,6 @@ function Schedule({ source }: { source: InquirySource }) {
         ) {
           const updatedDate = keyOf(applied.startAt);
           select(updatedDate);
-          setWeek(weekStart(updatedDate));
           setFeedback("새 방문 시간이 확정됐어요.");
           if (weekStart(updatedDate) !== first) return;
         }
@@ -319,17 +347,45 @@ function Schedule({ source }: { source: InquirySource }) {
     }
   }
   const all = [...items.values()];
+  const onDay = (item: Item, day: string) =>
+    item.kind === "block"
+      ? item.startAt < toTime(addDays(day, 1), "00:00") &&
+        item.endAt > toTime(day, "00:00")
+      : keyOf(item.startAt) === day;
   const daily = all
-    .filter((item) =>
-      item.kind === "block"
-        ? item.startAt < toTime(addDays(date, 1), "00:00") &&
-          item.endAt > toTime(date, "00:00")
-        : keyOf(item.startAt) === date,
-    )
+    .filter((item) => onDay(item, date))
     .sort((a, b) => a.startAt - b.startAt);
   const visits = daily.filter(
     (item) => item.kind === "visit" && item.status !== "취소",
   );
+
+  const remaining = visits.filter((item) => item.status !== "완료");
+  const next =
+    date === today
+      ? remaining.find(
+          (item) => item.status !== "예약 요청" && item.endAt > loadedAt,
+        )
+      : undefined;
+
+  function goBack() {
+    if (view?.expectedChangeId) {
+      setView({ mode: "requests" });
+      return;
+    }
+    if (view?.item && (view.mode === "change" || view.mode === "cancel")) {
+      setView({ mode: "detail", item: view.item });
+      return;
+    }
+    if (params.has("change") || params.has("add"))
+      router.replace("/owner/schedule");
+    setView(null);
+    if (token) void reload();
+  }
+
+  function chooseDay(day: string) {
+    select(day);
+    setFeedback("");
+  }
 
   function save(id: string, item: Item | null, message: string) {
     setEdits((old) => ({ ...old, [id]: item }));
@@ -337,7 +393,6 @@ function Schedule({ source }: { source: InquirySource }) {
       const savedDate = keyOf(item.startAt);
       if (savedDate !== date) {
         select(savedDate);
-        setWeek(weekStart(savedDate));
       }
     }
     setFeedback(message);
@@ -352,45 +407,54 @@ function Schedule({ source }: { source: InquirySource }) {
           { ...proposal, id, date: savedDate },
           ...items.filter((p) => p.id !== id),
         ]);
-      if (view.changeReservationId) router.replace("/owner/schedule");
     }
+    if (params.has("change") || params.has("add"))
+      router.replace("/owner/schedule");
     setFeedback(message);
     setView(null);
     select(savedDate);
     const nextWeek = weekStart(savedDate);
     if (nextWeek === first) void reload();
-    else setWeek(nextWeek);
   }
 
   return (
-    <main className={`${auth.page} ${shared.withTabBar} ${styles.page}`}>
+    <main
+      className={`${auth.page} ${shared.withTabBar} ${styles.page}`}
+      data-subpage={!!view}
+    >
       <header className={styles.header}>
         {view ? (
           <button
             type="button"
             className={styles.iconButton}
-            aria-label="일정으로 돌아가기"
+            aria-label={
+              view.expectedChangeId
+                ? "변경 이력으로 돌아가기"
+                : view.item && (mode === "change" || mode === "cancel")
+                  ? "방문 상세로 돌아가기"
+                  : "일정으로 돌아가기"
+            }
             disabled={saving}
-            onClick={() => {
-              if (view.changeReservationId) router.replace("/owner/schedule");
-              setView(null);
-              if (token) void reload();
-            }}
+            onClick={goBack}
           >
             <Icon name="back" />
           </button>
         ) : null}
         <h1 className={auth.headerTitle} ref={heading} tabIndex={-1}>
-          {view ? headings[view.mode] : "일정"}
+          {view
+            ? view.mode === "block" && !view.item
+              ? headings.visit
+              : headings[view.mode]
+            : "일정"}
         </h1>
         {!view && result?.ok ? (
           <button
             type="button"
-            className={`${styles.iconButton} ${styles.add}`}
+            className={styles.add}
             aria-label="일정 추가"
             onClick={() => setView({ mode: "visit" })}
           >
-            <Icon name="plus" />
+            <span aria-hidden="true">＋</span> 일정 추가
           </button>
         ) : null}
       </header>
@@ -407,71 +471,16 @@ function Schedule({ source }: { source: InquirySource }) {
             />
           )
         ) : view.mode === "detail" && view.item ? (
-          <section className={auth.section} aria-label="방문 정보">
-            <h2 className={auth.title}>
-              {view.item.name} · {view.item.title}
-            </h2>
-            <p className={auth.hint}>
-              {days.format(view.item.startAt)} {formatClock(view.item.startAt)}–
-              {formatClock(view.item.endAt)}
-            </p>
-            <p className={auth.hint}>{view.item.address}</p>
-            {view.item.source ? (
-              <p className={auth.hint}>접수 경로 · {view.item.source}</p>
-            ) : null}
-            <p className={auth.hint}>
-              작업 {Math.round((view.item.endAt - view.item.startAt) / MINUTE)}
-              분
-            </p>
-            <p className={auth.hint}>{travelLabel(view.item.travel)}</p>
-            {view.item.memo ? (
-              <p className={auth.info}>{view.item.memo}</p>
-            ) : null}
-            {view.item.inquiryId || view.item.id.startsWith("inq-") ? (
-              <Link
-                href={`/owner/inquiries/${view.item.inquiryId ?? view.item.id}`}
-              >
-                고객 접수 보기
-              </Link>
-            ) : null}
-            {view.item.status === "완료" && !token ? (
-              <button
-                className={styles.secondary}
-                onClick={() => setView({ mode: "correct", item: view.item })}
-              >
-                완료 기록 정정
-              </button>
-            ) : view.item.status === "확정" ||
-              view.item.status === "변경 요청" ||
-              view.item.status === "변경 제안" ? (
-              <>
-                {view.item.inquiryId && (
-                  <Link
-                    className={styles.secondary}
-                    href={`/owner/inquiries/${view.item.inquiryId}/chat`}
-                  >
-                    고객 채팅
-                  </Link>
-                )}
-                <button
-                  className={styles.secondary}
-                  onClick={() => setView({ mode: "change", item: view.item })}
-                >
-                  변경 시간 제안
-                </button>
-                <button
-                  className={styles.secondary}
-                  onClick={() => setView({ mode: "cancel", item: view.item })}
-                >
-                  예약 취소
-                </button>
-              </>
-            ) : view.item.status === "취소" ? (
-              <p className={auth.info}>
-                취소된 방문입니다. 일정 시간을 차지하지 않아요.
-              </p>
-            ) : null}
-          </section>
+          <VisitPanel
+            item={view.item}
+            source={source}
+            isNext={view.item.id === next?.id}
+            requestNote={
+              requested?.find((c) => c.reservationId === view.item?.serverId)
+                ?.requestNote
+            }
+            open={(mode) => setView({ mode, item: view.item })}
+          />
         ) : token && view.mode !== "detail" && view.mode !== "correct" ? (
           <LiveScheduleForm
             key={`${view.mode}:${view.item?.id ?? date}:${view.inquiryId ?? ""}`}
@@ -484,6 +493,7 @@ function Schedule({ source }: { source: InquirySource }) {
             date={date}
             open={(mode) => setView({ mode })}
             onSaved={savedLive}
+            onBack={goBack}
             onPending={setSaving}
             onError={handleError}
           />
@@ -505,15 +515,7 @@ function Schedule({ source }: { source: InquirySource }) {
               {feedback}
             </p>
           ) : null}
-          {token && (
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setView({ mode: "requests" })}
-            >
-              예약 변경 요청과 이력
-            </button>
-          )}
+
           {result === null ? (
             <p className={auth.info} role="status">
               일정을 불러오고 있어요.
@@ -538,35 +540,26 @@ function Schedule({ source }: { source: InquirySource }) {
             <>
               <section aria-label="날짜별 일정">
                 <div className={styles.dateHeader}>
-                  <div>
-                    <h2 className={styles.dateTitle}>
-                      {days.format(toTime(date, "12:00"))}
-                    </h2>
-                    <p className={auth.hint}>
-                      방문 {visits.length}건 · 남은 방문{" "}
-                      {visits.filter((item) => item.status !== "완료").length}건
-                    </p>
-                  </div>
+                  <h2 className={styles.dateTitle}>
+                    {date.slice(0, 4)}년 {Number(date.slice(5, 7))}월
+                  </h2>
                   <div className={styles.weekActions}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = addDays(first, -7);
-                        setWeek(next);
-                        select(next);
-                      }}
-                    >
-                      이전 주
+                    <button type="button" onClick={() => chooseDay(today)}>
+                      오늘
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        const next = addDays(first, 7);
-                        setWeek(next);
-                        select(next);
-                      }}
+                      aria-label="이전 주"
+                      onClick={() => chooseDay(addDays(date, -7))}
                     >
-                      다음 주
+                      <Chevron back />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="다음 주"
+                      onClick={() => chooseDay(addDays(date, 7))}
+                    >
+                      <Chevron />
                     </button>
                   </div>
                 </div>
@@ -579,17 +572,34 @@ function Schedule({ source }: { source: InquirySource }) {
                       type="button"
                       aria-pressed={day === date}
                       aria-label={days.format(toTime(day, "12:00"))}
-                      onClick={() => {
-                        select(day);
-                        setFeedback("");
-                      }}
+                      aria-current={day === today ? "date" : undefined}
+                      data-has-items={all.some(
+                        (item) => item.status !== "취소" && onDay(item, day),
+                      )}
+                      onClick={() => chooseDay(day)}
                     >
                       <span>{weekdays.format(toTime(day, "12:00"))}</span>
                       <strong>{Number(day.slice(-2))}</strong>
                     </button>
                   ))}
                 </div>
+                {token && (
+                  <ChangeShortcut
+                    count={requested?.length}
+                    onClick={() => setView({ mode: "requests" })}
+                  />
+                )}
               </section>
+              <div className={styles.daySummary}>
+                <h2>
+                  {date === today ? "오늘" : days.format(toTime(date, "12:00"))}{" "}
+                  일정
+                </h2>
+                <span>
+                  방문 {visits.length}건 ·{" "}
+                  <strong>남은 방문 {remaining.length}건</strong>
+                </span>
+              </div>
               {daily.length === 0 ? (
                 <StatusPanel
                   title="잡힌 일정이 없어요."
@@ -601,8 +611,24 @@ function Schedule({ source }: { source: InquirySource }) {
                   {daily.map((item) => (
                     <li key={item.id}>
                       {item.travel && item.status !== "취소" ? (
-                        <p className={styles.travel}>
-                          <Icon name="pin" />
+                        <p
+                          className={styles.travel}
+                          data-conflict={
+                            item.travel !== "unknown" && !!item.travel.conflict
+                          }
+                        >
+                          <svg
+                            aria-hidden="true"
+                            width="17"
+                            height="17"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.65"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M3 11 5.5 5h13l2.5 6v8h-3v-3H6v3H3zM3 11h18M6 13.5h2m8 0h2" />
+                          </svg>
                           {travelLabel(item.travel, true)}
                         </p>
                       ) : null}
@@ -618,47 +644,41 @@ function Schedule({ source }: { source: InquirySource }) {
                       >
                         <span className={styles.time}>
                           <strong>{formatClock(item.startAt)}</strong>
-                          <small>–{formatClock(item.endAt)}</small>
+                          <small>
+                            {keyOf(item.endAt) !== keyOf(item.startAt) &&
+                              days.format(item.endAt) + " "}
+                            {formatClock(item.endAt)}
+                          </small>
                         </span>
                         <span
                           className={styles.entry}
                           data-status={item.status}
+                          data-next={item === next}
                         >
                           <span className={styles.entryTitle}>
                             <strong>
-                              {item.kind === "block" ? (
-                                <>
-                                  <Icon name="calendar" /> {item.name}
-                                </>
-                              ) : (
-                                areaOf(item.address ?? "")
-                              )}
+                              {item.kind === "block"
+                                ? item.name
+                                : item.address
+                                  ? visitArea(item.address)
+                                  : "주소 미입력"}
                             </strong>
-                            <small>
-                              {item.status === "확정"
-                                ? "예약 확정"
-                                : item.status === "완료"
-                                  ? "작업 완료"
-                                  : item.status === "변경 요청" ||
-                                      item.status === "변경 제안"
-                                    ? `${item.status} · 예약 유지`
-                                    : item.status}
-                            </small>
+                            <small>{statusText(item, item === next)}</small>
                           </span>
-                          <span>
-                            {item.kind === "block"
-                              ? "예약 불가 시간"
-                              : item.address
-                                  ?.slice(areaOf(item.address).length)
+                          {item.kind === "block" ? (
+                            <span>이 시간에는 예약을 받지 않아요.</span>
+                          ) : (
+                            <>
+                              <span className={styles.customer}>
+                                {item.name} · {item.title}
+                              </span>
+                              <span>
+                                {item.address
+                                  ?.slice(visitArea(item.address).length)
                                   .trim()}
-                          </span>
-                          {item.kind === "visit" ? (
-                            <span>
-                              {item.name} · {item.title} · 작업{" "}
-                              {Math.round((item.endAt - item.startAt) / MINUTE)}
-                              분
-                            </span>
-                          ) : null}
+                              </span>
+                            </>
+                          )}
                         </span>
                       </button>
                     </li>
@@ -671,6 +691,228 @@ function Schedule({ source }: { source: InquirySource }) {
         </>
       )}
     </main>
+  );
+}
+
+function visitArea(address: string) {
+  return (
+    address.match(/^\S+\s+\S+[시군구](?:\s+\S+[구읍면동])?(?=\s|$)/)?.[0] ??
+    areaOf(address)
+  );
+}
+
+function statusText(item: Item, isNext: boolean) {
+  switch (item.status) {
+    case "확정":
+      return isNext ? "다음 방문" : "예약 확정";
+    case "완료":
+      return "작업 완료";
+    case "차단":
+      return "예약 불가";
+    case "변경 제안":
+      return "변경 제안 · 예약 유지";
+    default:
+      return item.status;
+  }
+}
+
+function ChangeShortcut({
+  count,
+  onClick,
+}: {
+  count?: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.changes}
+      onClick={onClick}
+      data-pending={!!count}
+    >
+      <span aria-hidden="true">⇄</span>
+      {count ? (
+        <>
+          변경 요청 <strong>{count}건</strong>
+        </>
+      ) : (
+        "예약 변경 요청과 이력"
+      )}
+      <Chevron />
+    </button>
+  );
+}
+
+function VisitPanel({
+  item,
+  source,
+  isNext,
+  requestNote,
+  open,
+}: {
+  item: Item;
+  source: InquirySource;
+  isNext: boolean;
+  requestNote?: string | null;
+  open: (mode: "cancel" | "change" | "correct") => void;
+}) {
+  const inquiryId = item.inquiryId
+    ? String(item.inquiryId)
+    : item.id.startsWith("inq-")
+      ? item.id
+      : null;
+  const from = `?from=schedule&date=${keyOf(item.startAt)}`;
+  const receipt = inquiryId
+    ? `/owner/inquiries/${encodeURIComponent(inquiryId)}`
+    : null;
+  const pending = item.status === "변경 요청";
+  const editable =
+    pending || item.status === "확정" || item.status === "변경 제안";
+  const work =
+    item.serverId && item.status !== "취소"
+      ? `/owner/visits/${item.serverId}${from}`
+      : null;
+  const inquiry = useLoad<InquiryDetail | null>(
+    useCallback(
+      async () =>
+        inquiryId
+          ? loadInquiryDetail(source, inquiryId)
+          : { ok: true as const, data: null },
+      [inquiryId, source],
+    ),
+  ).result;
+  const note = useLoad(
+    useCallback(
+      async () =>
+        work
+          ? loadWorkNote(source, String(item.serverId))
+          : { ok: true as const, data: null },
+      [item.serverId, source, work],
+    ),
+  ).result;
+  const description = inquiry?.ok && inquiry.data?.customerDescription;
+  const memo = note?.ok && note.data?.content;
+  const chat =
+    receipt && editable && inquiry?.ok && inquiry.data && !inquiry.data.closed;
+  return (
+    <>
+      <div className={styles.slot}>
+        <strong>
+          <Icon name="clock" />
+          {statusText(item, isNext)}
+        </strong>
+        <h2>
+          {formatClock(item.startAt)} – {formatClock(item.endAt)}
+        </h2>
+        <p>
+          {days.format(item.startAt)} · 작업{" "}
+          {Math.round((item.endAt - item.startAt) / MINUTE)}분
+        </p>
+        {(pending || item.status === "변경 제안") && (
+          <div className={styles.pending}>
+            <strong>
+              {pending ? "고객의 시간 변경 요청" : "고객 수락 대기"}
+            </strong>
+            {pending && requestNote && <p>{requestNote}</p>}
+            <p>변경이 확정될 때까지 기존 예약을 유지해요.</p>
+          </div>
+        )}
+        {item.status === "취소" && (
+          <p>취소된 방문입니다. 일정 시간을 차지하지 않아요.</p>
+        )}
+      </div>
+      <section className={styles.details} aria-label="방문 정보">
+        <h2>방문 정보</h2>
+        <dl>
+          <dt>고객</dt>
+          <dd>{item.name}</dd>
+          <dt>작업</dt>
+          <dd>{item.title}</dd>
+          <dt>방문 주소</dt>
+          <dd>{item.address || "미입력"}</dd>
+          {item.travel && (
+            <>
+              <dt>이동</dt>
+              <dd>{travelLabel(item.travel)}</dd>
+            </>
+          )}
+          {item.source && (
+            <>
+              <dt>접수 경로</dt>
+              <dd>{item.source === "AI 접수" ? "덕구 상담" : item.source}</dd>
+            </>
+          )}
+        </dl>
+        {item.memo && <p className={auth.info}>{item.memo}</p>}
+      </section>
+      <div className={styles.actions}>
+        {description && (
+          <div className={styles.message}>
+            <strong>고객이 남긴 내용</strong>
+            <p>{description}</p>
+          </div>
+        )}
+        {memo && (
+          <div className={styles.note}>
+            <strong>방문 메모</strong>
+            <p>{memo}</p>
+          </div>
+        )}
+        {receipt && (
+          <Link href={receipt + from}>
+            고객 접수 보기 <Chevron />
+          </Link>
+        )}
+        {pending && work && (
+          <Link href={work}>
+            작업 정보 보기 <Chevron />
+          </Link>
+        )}
+        {editable && !pending && (
+          <button type="button" onClick={() => open("change")}>
+            변경 시간 제안 <Chevron />
+          </button>
+        )}
+        {editable && (
+          <button
+            type="button"
+            className={styles.cancel}
+            onClick={() => open("cancel")}
+          >
+            예약 취소
+          </button>
+        )}
+        {item.status === "완료" && source.kind === "mock" && (
+          <button type="button" onClick={() => open("correct")}>
+            완료 기록 정정
+          </button>
+        )}
+      </div>
+      {(work || pending || chat) && (
+        <div className={styles.footer}>
+          {chat && (
+            <Link className={styles.secondary} href={receipt + "/chat" + from}>
+              고객 채팅
+            </Link>
+          )}
+          {pending ? (
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => open("change")}
+            >
+              변경 시간 제안
+            </button>
+          ) : (
+            work && (
+              <Link className={styles.primary} href={work}>
+                작업 정보 보기
+              </Link>
+            )
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -1028,13 +1270,8 @@ function ScheduleForm({
   );
 }
 
-function Icon({
-  name,
-}: {
-  name: "back" | "plus" | "pin" | "clock" | "calendar" | "info";
-}) {
-  const size =
-    name === "back" || name === "plus" ? 22 : name === "info" ? 36 : 18;
+function Icon({ name }: { name: "back" | "clock" | "calendar" | "info" }) {
+  const size = name === "back" ? 22 : name === "info" ? 36 : 18;
   return (
     <Image
       src={`/owner/schedule/${name}.svg`}
