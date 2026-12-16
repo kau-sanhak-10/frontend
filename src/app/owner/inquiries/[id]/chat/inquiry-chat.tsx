@@ -2,6 +2,8 @@
 
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 
+import { ConsultationPersona } from "@/app/customer/consultation-persona";
+import { Chevron } from "../../../_components/inquiry-icon";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
@@ -61,24 +63,18 @@ function ChatBody({
   }, [last?.id, last?.from]);
 
   return (
-    <main className={`${auth.page} ${styles.ownerDetail}`}>
+    <main
+      className={`${auth.page} ${styles.ownerDetail} ${result?.ok ? styles.chatPage : ""}`}
+    >
       <header className={styles.detailHeader}>
         <Link
           href={`/owner/inquiries/${inquiryId}`}
           className={auth.backLink}
           aria-label="접수 상세로 돌아가기"
         >
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={auth.headerTitle}>고객과 대화</h1>
-        {result?.ok ? (
-          <Link
-            href={`/owner/inquiries/${inquiryId}`}
-            className={styles.headerAction}
-          >
-            접수
-          </Link>
-        ) : null}
         {result?.ok ? <PhoneMenu inquiry={result.data} /> : null}
       </header>
 
@@ -169,82 +165,47 @@ function ChatStatus({
     !inquiry.closed && inquiry.reservation?.status === "CONFIRMED"
       ? inquiry.reservation
       : null;
-  if (visit)
-    return (
-      <div className={styles.persona}>
-        <div>
-          <strong>방문 예약</strong>
-          <p className={styles.cardNote}>
-            {formatVisitRange(visit.startAt, visit.endAt, now)}
-          </p>
-        </div>
-        {live && visit.id && visit.startAt > now && (
-          <Link
-            className={`${styles.headerAction} ${styles.headerActionOutlined}`}
-            href={`/owner/schedule?change=${visit.id}`}
-          >
-            변경 시간 제안
-          </Link>
-        )}
-      </div>
-    );
-  const byOwner = !inquiry.closed && inquiry.handler === "OWNER";
-  const name = inquiry.closed
-    ? "종료된 문의"
-    : byOwner
-      ? "사장님이 응대 중"
-      : inquiry.status === "OWNER_CHECK"
-        ? "덕구가 접수를 멈췄어요"
-        : "덕구가 응대 중";
-  const caption = inquiry.closed
-    ? "대화 기록은 그대로 남아 있어요."
-    : byOwner
-      ? "덕구의 자동 답변·예약이 멈춰 있어요."
-      : inquiry.status === "OWNER_CHECK"
-        ? "사장님 확인이 필요해요."
-        : `${businessName} AI 접수 도우미`;
-
+  const handler = inquiry.closed
+    ? "CLOSED"
+    : inquiry.handler === "OWNER"
+      ? "OWNER"
+      : inquiry.status === "OWNER_CHECK" ||
+          inquiry.activeHandoff?.status === "WAITING"
+        ? "WAITING"
+        : "AI";
   return (
-    <div className={styles.persona} role="status">
-      <span className={styles.personaAvatar}>
-        {byOwner ? (
-          <Image
-            src="/owner/common/shop-active.svg"
-            width={23}
-            height={23}
-            alt=""
-          />
-        ) : (
-          <Image src="/customer/deokgu.png" width={27} height={34} alt="" />
-        )}
-      </span>
-      <div>
-        <strong>{name}</strong>
-        <p className={styles.cardNote}>{caption}</p>
-      </div>
-    </div>
+    <>
+      <ConsultationPersona handler={handler} businessName={businessName} />
+      {visit && (
+        <div className={styles.chatVisit}>
+          <span>
+            방문 예약 · {formatVisitRange(visit.startAt, visit.endAt, now)}
+          </span>
+          {live && visit.id != null && visit.startAt > now && (
+            <Link
+              className={styles.headerAction}
+              href={`/owner/schedule?change=${visit.id}`}
+            >
+              변경 시간 제안
+            </Link>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
 function HandoffNote({ inquiry }: { inquiry: InquiryDetail }) {
   const handoff = inquiry.activeHandoff;
-  return handoff ? (
+  return handoff?.type === "CALLBACK" ? (
     <p className={styles.handoffNote} role="status">
-      {handoff.type === "CALLBACK" ? (
+      고객이 전화 회신을 요청했어요
+      {handoff.name ? ` · ${handoff.name}` : ""}
+      {handoff.phone && (
         <>
-          고객이 전화 회신을 요청했어요
-          {handoff.name ? ` · ${handoff.name}` : ""}
-          {handoff.phone ? (
-            <>
-              {" · "}
-              <a href={`tel:${handoff.phone}`}>{handoff.phone}</a>
-            </>
-          ) : null}
+          {" "}
+          · <a href={`tel:${handoff.phone}`}>{handoff.phone}</a>
         </>
-      ) : handoff.status === "WAITING" ? (
-        "고객이 사장님과 직접 상담을 요청했어요."
-      ) : (
-        "고객의 직접 상담 요청을 처리하고 있어요."
       )}
     </p>
   ) : null;

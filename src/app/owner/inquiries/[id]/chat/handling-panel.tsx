@@ -478,6 +478,35 @@ function ReplyComposer({
         </ol>
       ) : null}
 
+      {!text && !disabled && !sending && (
+        <div className={styles.quickReplies}>
+          {[
+            [
+              "조절기 사진 요청",
+              "조절기 화면에 표시된 숫자가 보이게 사진을 보내주시겠어요?",
+            ],
+            [
+              "본체 사진 요청",
+              "보일러 본체에 붙은 모델명 스티커 사진을 보내주시겠어요?",
+            ],
+            [
+              "시간 조율",
+              "방문 시간을 조정하고 싶은데, 다른 가능한 날짜와 시간이 있을까요?",
+            ],
+          ].map(([label, message]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                setText(message);
+                document.getElementById("owner-reply")?.focus();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <span
         id="owner-reply-count"
         className={
