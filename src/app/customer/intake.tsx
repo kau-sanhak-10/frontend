@@ -17,6 +17,7 @@ import {
   type VisitInfo,
 } from "@/lib/customer-intake";
 import styles from "./intake.module.css";
+import LinkGuide from "./link-guide";
 
 type Step = "entry" | "terms" | "bridge" | "visit" | "review" | "lookup";
 
@@ -363,6 +364,9 @@ export default function CustomerIntake({
           ? "visit"
           : "entry";
 
+  if (activeStatus === "invalid" && step !== "lookup")
+    return <LinkGuide invalid />;
+
   return (
     <main className={styles.shell}>
       {preview && (
@@ -435,7 +439,7 @@ export default function CustomerIntake({
               </a>
             )
           ) : (
-            <Link href="/">개발 홈으로 돌아가기</Link>
+            <Link href="/">일로 홈으로 돌아가기</Link>
           )}
         </section>
       ) : (

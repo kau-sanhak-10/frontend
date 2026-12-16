@@ -72,6 +72,14 @@ try {
     }
     return route.continue();
   });
+  await page.goto(`${base}/customer`);
+  await page.getByRole("link", { name: "일로 홈으로 가기" }).click();
+  await page.waitForURL(`${base}/`);
+  await page.getByRole("link", { name: "접수 방법 보기" }).click();
+  await page.getByRole("button", { name: "이전 화면으로 돌아가기" }).click();
+  await page.waitForURL(`${base}/`);
+  results.push("접수 링크 누락 시 새 탭 홈 이동·메인에서 진입 시 뒤로 가기");
+
   async function open(query = "") {
     await page.goto(`${base}/customer/preview${query}`);
     await page.getByRole("heading", { level: 1 }).waitFor();
