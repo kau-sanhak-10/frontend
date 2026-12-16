@@ -498,6 +498,9 @@ test("공식 설명은 오류코드의 사진과 별개이며 매칭 실패나 �
 test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮긴다", () => {
   const d = mapDetail(detail, messages);
   assert.equal(d.version, 3);
+  assert.equal(d.workCategory, "REPAIR");
+  assert.equal(d.maskedPhone, "010-••••-5678");
+  assert.ok(!JSON.stringify(d).includes(detail.visitInfo.phone));
   assert.equal(d.status, "RESERVED");
   const byKey = Object.fromEntries(d.summary.map((f) => [f.key, f]));
 

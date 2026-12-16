@@ -103,6 +103,8 @@
   color: var(--secondary);
 }
 .persona .caption {
+  margin: 0;
+  color: var(--secondary, #56595c);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

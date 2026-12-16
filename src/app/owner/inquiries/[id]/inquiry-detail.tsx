@@ -2,6 +2,10 @@
 
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 
+import { useRef } from "react";
+import Image from "next/image";
+import { workCategories } from "@/lib/owner-settings";
+import { Chevron, InquiryIcon } from "../../_components/inquiry-icon";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { OwnerGate } from "../../_components/owner-gate";
@@ -14,14 +18,10 @@ import {
   canBookFromInquiry,
   OWNER_CHECK_REASON_LABEL,
   SOURCE_LABEL,
-  STATUS_LABEL,
   displayValue,
-  groupMissing,
-  groupOf,
-  splitSummary,
+  isSafety,
 } from "@/lib/owner-inquiries/rules";
 import {
-  formatClock,
   formatReceivedAt,
   formatVisitRange,
 } from "@/lib/owner-inquiries/format";
@@ -69,7 +69,7 @@ function DetailBody({
   );
 
   return (
-    <main className={`${auth.page} ${styles.ownerDetail}`}>
+    <main className={`${auth.page} ${styles.ownerDetail} ${styles.receipt}`}>
       <header className={styles.detailHeader}>
         <Link
           href={back}
@@ -82,20 +82,16 @@ function DetailBody({
                 : "접수함으로 돌아가기"
           }
         >
-          ‹
+          <Chevron back />
         </Link>
-        <h1 className={auth.headerTitle}>접수 상세</h1>
-        {result?.ok ? (
-          <Link
-            href={`/owner/inquiries/${inquiryId}/chat`}
-            className={`${styles.headerAction} ${styles.headerActionOutlined}`}
-          >
-            {!result.data.closed &&
-            result.data.reservation?.status === "CONFIRMED"
-              ? "고객 채팅"
-              : "대화"}
-          </Link>
-        ) : null}
+        <h1 className={auth.headerTitle}>
+          {result?.ok ? `접수 #${result.data.id}` : "접수 상세"}
+        </h1>
+        {result?.ok && (
+          <span className={styles.cardTime}>
+            {formatReceivedAt(result.data.receivedAt, loadedAt)} 접수
+          </span>
+        )}
       </header>
 
       {result === null ? (
@@ -118,224 +114,401 @@ function DetailContent({
   inquiry: InquiryDetail;
   now: number;
 }) {
-  const { product, intake } = splitSummary(inquiry.summary);
-  const group = groupOf(inquiry);
-  const photoById = new Map(inquiry.photos.map((p) => [p.id, p]));
-  const address = inquiry.visitAddress ?? inquiry.reservation?.address;
-  const addressField = intake.find(
-    (f) =>
-      inquiry.summaryUpdatedAt !== null &&
-      f.key === "address" &&
-      f.state === "CONFIRMED" &&
-      f.value === address,
-  );
-  const otherFields = intake.filter(
-    (f) => !inquiry.reservation || f !== addressField,
-  );
+  const {
+    reservation: visit,
+    photos,
+    summary,
+    ownerCheckReason: reason,
+  } = inquiry;
+  const safe = isSafety(inquiry);
+  const workDialog = useRef<HTMLDialogElement>(null);
+  const safetyDialog = useRef<HTMLDialogElement>(null);
+  const work = inquiry.workCategory && workCategories[inquiry.workCategory];
+  const book = canBookFromInquiry(inquiry)
+    ? `/owner/schedule?add=visit&inquiryId=${encodeURIComponent(inquiry.id)}`
+    : undefined;
+  const visitLink = visit?.id != null ? `/owner/visits/${visit.id}` : undefined;
+  const workLink = book ?? visitLink;
+  const timeLink =
+    !inquiry.closed &&
+    visit?.status === "CONFIRMED" &&
+    visit.id != null &&
+    visit.startAt > now &&
+    inquiry.businessId === "live"
+      ? `/owner/schedule?change=${visit.id}`
+      : book;
+  const chat = `/owner/inquiries/${inquiry.id}/chat`;
+  const schedule = reason === "SCHEDULE_CHANGE" || !!visit?.changeRequest;
+  const title = safe
+    ? "안전 확인 요청"
+    : schedule
+      ? "방문 시간 변경 요청"
+      : inquiry.title;
+  const note = inquiry.closed
+    ? "종료된 문의예요."
+    : safe || schedule
+      ? inquiry.title
+      : reason === "AI_HANDOFF"
+        ? "덕구가 확인을 요청했어요."
+        : reason === "CUSTOMER_REQUEST"
+          ? "고객이 직접 상담을 요청했어요."
+          : inquiry.note || (reason && OWNER_CHECK_REASON_LABEL[reason]);
+  const photoById = new Map(photos.map((p) => [p.id, p]));
+  const field = (key: SummaryField["key"]) =>
+    summary.find((f) => f.key === key);
+  const reading = (key: SummaryField["key"], label: string) => {
+    const item = field(key);
+    return item ? (
+      <SummaryRow field={item} label={label} photoById={photoById} />
+    ) : (
+      <Datum label={label} />
+    );
+  };
+  const symptom = field("symptom");
+  const showSummary =
+    symptom &&
+    (symptom.conflict ||
+      symptom.history?.length ||
+      symptom.reason ||
+      (symptom.value !== title &&
+        symptom.value !== inquiry.customerDescription));
+  const address = inquiry.visitAddress ?? visit?.address;
+  const status = visit?.changeRequest
+    ? "시간 변경 요청"
+    : visit?.status === "REQUESTED"
+      ? "예약 요청"
+      : visit?.status === "CANCELED"
+        ? "예약 취소"
+        : visit?.status === "COMPLETED"
+          ? "작업 완료"
+          : visit?.status === "CONFIRMED" || inquiry.status === "RESERVED"
+            ? "예약 확정"
+            : inquiry.closed
+              ? "문의 종료"
+              : inquiry.status === "COMPLETED"
+                ? "처리 완료"
+                : null;
+  const safetyText = safe ? "안전 신호 감지" : "감지된 신호 없음";
+  const showSafety = () => safetyDialog.current?.showModal();
 
   return (
     <>
-      <section className={styles.detailTitle}>
-        <div className={styles.cardTop}>
-          <h2 className={styles.detailName}>
-            {inquiry.customerLabel} · {inquiry.title}
-          </h2>
-          <span
-            className={`${styles.badge} ${group === "OWNER_CHECK" ? styles.badgeAttention : group === "RESERVED" ? styles.badgeSuccess : ""}`}
-          >
-            {STATUS_LABEL[group]}
-          </span>
-        </div>
-        <p className={styles.cardTime}>
-          {formatReceivedAt(inquiry.receivedAt, now)} 접수
-          {inquiry.closed
-            ? " · 문의 종료"
-            : inquiry.handler === "OWNER" && group !== "OWNER_HANDLING"
-              ? " · 직접 응대 중"
-              : null}
-          {inquiry.summaryUpdatedAt !== null && (
-            <> · 덕구 정리 {formatClock(inquiry.summaryUpdatedAt)}</>
+      <aside className={styles.checkCard} aria-label="문의 요약">
+        <div className={styles.checkCopy}>
+          <strong className={styles.checkCardTitle}>{title}</strong>
+          {note && note !== title && (
+            <span className={styles.checkCardNote}>{note}</span>
           )}
-        </p>
+        </div>
+        {!safe &&
+        !schedule &&
+        (reason === "AI_HANDOFF" ||
+          reason === "REQUIRED_INFO_MISSING" ||
+          inquiry.status === "AI_INTAKE") ? (
+          <span className={styles.portrait}>
+            <Image
+              src="/owner/common/deokgu-avatar.png"
+              width={108}
+              height={135}
+              alt=""
+            />
+          </span>
+        ) : (
+          <InquiryIcon inquiry={inquiry} />
+        )}
+      </aside>
+      <section className={styles.receiptBlock}>
+        <h2>증상 및 작업</h2>
+        {inquiry.summaryUpdatedAt === null && (
+          <p className={auth.info} role="status">
+            접수 요약을 만들지 못했어요. 대화와 사진은 그대로 볼 수 있어요.
+          </p>
+        )}
+        <dl className={styles.fieldList}>
+          {inquiry.customerDescription && (
+            <Datum label="고객 증상">“{inquiry.customerDescription}”</Datum>
+          )}
+          {(!inquiry.customerDescription || showSummary) &&
+            reading(
+              "symptom",
+              inquiry.customerDescription ? "증상 요약" : "고객 증상",
+            )}
+          <Datum label="작업 유형" href={workLink}>
+            {work || (
+              <>
+                미정{" "}
+                {!inquiry.closed && (
+                  <span className={`${styles.badge} ${styles.badgeAttention}`}>
+                    확인 필요
+                  </span>
+                )}
+              </>
+            )}
+          </Datum>
+          <Datum label="안전 확인">
+            <button
+              type="button"
+              onClick={showSafety}
+              className={safe ? styles.critical : undefined}
+            >
+              {safetyText}
+              <Chevron />
+            </button>
+          </Datum>
+        </dl>
+      </section>
+      <section className={styles.receiptBlock}>
+        <h2>
+          사진 및 기기 정보
+          <Link
+            className={styles.headerAction}
+            aria-label="접수 정보 수정"
+            href={`/owner/inquiries/${inquiry.id}/edit`}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4" />
+            </svg>{" "}
+            수정
+          </Link>
+        </h2>
+        <div className={styles.readings}>
+          <section className={styles.photoGallery} aria-label="고객 사진">
+            {photos.length ? (
+              photos.map((photo) => (
+                <OwnerPhoto key={`${photo.id}:${photo.url}`} photo={photo} />
+              ))
+            ) : (
+              <span className={styles.photoThumb}>사진 없음</span>
+            )}
+          </section>
+          <dl className={styles.fieldList}>
+            {reading("manufacturer", "제조사")}
+            {reading("controllerModel", "조절기 모델")}
+            {reading("errorCode", "오류코드")}
+          </dl>
+        </div>
+        {field("model") || field("boilerType") || field("expectedCause") ? (
+          <dl className={styles.fieldList}>
+            {reading("model", "본체 모델")}
+            {reading("boilerType", "종류")}
+            {field("expectedCause") && reading("expectedCause", "예상 원인")}
+          </dl>
+        ) : (
+          <p className={styles.cardNote}>보일러 본체 정보 없음</p>
+        )}
       </section>
 
-      {inquiry.status === "OWNER_CHECK" && inquiry.ownerCheckReason ? (
-        <p className={auth.notice} role="status">
-          <strong>{OWNER_CHECK_REASON_LABEL[inquiry.ownerCheckReason]}</strong>{" "}
-          {inquiry.note}
-        </p>
-      ) : null}
-
-      {inquiry.summaryUpdatedAt === null ? (
-        <p className={auth.info} role="status">
-          접수 요약을 만들지 못했어요. 대화와 사진은 그대로 볼 수 있어요.
-        </p>
-      ) : (
-        <>
-          {product.length > 0 ? (
-            <section className={styles.infoCard}>
-              <div className={styles.cardTop}>
-                <h3 className={styles.infoCardTitle}>제품 정보</h3>
-                {!inquiry.photos.length && (
-                  <span className={styles.cardTime}>사진 없음</span>
-                )}
-              </div>
-              <FieldList fields={product} photoById={photoById} />
-            </section>
-          ) : null}
-
-          {otherFields.length > 0 ? (
-            <section className={styles.infoCard}>
-              <h3 className={styles.infoCardTitle}>접수 정보</h3>
-              <FieldList fields={otherFields} photoById={photoById} />
-            </section>
-          ) : null}
-        </>
-      )}
-
-      {inquiry.photos.length > 0 ? (
-        <section className={styles.customerPhotos} aria-label="고객 사진">
-          <h3 className={styles.infoCardTitle}>고객 사진</h3>
-          <div className={styles.photoGallery}>
-            {inquiry.photos.map((photo) => (
-              <OwnerPhoto key={`${photo.id}:${photo.url}`} photo={photo} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {inquiry.customerDescription && (
-        <section className={styles.quoteBlock}>
-          <h3 className={styles.quoteLabel}>고객 설명</h3>
-          <p className={styles.quote}>“{inquiry.customerDescription}”</p>
-        </section>
-      )}
-
-      {inquiry.visitAddress && !inquiry.reservation && !addressField && (
-        <section className={styles.infoCard}>
-          <h3 className={styles.infoCardTitle}>방문 주소</h3>
-          <p className={styles.fieldValue}>{inquiry.visitAddress}</p>
-        </section>
-      )}
-
-      {inquiry.reservation ? (
-        <section className={styles.infoCard}>
-          <h3 className={styles.infoCardTitle}>방문 예약</h3>
-          <dl className={styles.fieldList}>
-            <div className={styles.field}>
-              <dt className={styles.fieldLabel}>
-                {inquiry.reservation.changeRequest
-                  ? "현재 예약"
-                  : inquiry.reservation.status === "REQUESTED"
-                    ? "요청 시간"
-                    : "방문 시간"}
-              </dt>
-              <dd className={styles.fieldValue}>
-                {formatVisitRange(
-                  inquiry.reservation.startAt,
-                  inquiry.reservation.endAt,
-                  now,
-                )}
-              </dd>
-            </div>
-            {inquiry.reservation.changeRequest ? (
-              <div className={styles.field}>
-                <dt className={styles.fieldLabel}>고객 요청</dt>
-                <dd className={`${styles.fieldValue} ${styles.unconfirmed}`}>
-                  {inquiry.reservation.changeRequest.requestedLabel}
-                </dd>
-              </div>
-            ) : null}
-            {addressField ? (
-              <SummaryRow field={addressField} photoById={photoById} />
-            ) : (
-              <div className={styles.field}>
-                <dt className={styles.fieldLabel}>주소</dt>
-                <dd className={styles.fieldValue}>{address}</dd>
-              </div>
-            )}
-          </dl>
-          {(inquiry.reservation.changeRequest ||
-            (inquiry.reservation.status &&
-              inquiry.reservation.status !== "CONFIRMED") ||
-            group !== "RESERVED") && (
-            <p className={auth.hint}>
-              {inquiry.reservation.changeRequest
-                ? "변경 시간이 확정되기 전까지 기존 예약은 유지돼요."
-                : inquiry.reservation.status === "COMPLETED"
-                  ? "작업을 완료했어요."
-                  : inquiry.reservation.status === "CANCELED"
-                    ? "취소된 예약이에요."
-                    : inquiry.reservation.status === "REQUESTED"
-                      ? "예약 확정 전이에요."
-                      : "예약은 확정됐어요."}
-            </p>
-          )}
-          {inquiry.reservation.id != null && (
-            <Link
-              className={styles.checkCardAction}
-              href={`/owner/visits/${inquiry.reservation.id}`}
+      <section className={styles.receiptBlock}>
+        <h2>
+          고객 및 방문 정보
+          {status && (
+            <span
+              className={`${styles.badge} ${status === "예약 확정" ? styles.badgeSuccess : ""}`}
             >
-              예약 확인
-            </Link>
+              {status}
+            </span>
           )}
-        </section>
-      ) : null}
-      <div className={auth.stickyAction}>
-        {canBookFromInquiry(inquiry) && (
-          <Link
-            href={`/owner/schedule?add=visit&inquiryId=${encodeURIComponent(inquiry.id)}`}
-            className={`${auth.button} ${auth.primary} ${auth.full} ${styles.plainLink} ${styles.bookAction}`}
-          >
-            이 문의로 예약 잡기
+        </h2>
+        <dl className={styles.fieldList}>
+          <Datum label="고객명">{inquiry.customerLabel}</Datum>
+          <Datum label="연락처">{inquiry.maskedPhone}</Datum>
+          {address && address !== field("address")?.value && (
+            <Datum label="방문 주소">{address}</Datum>
+          )}
+          {(!address || field("address")) &&
+            reading(
+              "address",
+              address && address !== field("address")?.value
+                ? "접수 주소"
+                : "방문 주소",
+            )}
+          {visit && (
+            <Datum
+              label={visit.status === "REQUESTED" ? "요청 시간" : "방문 시간"}
+              href={timeLink}
+            >
+              {formatVisitRange(visit.startAt, visit.endAt, now)}
+            </Datum>
+          )}
+          {visit?.changeRequest ? (
+            <Datum label="고객 요청">
+              {visit.changeRequest.requestedLabel}
+            </Datum>
+          ) : !visit && inquiry.requestedTime ? (
+            <Datum label="희망 시간">{inquiry.requestedTime}</Datum>
+          ) : (
+            (field("preferredTime") || !visit) &&
+            reading("preferredTime", "희망 시간")
+          )}
+        </dl>
+        {visit?.changeRequest && (
+          <p className={auth.hint}>
+            변경 시간이 확정되기 전까지 기존 예약은 유지돼요.
+          </p>
+        )}
+        {visitLink && (
+          <Link className={styles.checkCardAction} href={visitLink}>
+            예약 확인 <Chevron />
           </Link>
         )}
-        <Link
-          href={`/owner/inquiries/${inquiry.id}/edit`}
-          className={`${auth.button} ${canBookFromInquiry(inquiry) ? auth.secondary : auth.primary} ${auth.full} ${styles.plainLink}`}
+        {book && (
+          <Link href={book} className={styles.checkCardAction}>
+            이 문의로 예약 잡기 <Chevron />
+          </Link>
+        )}
+      </section>
+      <nav className={styles.tools} aria-label="접수 처리">
+        <Tool
+          href={workLink}
+          onClick={() => workDialog.current?.showModal()}
+          className={
+            !work && !inquiry.closed && !safe ? styles.emphasis : undefined
+          }
         >
-          접수 정보 수정
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5h3a1 1 0 0 1 1 1v15H5V5h4M9 3h6v4H9zM9 14l2 2 4-5" />
+          </svg>
+          작업 확인
+        </Tool>
+        <Tool
+          href={timeLink}
+          onClick={() => workDialog.current?.showModal()}
+          className={schedule ? styles.emphasis : undefined}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="3" />
+            <path d="M7 3v4m10-4v4M3 10h18M8 15h8" />
+          </svg>
+          시간 변경
+        </Tool>
+        <Link href={chat}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 19 3 22l1-6a8 8 0 0 1 7-13h2a8 8 0 0 1 0 16zM8 11h.1m3.9 0h.1m3.9 0h.1" />
+          </svg>
+          {inquiry.closed ? "대화 기록" : "직접 상담"}
         </Link>
-      </div>
+        <button
+          type="button"
+          onClick={showSafety}
+          className={safe ? styles.critical : undefined}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM12 8v5m0 3v.1" />
+          </svg>
+          안전 확인
+        </button>
+      </nav>
+      <dialog
+        ref={workDialog}
+        className={styles.safetyDialog}
+        aria-labelledby="work-title"
+      >
+        <h2 id="work-title">작업 및 방문 시간</h2>
+        <p>작업 유형 · {work || "미정"}</p>
+        <p>
+          방문 시간 ·{" "}
+          {visit
+            ? formatVisitRange(visit.startAt, visit.endAt, now)
+            : inquiry.requestedTime || "미정"}
+        </p>
+        <p>
+          {inquiry.closed || inquiry.status === "COMPLETED"
+            ? "종료된 문의는 예약을 변경할 수 없어요."
+            : visit && visit.status !== "CANCELED"
+              ? "아직 방문하지 않은 확정 예약만 시간 변경을 제안할 수 있어요."
+              : inquiry.businessId !== "live"
+                ? "예시 문의에서는 예약을 변경할 수 없어요."
+                : "덕구가 접수 중이에요. 직접 상담을 시작한 뒤 작업 유형과 방문 시간을 정할 수 있어요."}
+        </p>
+        <form method="dialog">
+          <button className={`${auth.button} ${auth.secondary} ${auth.full}`}>
+            닫기
+          </button>
+        </form>
+      </dialog>
+      <dialog
+        ref={safetyDialog}
+        className={styles.safetyDialog}
+        aria-labelledby="safety-title"
+      >
+        <h2 id="safety-title">안전 확인</h2>
+        <strong className={safe ? styles.critical : undefined}>
+          {safetyText}
+        </strong>
+        {inquiry.note && <p>{inquiry.note}</p>}
+        {inquiry.customerDescription && (
+          <p>고객 증상 · {inquiry.customerDescription}</p>
+        )}
+        {safe && !inquiry.closed && (
+          <Link className={styles.checkCardAction} href={chat}>
+            고객에게 확인하기 <Chevron />
+          </Link>
+        )}
+        <form method="dialog">
+          <button className={`${auth.button} ${auth.secondary} ${auth.full}`}>
+            닫기
+          </button>
+        </form>
+      </dialog>
     </>
   );
 }
 
-/** 항목 목록. 단순 미확인 항목은 '아직 못 받은 정보' 한 줄로 묶습니다. */
-function FieldList({
-  fields,
-  photoById,
+function Tool({
+  href,
+  onClick,
+  children,
+  className,
 }: {
-  fields: SummaryField[];
-  photoById: Map<string, InquiryPhoto>;
+  href?: string;
+  onClick: () => void;
+  children: React.ReactNode;
+  className?: string;
 }) {
-  const { rows, missing } = groupMissing(fields);
-  const oneReason = missing.reasons.length === 1;
+  return href ? (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <button type="button" className={className} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+function Datum({
+  label,
+  href,
+  children,
+}: {
+  label: string;
+  href?: string;
+  children?: React.ReactNode;
+}) {
   return (
-    <dl className={styles.fieldList}>
-      {rows.map((f) => (
-        <SummaryRow key={f.key} field={f} photoById={photoById} />
-      ))}
-      {missing.labels.length > 0 ? (
-        <div className={styles.missingField}>
-          <dt className={styles.fieldLabel}>아직 못 받은 정보</dt>
-          <dd className={styles.missingList}>{missing.labels.join(" · ")}</dd>
-          {missing.reasons.map(({ reason, labels }) => (
-            <dd key={reason} className={styles.fieldNote}>
-              {oneReason ? reason : `${labels.join("·")}: ${reason}`}
-            </dd>
-          ))}
-        </div>
-      ) : null}
-    </dl>
+    <div className={styles.field}>
+      <dt className={styles.fieldLabel}>{label}</dt>
+      <dd className={styles.fieldValue}>
+        {href ? (
+          <Link href={href}>
+            {children}
+            <Chevron />
+          </Link>
+        ) : (
+          children || <span className={styles.unconfirmed}>미확인</span>
+        )}
+      </dd>
+    </div>
   );
 }
 
 function SummaryRow({
   field,
+  label,
   photoById,
 }: {
   field: SummaryField;
+  label: string;
   photoById: Map<string, InquiryPhoto>;
 }) {
   const unconfirmed = field.state === "UNCONFIRMED" || field.value === null;
@@ -345,7 +518,7 @@ function SummaryRow({
   return (
     <div className={styles.field}>
       <dt className={styles.fieldLabel}>
-        {field.label}
+        {label}
         {!field.conflict &&
           !interpretation &&
           !field.evidence &&
