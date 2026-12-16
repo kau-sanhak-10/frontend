@@ -805,6 +805,10 @@ try {
   await direct.waitFor();
   await click("내 예약");
   await seen("14:00");
+  await click("접수 내용 확인·수정");
+  await page.getByRole("button", { name: "추가·수정" }).waitFor();
+  await click("내 예약");
+  await seen("14:00");
   adjustedSlot = null; // 아래부터는 별도의 주소 변경·만료 시나리오
   ownerHandling = false;
   await open();

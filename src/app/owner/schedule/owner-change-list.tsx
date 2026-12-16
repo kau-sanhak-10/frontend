@@ -38,6 +38,14 @@ type Change = {
   expiresAt: string | null;
 };
 
+export function getOwnerChanges(token: string, signal?: AbortSignal) {
+  return ownerScheduleRequest<{ changes: Change[] }>(
+    token,
+    `change-requests?status=${Object.keys(labels).join(",")}`,
+    { signal },
+  );
+}
+
 function when(value: string | null) {
   const time = Date.parse(value ?? "");
   return Number.isFinite(time)
@@ -56,10 +64,7 @@ export function OwnerChangeList({
 }) {
   const load = useCallback(async (): Promise<LoadResult<Change[]>> => {
     try {
-      const { changes } = await ownerScheduleRequest<{ changes: Change[] }>(
-        token,
-        `change-requests?status=${Object.keys(labels).join(",")}`,
-      );
+      const { changes } = await getOwnerChanges(token);
       if (
         !Array.isArray(changes) ||
         changes.some(

@@ -627,7 +627,7 @@
   gap: 16px;
   scrollbar-color: #c9cacc #fff;
 }
-.chatFeed .handling:has(.composer) {
+.chatFeed .handling:has(.composer):not(:has([aria-expanded="true"])) {
   position: sticky;
   bottom: 0;
   background: #fff;

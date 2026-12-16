@@ -100,6 +100,7 @@ export function HandlingPanel({
     kind: "idle",
   });
   const [confirmingClose, setConfirmingClose] = useState(false);
+  const [managing, setManaging] = useState(false);
   const actions = handlingActionsOf(inquiry);
   const booked = !inquiry.closed && inquiry.reservation?.status === "CONFIRMED";
   const knownBlockers = resumeBlockersOf(inquiry);
@@ -146,7 +147,9 @@ export function HandlingPanel({
       message:
         action === "TAKE_OVER"
           ? "직접 응대를 시작했어요. 덕구의 자동 답변과 자동 예약을 멈췄어요."
-          : "덕구에게 다시 맡겼어요. 덕구가 고객에게 전환을 안내하고 이어서 접수해요.",
+          : booked
+            ? "직접 응대를 마쳤어요. 방문 예약은 그대로 유지돼요."
+            : "덕구에게 다시 맡겼어요. 덕구가 고객에게 전환을 안내하고 이어서 접수해요.",
     });
     await refresh();
   }
@@ -196,7 +199,21 @@ export function HandlingPanel({
         </div>
       ) : null}
 
-      {!booked && (actions.canResume || actions.canClose) ? (
+      {booked && (
+        <button
+          type="button"
+          className={`${styles.headerAction} ${styles.headerActionOutlined}`}
+          aria-expanded={managing}
+          disabled={working}
+          onClick={() => {
+            setManaging(!managing);
+            setConfirmingClose(false);
+          }}
+        >
+          응대 관리
+        </button>
+      )}
+      {(!booked || managing) && (actions.canResume || actions.canClose) ? (
         <div className={styles.handlingBlock}>
           {actions.canResume ? (
             <>
@@ -218,7 +235,9 @@ export function HandlingPanel({
               >
                 {working && switchState.action === "RESUME"
                   ? WORKING_LABEL.RESUME
-                  : "덕구에게 다시 맡기기"}
+                  : booked
+                    ? "직접 응대 마치기"
+                    : "덕구에게 다시 맡기기"}
               </button>
             </>
           ) : null}
@@ -341,9 +360,15 @@ function ReplyComposer({
     if (!res.ok) {
       update(item.clientMsgId, {
         status: "FAILED",
-        error: SEND_FAILED[res.code] ?? "연결을 확인하고 다시 보내 주세요.",
+        error:
+          (inquiry.handler !== "OWNER" ? "직접 응대로 전환됐어요. " : "") +
+          (SEND_FAILED[res.code] ?? "연결을 확인하고 다시 보내 주세요."),
       });
-      if (res.code === "NOT_OWNER_MODE" || res.code === "CLOSED") {
+      if (
+        inquiry.handler !== "OWNER" ||
+        res.code === "NOT_OWNER_MODE" ||
+        res.code === "CLOSED"
+      ) {
         await refresh();
       }
       return;

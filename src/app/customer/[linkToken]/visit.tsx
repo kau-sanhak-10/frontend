@@ -256,6 +256,7 @@ export default function CustomerVisit({
         token={inquiryToken}
         businessName={business.name}
         onBack={closeReservation}
+        onReview={reviewInquiry}
         onConsultation={() => onBack(draft)}
         onChange={setDetail}
         onBusy={setManageBusy}
@@ -366,6 +367,10 @@ export default function CustomerVisit({
 
   function closeReservation() {
     if (initialReservationId) return onBack(draft);
+    reviewInquiry();
+  }
+
+  function reviewInquiry() {
     setManageId(null);
     setDetail(null);
     setManageError("");

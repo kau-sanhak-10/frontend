@@ -35,6 +35,11 @@ type FormDataFromServer = {
   booking?: BookingPrefill | null;
 };
 type Confirmation = "outside" | "block-conflict";
+export type Proposal = {
+  changeId: number;
+  startAt: number;
+  addressChange: boolean;
+};
 
 export function LiveScheduleForm({
   token,
@@ -58,7 +63,7 @@ export function LiveScheduleForm({
   inquiryId?: number;
   date: string;
   open: (mode: "visit" | "block") => void;
-  onSaved: (date: string, message: string) => void;
+  onSaved: (date: string, message: string, proposal?: Proposal) => void;
   onPending: (pending: boolean) => void;
   onError: (error: unknown) => void;
 }) {
@@ -209,7 +214,7 @@ export function LiveScheduleForm({
   async function mutate(
     path: string,
     method: "POST" | "PUT" | "DELETE",
-    body: object | undefined,
+    body: Record<string, unknown> | undefined,
     nextDate: string,
     success: string,
     key?: string,
@@ -220,8 +225,23 @@ export function LiveScheduleForm({
     onPending(true);
     setMessage("");
     try {
-      await ownerScheduleRequest(token, path, { method, body, key });
-      onSaved(nextDate, success);
+      const result = await ownerScheduleRequest<{ changeId: number }>(
+        token,
+        path,
+        { method, body, key },
+      );
+      onSaved(
+        nextDate,
+        success,
+        typeof body?.proposedStartAt === "string" &&
+          Number.isSafeInteger(result?.changeId)
+          ? {
+              changeId: result.changeId,
+              startAt: Date.parse(body.proposedStartAt),
+              addressChange: body.applyAddressChange === true,
+            }
+          : undefined,
+      );
     } catch (error) {
       onError(error);
       const unknown =

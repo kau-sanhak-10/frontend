@@ -42,8 +42,8 @@ import {
 import { emptyVisitInfo, validateVisitInfo } from "@/lib/customer-intake";
 import { createClientId } from "@/lib/customer-consultation";
 import { MINUTE, checkSchedule } from "@/lib/owner-inquiries/schedule";
-import { LiveScheduleForm } from "./live-schedule-form";
-import { OwnerChangeList } from "./owner-change-list";
+import { LiveScheduleForm, type Proposal } from "./live-schedule-form";
+import { getOwnerChanges, OwnerChangeList } from "./owner-change-list";
 
 type Mode =
   "visit" | "block" | "detail" | "change" | "cancel" | "correct" | "requests";
@@ -182,51 +182,70 @@ function Schedule({ source }: { source: InquirySource }) {
       : { mode: "visit" };
   });
   const [feedback, setFeedback] = useState("");
-  const [pendingProposal, setPendingProposal] = useState<{
-    id: number;
-    date: string;
-  }>();
+  const [pending, setPending] = useState<
+    (Proposal & {
+      id: number;
+      date: string;
+    })[]
+  >([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousMode = useRef<Mode | null>(null);
   const mode = view?.mode ?? null;
-  // 방금 보낸 제안만 추적한다. 원래 일정은 수락 후 서버가 돌려준 시간으로만 바꾼다.
+  // 같은 변경 건도 다른 기기에서 다시 제안할 수 있으므로 시간과 주소 반영 여부까지 대조한다.
   useEffect(() => {
-    if (!pendingProposal || !token || mode) return;
+    if (!pending.length || !token || mode) return;
     const controller = new AbortController();
     let checking = false;
     const check = async () => {
       if (document.hidden || checking || controller.signal.aborted) return;
       checking = true;
       try {
-        const current = await ownerScheduleRequest<ScheduleDetail>(
-          token,
-          `reservations/${pendingProposal.id}`,
-          {
-            signal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(5000),
-            ]),
-          },
+        const signal = AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(5000),
+        ]);
+        const { changes } = await getOwnerChanges(token, signal);
+        if (signal.aborted || !Array.isArray(changes)) return;
+        const byId = new Map(
+          changes.map((change) => [change.changeId, change]),
         );
+        const waiting = pending.filter((p) => {
+          const change = byId.get(p.changeId);
+          return change?.status === "PROPOSED" || change?.status === "ACCEPTED";
+        });
+        if (waiting.length === pending.length) return;
+        const applied = pending.find((p) => {
+          const change = byId.get(p.changeId);
+          return (
+            p.date === date &&
+            change?.status === "APPLIED" &&
+            change.reservationId === p.id &&
+            Date.parse(change.proposedStartAt ?? "") === p.startAt &&
+            change.addressChangeApplied === p.addressChange
+          );
+        });
+        const current =
+          applied &&
+          (await ownerScheduleRequest<ScheduleDetail>(
+            token,
+            `reservations/${applied.id}`,
+            { signal },
+          ));
+        if (signal.aborted) return;
+        setPending(waiting);
+        setFeedback("");
         if (
-          controller.signal.aborted ||
-          current.reservationId !== pendingProposal.id ||
-          current.activeChange?.status === "PROPOSED" ||
-          !Number.isFinite(Date.parse(current.startAt))
-        )
-          return;
-        setPendingProposal(undefined);
-        const updatedDate = keyOf(Date.parse(current.startAt));
-        if (
+          applied &&
+          current?.reservationId === applied.id &&
           current.status === "CONFIRMED" &&
-          date === pendingProposal.date &&
-          updatedDate !== date
+          Date.parse(current.startAt) === applied.startAt
         ) {
+          const updatedDate = keyOf(applied.startAt);
           select(updatedDate);
           setWeek(weekStart(updatedDate));
           setFeedback("새 방문 시간이 확정됐어요.");
           if (weekStart(updatedDate) !== first) return;
-        } else setFeedback("");
+        }
         void reload();
       } catch (error) {
         if (!controller.signal.aborted) handleError(error);
@@ -241,7 +260,7 @@ function Schedule({ source }: { source: InquirySource }) {
       window.clearInterval(timer);
       window.removeEventListener("focus", check);
     };
-  }, [pendingProposal, token, mode, reload, handleError, date, first]);
+  }, [pending, token, mode, reload, handleError, date, first]);
   useEffect(() => {
     if (mode || previousMode.current) heading.current?.focus();
     previousMode.current = mode;
@@ -325,10 +344,14 @@ function Schedule({ source }: { source: InquirySource }) {
     setView(null);
   }
 
-  function savedLive(savedDate: string, message: string) {
+  function savedLive(savedDate: string, message: string, proposal?: Proposal) {
     if (view?.mode === "change") {
       const id = view.item?.serverId ?? view.changeReservationId;
-      if (id) setPendingProposal({ id, date: savedDate });
+      if (id && proposal)
+        setPending((items) => [
+          { ...proposal, id, date: savedDate },
+          ...items.filter((p) => p.id !== id),
+        ]);
       if (view.changeReservationId) router.replace("/owner/schedule");
     }
     setFeedback(message);

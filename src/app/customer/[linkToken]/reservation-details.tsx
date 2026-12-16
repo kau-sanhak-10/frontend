@@ -86,6 +86,7 @@ export default function ReservationDetails({
   onBack,
   businessName,
   onConsultation,
+  onReview,
   ownerMessage,
   proposalTime,
 }: {
@@ -98,6 +99,7 @@ export default function ReservationDetails({
   onBack?: () => void;
   businessName?: string;
   onConsultation?: () => void;
+  onReview?: () => void;
   ownerMessage?: string;
   proposalTime?: string;
 }) {
@@ -622,6 +624,11 @@ export default function ReservationDetails({
             {proposalTime} 변경 제안 확인
           </button>
         )}
+      {!mode && onReview && detail.status === "CONFIRMED" && (
+        <button className={ui.secondary} disabled={busy} onClick={onReview}>
+          접수 내용 확인·수정
+        </button>
+      )}
       {!mode &&
         onConsultation &&
         (canceled || detail.status === "CONFIRMED") && (

@@ -81,6 +81,7 @@ try {
   const sent = [];
   let takeovers = 0;
   let failFirst = true;
+  let failedMessageId;
   let failRead = false;
   let detailReads = 0;
   let photoReads = 0;
@@ -201,6 +202,11 @@ try {
       request.method() === "POST"
     ) {
       assert.equal(handlerMode, "OWNER");
+      if (!failedMessageId) {
+        failedMessageId = request.postDataJSON().clientMsgId;
+        return reply(null, 503);
+      }
+      assert.equal(request.postDataJSON().clientMsgId, failedMessageId);
       const message = {
         messageId: 3,
         sender: "OWNER",
@@ -338,9 +344,18 @@ try {
   const composer = page.getByLabel("고객에게 보낼 답장");
   await composer.fill("화요일 오후 2시에 방문드려도 괜찮을까요?");
   assert.equal(takeovers, 0);
+  const manage = page.getByRole("button", { name: "응대 관리" });
+  await manage.click();
+  await page.getByRole("button", { name: "문의 종료" }).waitFor();
+  await manage.click();
   await page.getByRole("button", { name: "보내기", exact: true }).click();
   await page.getByText(/전송 실패/).waitFor();
   assert.equal(sent.length, 0);
+  await page.getByRole("button", { name: "다시 보내기" }).click();
+  await page.getByText(/직접 응대로 전환됐어요/).waitFor();
+  await manage.click();
+  await page.getByRole("button", { name: "직접 응대 마치기" }).waitFor();
+  await manage.click();
   await page.getByRole("button", { name: "다시 보내기" }).click();
   await page
     .getByRole("list", { name: "대화 내용" })
