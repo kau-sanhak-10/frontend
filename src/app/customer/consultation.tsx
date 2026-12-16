@@ -170,7 +170,7 @@ export default function CustomerConsultation({
   }, [view]);
   useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
-  }, [view, messages.length, thinking]);
+  }, [view, messages.length, thinking, handler]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
