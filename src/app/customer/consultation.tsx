@@ -1,13 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import {
   createClientId,
   consultationError,
   fieldSources,
   fieldText,
+  ownerHandoffIndex,
   validatePhoto,
   type CustomerMessage,
   type IntakeField,
@@ -169,7 +170,7 @@ export default function CustomerConsultation({
   }, [view]);
   useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
-  }, [view, messages.length, thinking]);
+  }, [view, messages.length, thinking, handler]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -365,6 +366,7 @@ export default function CustomerConsultation({
         ? "사장님 확인 대기"
         : "덕구와 상담";
   const hasOwnerMessages = messages.some((message) => message.role === "OWNER");
+  const handoffAfter = ownerHandoffIndex(messages, handler);
   return (
     <main ref={shell} className={`${base.shell} ${styles.shell}`}>
       <header className={base.header}>
@@ -585,54 +587,73 @@ export default function CustomerConsultation({
                   (id) => !previews.some((photo) => photo.id === id),
                 ).length;
                 return (
-                  <div
-                    key={message.id}
-                    className={
-                      message.role === "CUSTOMER"
-                        ? styles.customer
-                        : styles.assistant
-                    }
-                  >
-                    <span
-                      className={showSender ? styles.sender : styles.srOnly}
+                  <Fragment key={message.id}>
+                    <div
+                      className={
+                        message.role === "CUSTOMER"
+                          ? styles.customer
+                          : styles.assistant
+                      }
                     >
-                      {message.role === "CUSTOMER"
-                        ? "고객"
-                        : message.role === "OWNER"
-                          ? "사장님"
-                          : message.role === "SYSTEM"
-                            ? "안내"
-                            : "덕구"}
-                    </span>
-                    {message.content && (
-                      <p className={styles.bubble}>{message.content}</p>
-                    )}
-                    {unknownPhotos > 0 && (
-                      <div className={styles.sentPhoto}>
-                        <div className={styles.photoCaption}>
-                          <strong>사진 {unknownPhotos}장</strong>
-                          <span>전송 완료</span>
+                      <span
+                        className={showSender ? styles.sender : styles.srOnly}
+                      >
+                        {message.role === "CUSTOMER"
+                          ? "고객"
+                          : message.role === "OWNER"
+                            ? "사장님"
+                            : message.role === "SYSTEM"
+                              ? "안내"
+                              : "덕구"}
+                      </span>
+                      {message.content && (
+                        <p className={styles.bubble}>{message.content}</p>
+                      )}
+                      {unknownPhotos > 0 && (
+                        <div className={styles.sentPhoto}>
+                          <div className={styles.photoCaption}>
+                            <strong>사진 {unknownPhotos}장</strong>
+                            <span>전송 완료</span>
+                          </div>
                         </div>
+                      )}
+                      {previews.map((photo) => (
+                        <figure key={photo.id} className={styles.sentPhoto}>
+                          {/* eslint-disable-next-line @next/next/no-img-element -- 사용자 사진·짧은 유효기간 URL은 최적화 캐시에 저장하지 않는다. */}
+                          <img
+                            src={photo.url}
+                            alt={`보낸 사진: ${photo.name}`}
+                            width={86}
+                            height={72}
+                            referrerPolicy="no-referrer"
+                            onError={() => onPhotoUnavailable?.(photo.id)}
+                          />
+                          <figcaption className={styles.photoCaption}>
+                            <strong>사진 1장</strong>
+                            <span>전송 완료</span>
+                          </figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                    {index === handoffAfter && (
+                      <div role="note" className={styles.handoffDivider}>
+                        <span className={styles.handoffLine} aria-hidden="true">
+                          <Image
+                            src="/owner/common/shop-active.svg"
+                            width={16}
+                            height={16}
+                            alt=""
+                          />
+                        </span>
+                        <strong>덕구 상담이 끝났어요</strong>
+                        <span>
+                          {handler === "OWNER"
+                            ? "이제 사장님이 직접 답변해요."
+                            : "이제 사장님이 직접 답변해요. 조금만 기다려 주세요."}
+                        </span>
                       </div>
                     )}
-                    {previews.map((photo) => (
-                      <figure key={photo.id} className={styles.sentPhoto}>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- 사용자 사진·짧은 유효기간 URL은 최적화 캐시에 저장하지 않는다. */}
-                        <img
-                          src={photo.url}
-                          alt={`보낸 사진: ${photo.name}`}
-                          width={86}
-                          height={72}
-                          referrerPolicy="no-referrer"
-                          onError={() => onPhotoUnavailable?.(photo.id)}
-                        />
-                        <figcaption className={styles.photoCaption}>
-                          <strong>사진 1장</strong>
-                          <span>전송 완료</span>
-                        </figcaption>
-                      </figure>
-                    ))}
-                  </div>
+                  </Fragment>
                 );
               })}
             </div>

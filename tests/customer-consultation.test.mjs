@@ -5,6 +5,7 @@ import {
   validatePhoto,
   fieldText,
   consultationError,
+  ownerHandoffIndex,
 } from "../src/lib/customer-consultation.ts";
 import {
   createCustomerInquiry,
@@ -25,6 +26,20 @@ import {
   customerTestLinkMode,
   saveCustomerDemoVisit,
 } from "../src/lib/customer-visit-demo.ts";
+
+test("덕구에서 사장님 응대로 넘어간 자리는 마지막 덕구 답장 뒤다", () => {
+  const messages = [
+    { role: "AI" },
+    { role: "CUSTOMER" },
+    { role: "AI" },
+    { role: "CUSTOMER" },
+    { role: "CUSTOMER" },
+  ];
+  assert.equal(ownerHandoffIndex(messages, "WAITING"), 2);
+  assert.equal(ownerHandoffIndex([...messages, { role: "OWNER" }], "OWNER"), 2);
+  assert.equal(ownerHandoffIndex(messages, "AI"), -1);
+  assert.equal(ownerHandoffIndex([{ role: "CUSTOMER" }], "WAITING"), -1);
+});
 
 test("방문 시연은 지정된 테스트 링크와 개발 서버에서만 열린다", () => {
   const link = "demo".padEnd(43, "0");

@@ -30,6 +30,16 @@ export type CustomerMessage = {
   photos?: { id: number; url: string; name: string }[];
 };
 
+// 덕구 응대가 사장님 응대로 넘어간 자리 - 마지막 덕구 답장 바로 뒤에 구분선을 그린다.
+// 덕구가 답하는 중이거나 덕구 답장이 없으면 -1
+export function ownerHandoffIndex(
+  messages: Pick<CustomerMessage, "role">[],
+  handler: "AI" | "OWNER" | "WAITING",
+): number {
+  if (handler === "AI") return -1;
+  return messages.findLastIndex((message) => message.role === "AI");
+}
+
 export type SendCustomerInput = {
   clientMsgId: string;
   content: string;
