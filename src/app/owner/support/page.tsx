@@ -1,5 +1,6 @@
 import Link from "next/link";
 import auth from "../_components/owner-auth.module.css";
+import { Chevron } from "../_components/inquiry-icon";
 import styles from "../_components/owner-inquiries.module.css";
 
 export const metadata = { title: "운영팀 문의 | 일로" };
@@ -12,7 +13,7 @@ export default function OwnerSupport() {
           aria-label="뒤로 가기"
           className={auth.backLink}
         >
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={auth.headerTitle}>운영팀 문의</h1>
       </header>

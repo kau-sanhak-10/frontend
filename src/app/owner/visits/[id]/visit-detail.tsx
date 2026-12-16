@@ -8,6 +8,7 @@ import { OwnerGate } from "../../_components/owner-gate";
 import { StatusPanel } from "../../_components/status-panel";
 import { useLoad } from "../../_components/use-load";
 import auth from "../../_components/owner-auth.module.css";
+import { Chevron } from "../../_components/inquiry-icon";
 import styles from "../../_components/owner-inquiries.module.css";
 import work from "../../_components/owner-work.module.css";
 import { DetailSkeleton } from "../../inquiries/[id]/detail-states";
@@ -55,7 +56,7 @@ export function VisitDetailView({ visitId }: { visitId: string }) {
         <main className={auth.page}>
           <header className={styles.detailHeader}>
             <Link href={back} className={auth.backLink} aria-label={label}>
-              ‹
+              <Chevron back />
             </Link>
             <h1 className={auth.headerTitle}>방문 작업</h1>
           </header>

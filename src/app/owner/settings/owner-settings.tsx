@@ -28,6 +28,7 @@ import { OwnerGate } from "../_components/owner-gate";
 import { StatusPanel } from "../_components/status-panel";
 import { useLoad } from "../_components/use-load";
 import common from "../_components/owner-auth.module.css";
+import { Chevron } from "../_components/inquiry-icon";
 import SettingsForm from "./settings-form";
 
 export default function OwnerSettings() {
@@ -61,7 +62,7 @@ function SettingsStatus({
           className={common.backLink}
           aria-label="업체 운영으로"
         >
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={common.headerTitle}>업체 설정</h1>
       </header>

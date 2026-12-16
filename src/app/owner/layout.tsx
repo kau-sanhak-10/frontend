@@ -19,7 +19,7 @@ export default function OwnerLayout({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <>
+    <div className={styles.owner}>
       {showNotice && (
         <div className={styles.previewNotice}>
           <span role="status">
@@ -43,6 +43,6 @@ export default function OwnerLayout({ children }: { children: ReactNode }) {
         </div>
       )}
       {children}
-    </>
+    </div>
   );
 }

@@ -100,10 +100,11 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
+.appBar:has(.inboxTitle) {
+  gap: 8px;
+}
 .appBar .inboxTitle {
-  font-weight: 600;
   flex: 1;
-  line-height: 1.4;
 }
 .inboxTabs {
   display: grid;
@@ -133,6 +134,7 @@
 }
 .inboxGroup h2 {
   font-size: 0.9375rem;
+  font-weight: 600;
   color: #59616d;
   margin: 0;
 }
@@ -420,11 +422,8 @@
   fill: #fff1da;
 }
 .ownerDetail {
-  gap: 16px;
-  word-break: keep-all;
-  line-height: 1.5;
+  gap: 20px;
   padding-bottom: 0;
-  overflow-wrap: anywhere;
 }
 .ownerDetail .infoCard {
   padding: 12px;
@@ -435,13 +434,9 @@
 }
 
 .ownerDetail .detailHeader {
-  min-height: 56px;
-  margin: -24px -20px 0;
+  margin-inline: -20px;
   padding: 0 20px;
   border-bottom: 1px solid var(--border);
-}
-.ownerDetail h1 {
-  font-size: 1.25rem;
 }
 .ownerDetail .fieldList {
   min-width: 0;
@@ -501,32 +496,12 @@
 
 .ownerDetail.receipt {
   --edge: 20px;
-  --text: #202631;
-  --sub: #515c6b;
-  --border: #e5e9ee;
-  --warm: #fff1db;
   gap: 0;
   padding: 0;
-  font:
-    500 1rem/1.45 "Pretendard Variable",
-    Pretendard,
-    "Noto Sans KR",
-    "Apple SD Gothic Neo",
-    "Malgun Gothic",
-    sans-serif;
-  letter-spacing: -0.026em;
   font-variant-numeric: tabular-nums;
 }
 .receipt .detailHeader {
   margin: 0;
-  padding: 0 var(--edge);
-  min-height: 59px;
-  gap: 4px;
-}
-.receipt h1 {
-  font-size: 1.3125rem;
-  font-weight: 760;
-  letter-spacing: -0.035em;
 }
 .receipt .detailHeader .cardTime {
   margin-left: auto;
@@ -535,26 +510,16 @@
 }
 .receipt .checkCard {
   margin: 16px var(--edge) 2px;
-  background: #f2f4f7;
-  grid-template-columns: minmax(0, 1fr) 64px;
-  padding: 14px 16px;
-  gap: 12px;
 }
 .receipt .checkCopy {
   padding: 0;
 }
 .receipt .checkCardTitle {
-  font-size: 1.3125rem;
   display: block;
   overflow: visible;
-  font-weight: 730;
 }
 .receipt .checkCardNote {
   display: block;
-  margin-top: 4px;
-  font-weight: 500;
-  color: var(--sub);
-  font-size: 0.9375rem;
 }
 .receipt .checkCard > :last-child {
   margin: 0;
@@ -573,9 +538,9 @@
   gap: 8px;
   margin: 0;
   min-height: 44px;
-  font-size: 1.125rem;
-  letter-spacing: -0.033em;
-  font-weight: 750;
+  font-size: var(--section-size);
+  letter-spacing: -0.035em;
+  font-weight: 600;
 }
 .checkCard + .receiptBlock h2 {
   min-height: 34px;
@@ -594,7 +559,7 @@
 }
 .receiptBlock h2 span {
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .confirmed {
   color: #097455;
@@ -645,14 +610,14 @@
 .quote {
   font-size: 1.0625rem;
   line-height: 1.45;
-  font-weight: 640;
+  font-weight: 600;
 }
 .missing {
   color: #a64800;
   background: var(--warm);
   border-radius: 7px;
   font-size: 0.8125rem;
-  font-weight: 670;
+  font-weight: 600;
   gap: 2px;
   padding: 4px 6px;
   justify-self: end;
@@ -745,7 +710,7 @@
   color: #384253;
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.025em;
   padding: 5px 0;
   cursor: pointer;
@@ -834,7 +799,8 @@
   cursor: pointer;
 }
 .panel h2 {
-  font-size: 1.3125rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
   margin: 0;
 }
 .panelBody {
@@ -874,7 +840,7 @@
   padding: 14px 4px;
   border-bottom: 1px solid var(--border);
   font-size: 1.0625rem;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 .workChoice small {
@@ -905,7 +871,7 @@
   border-radius: 12px;
   background: #f2f4f7;
   font: inherit;
-  font-weight: 650;
+  font-weight: 600;
   min-height: 52px;
   cursor: pointer;
   display: grid;
@@ -947,10 +913,6 @@
   margin-top: 18px;
 }
 @media (max-width: 370px) {
-  .ownerDetail.receipt {
-    --edge: 14px;
-    font-size: 0.9375rem;
-  }
   .datum {
     grid-template-columns: 65px minmax(0, 1fr);
   }
@@ -971,10 +933,6 @@
   .reading > span:first-child,
   .tools > * {
     font-size: 0.8125rem;
-  }
-  .receipt .checkCard {
-    grid-template-columns: minmax(0, 1fr) 50px;
-    gap: 8px;
   }
   .missing {
     padding-inline: 4px;
@@ -1122,7 +1080,8 @@
 /* 고객과 대화 (B04) */
 /* 고객과 대화: 고객 화면의 덕구 소개 줄과 같은 모양 (누가 응대 중인지) */
 .ownerDetail.chatPage {
-  height: 100dvh;
+  /* 상단 안내가 여러 줄이어도 대화 목록만 스크롤한다. */
+  flex-basis: 0;
   padding: 0;
   gap: 0;
 }
@@ -1256,6 +1215,8 @@
 }
 
 .bubble {
+  font-size: 0.9375rem;
+  font-weight: 400;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 0;
@@ -1396,15 +1357,14 @@
 }
 .takeOver {
   flex: 1;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 16px;
   border: 0;
-  border-radius: 22px;
-  background: #ff9200;
-  color: #241400;
+  border-radius: 11px;
+  background: var(--primary);
+  color: var(--text);
   font: inherit;
-  font-size: 1rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 .takeOver:disabled {
@@ -1487,8 +1447,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 56px;
-  margin: -24px -20px 0;
+  margin-inline: -20px;
   padding: 0 20px;
   border-bottom: 1px solid #e4e4e4;
 }
@@ -1513,22 +1472,11 @@
 
 /* ── 홈 (B01 · 오늘) ── */
 .homePage.withTabBar {
-  --text: #202832;
-  --sub: #596474;
-  --primary: #ff940a;
-  font-family:
-    Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic",
-    sans-serif;
-  font-weight: 500;
-  line-height: 1.45;
-  letter-spacing: -0.02em;
   gap: 20px;
 }
 .homePage .appBar {
-  padding-block: 7px;
   border: 0;
   margin-bottom: -10px;
-  min-height: 58px;
 }
 .homePage .appBar img,
 .homePage .iconButton {
@@ -1555,7 +1503,7 @@
   letter-spacing: normal;
   text-align: center;
 }
-.bizName {
+.homePage .bizName {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1682,7 +1630,7 @@
 }
 .checkHeader h2 {
   margin: 0;
-  font-size: 1.1875rem;
+  font-size: var(--section-size);
   font-weight: 600;
   line-height: 1.45;
   letter-spacing: -0.035em;
@@ -1726,7 +1674,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 1.3125rem;
+  font-size: var(--hero-size);
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.35;
@@ -1851,12 +1799,6 @@
     grid-template-columns: minmax(0, 1fr) 56px;
     column-gap: 5px;
     padding: 14px;
-  }
-  .checkCardTitle {
-    font-size: 1.1875rem;
-  }
-  .checkHeader h2 {
-    font-size: 1.125rem;
   }
   .checkCardNote,
   .checkHeader a {
@@ -1989,7 +1931,7 @@
   .homePage .appBar {
     gap: 8px;
   }
-  .bizName {
+  .homePage .bizName {
     padding-left: 8px;
   }
 }

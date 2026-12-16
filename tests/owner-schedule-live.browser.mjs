@@ -32,6 +32,17 @@ try {
   };
   let visit;
   let otherVisit;
+  let earlierVisits = [];
+  const visits = () => [visit, otherVisit, ...earlierVisits].filter(Boolean);
+  const inquiry = {
+    inquiryId: 14,
+    status: "OWNER_CHECK",
+    ownerCheckReason: "CUSTOMER_REQUEST",
+    handlerMode: "OWNER",
+    safetyFlag: false,
+    symptom: "온수 문의",
+    createdAt: now.toISOString(),
+  };
   let otherChange;
   let block;
   let version = 1;
@@ -98,7 +109,7 @@ try {
             {
               date: "2026-11-26",
               blocks: block ? [block] : [],
-              visits: [visit, otherVisit].filter(Boolean),
+              visits: visits(),
             },
           ],
         });
@@ -194,16 +205,20 @@ try {
             },
           ],
         });
+      case "GET /api/v1/owner/home":
+        return reply({ todayVisits: visits() });
+      case "GET /api/v1/owner/notifications":
+        return reply({ content: [], isLast: true });
+      case "GET /api/v1/owner/inquiries":
+        return reply({ content: [inquiry], isLast: true });
       case "GET /api/v1/owner/inquiries/14":
         return reply({
-          inquiryId: 14,
-          status: "BOOKED",
-          handlerMode: "OWNER",
-          safetyFlag: false,
+          ...inquiry,
+          status: otherVisit ? "BOOKED" : inquiry.status,
+          ownerCheckReason: otherVisit ? null : inquiry.ownerCheckReason,
           version: 1,
           photos: [],
           fields: [],
-          createdAt: now.toISOString(),
           reservation: otherVisit,
         });
       case "GET /api/v1/owner/inquiries/14/messages":
@@ -324,6 +339,47 @@ try {
   await heading("방문 작업").waitFor();
   await page.getByRole("link", { name: "일정으로 돌아가기" }).click();
   await page.waitForURL("**/owner/schedule?date=2026-11-26");
+  // 기준 시각은 서울 09:00. 막 끝난 예약과 확정 전 요청도 목록에는 남긴다.
+  earlierVisits = [
+    {
+      ...visit,
+      reservationId: 21,
+      startAt: "2026-11-26T08:00:00+09:00",
+      endAt: "2026-11-26T09:00:00+09:00",
+    },
+    {
+      ...visit,
+      reservationId: 22,
+      status: "REQUESTED",
+      startAt: "2026-11-26T10:00:00+09:00",
+      endAt: "2026-11-26T11:00:00+09:00",
+    },
+  ];
+  await page.reload();
+  await page.getByText("남은 방문 1건").waitFor();
+  assert.equal(await savedVisit.count(), 3);
+  await savedVisit
+    .filter({ hasText: "14:00" })
+    .getByText("다음 방문")
+    .waitFor();
+  await page.goto(base + "/owner");
+  await page.getByRole("link", { name: "남은 1곳" }).waitFor();
+  assert.equal(await page.locator('a[href^="/owner/visits/"]').count(), 3);
+  assert.equal(
+    await page.getByRole("link", { name: /다음 방문/ }).getAttribute("href"),
+    "/owner/visits/11?from=home",
+  );
+  await page.getByRole("link", { name: "전체 보기" }).click();
+  await page
+    .getByRole("tab", { name: "확인 필요 1", selected: true })
+    .waitFor();
+  await page.getByRole("link", { name: /온수 문의/ }).click();
+  await button("시간 변경").click();
+  await page.getByRole("link", { name: "이 문의로 예약 잡기" }).click();
+  await button("접수 상세로 돌아가기").waitFor();
+  await button("취소").click();
+  await heading("접수 #14").waitFor();
+  earlierVisits = [];
   otherVisit = {
     ...visit,
     reservationId: 12,
