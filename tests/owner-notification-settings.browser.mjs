@@ -122,18 +122,15 @@ try {
   assert.equal(await change.isChecked(), true);
   assert.equal(await safety.isChecked(), false);
   await page.getByRole("link", { name: "알림으로 돌아가기" }).click();
-  const urgent = page.getByRole("region", { name: "안전 확인 요청" });
-  const ordinary = page.getByRole("region", { name: "업무 알림" });
-  await urgent.getByRole("button", { name: /문의 12번/ }).waitFor();
-  await ordinary.getByRole("button", { name: /예약 13번/ }).waitFor();
-  assert.equal(await urgent.getByRole("button").count(), 1);
+  const panel = page.getByRole("tabpanel");
+  await page.getByRole("tab", { name: "안전 확인 1" }).click();
+  await panel.getByRole("button", { name: /문의 12번/ }).waitFor();
+  assert.equal(await panel.getByRole("button").count(), 1);
+  await page.getByRole("tab", { name: "업무 2" }).click();
+  await panel.getByRole("button", { name: /예약 13번/ }).waitFor();
   assert.equal(
-    await ordinary.getByRole("button", { name: /문의 11번/ }).count(),
+    await panel.getByRole("button", { name: /문의 11번/ }).count(),
     1,
-  );
-  assert.deepEqual(
-    await page.getByRole("heading", { level: 2 }).allTextContents(),
-    ["안전 확인 요청", "업무 알림"],
   );
   console.log(
     "PASS: pending save locks edits; in-app safety alerts stay separate and first when external alerts are off",

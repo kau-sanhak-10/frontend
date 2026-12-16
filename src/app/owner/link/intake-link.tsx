@@ -1,6 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { DetailHeader, Icon, Row } from "../business/controls";
+import ui from "../settings/settings.module.css";
+import s from "../business/business.module.css";
+import ProfilePhoto from "../business/profile-photo";
 import { useCallback, useState } from "react";
 import { OwnerGate } from "../_components/owner-gate";
 import { StatusPanel } from "../_components/status-panel";
@@ -20,10 +23,10 @@ import {
 import type { IntakeLink } from "@/lib/owner-inquiries/types";
 
 /** 우리 업체 문의 링크 (피그마 B16). QR은 10/30 회의에서 제외했습니다. */
-export function IntakeLinkScreen() {
+export function IntakeLinkScreen({ business }: { business: boolean }) {
   return (
     <OwnerGate screenName="문의 링크">
-      {({ source }) => <IntakeLinkBody source={source} />}
+      {({ source }) => <IntakeLinkBody source={source} business={business} />}
     </OwnerGate>
   );
 }
@@ -35,39 +38,25 @@ const OUTCOME_MESSAGE: Record<ShareOutcome, string | null> = {
   FAILED: "복사하지 못했어요. 주소를 길게 눌러 직접 복사해 주세요.",
 };
 
-function IntakeLinkBody({ source }: { source: InquirySource }) {
+function IntakeLinkBody({
+  source,
+  business,
+}: {
+  source: InquirySource;
+  business: boolean;
+}) {
   return (
-    <main className={auth.page}>
-      <header className={auth.header}>
-        <Link
-          href="/owner"
-          className={auth.backLink}
-          aria-label="홈으로 돌아가기"
-        >
-          ‹
-        </Link>
-        <h1 className={auth.headerTitle}>우리 업체 문의 링크</h1>
-      </header>
-
+    <main className={`${auth.page} ${s.page} ${ui.page}`}>
+      <DetailHeader
+        title="고객 문의 링크"
+        href={business ? "/owner/business" : "/owner"}
+        backLabel={business ? "업체 운영으로" : "홈으로 돌아가기"}
+      />
       <IntakeLinkContent source={source} />
     </main>
   );
 }
-
-type LinkActions = (props: {
-  link: ReadyIntakeLink;
-  copy: () => void;
-  share: () => void;
-  message: string | null;
-}) => React.ReactNode;
-
-export function IntakeLinkContent({
-  source,
-  actions,
-}: {
-  source: InquirySource;
-  actions?: LinkActions;
-}) {
+function IntakeLinkContent({ source }: { source: InquirySource }) {
   const fetcher = useCallback(() => loadIntakeLink(source), [source]);
   const { result, reload } = useLoad(fetcher);
   return result === null ? (
@@ -99,18 +88,20 @@ export function IntakeLinkContent({
       }
     />
   ) : (
-    <ReadyLink link={result.data} actions={actions} />
+    <ReadyLink
+      link={result.data}
+      token={source.kind === "live" ? source.token : null}
+    />
   );
 }
-
 type ReadyIntakeLink = Extract<IntakeLink, { status: "READY" }>;
 
 function ReadyLink({
   link,
-  actions,
+  token,
 }: {
   link: ReadyIntakeLink;
-  actions?: LinkActions;
+  token: string | null;
 }) {
   const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
 
@@ -123,80 +114,38 @@ function ReadyLink({
   }
 
   const message = outcome ? OUTCOME_MESSAGE[outcome] : null;
-  if (actions && !link.isExample)
-    return actions({
-      link,
-      message,
-      copy: () => onCopy(link.url),
-      share: () => onShare(link.url, link.businessName),
-    });
 
   return (
-    <>
-      <section className={styles.infoCard} aria-label="문의 링크">
-        <h2 className={styles.infoCardTitle}>{link.businessName}</h2>
-        <p className={styles.cardNote}>
-          고객은 이 링크에서 앱 설치 없이 사진과 설명을 남길 수 있어요.
-        </p>
-        <p className={styles.linkUrl}>{link.url}</p>
-      </section>
-
-      {link.isExample ? (
-        <p className={auth.info}>
-          예시 링크예요. 실제 문의 링크가 발급되면 복사·공유·고객 접수 화면
-          열기를 사용할 수 있어요.
-        </p>
-      ) : null}
-
-      <div className={styles.buttonRow}>
-        <button
-          type="button"
-          className={`${auth.button} ${auth.secondary}`}
-          onClick={() => void onCopy(link.url)}
-          disabled={link.isExample}
-        >
-          링크 복사
-        </button>
-        <button
-          type="button"
-          className={`${auth.button} ${auth.primary}`}
-          onClick={() => void onShare(link.url, link.businessName)}
-          disabled={link.isExample}
-        >
-          링크 공유
-        </button>
-      </div>
-
-      <p
-        className={`${styles.toast} ${outcome === "FAILED" ? styles.toastError : ""}`}
-        role="status"
-      >
-        {message}
-      </p>
-
-      {link.isExample ? (
-        <button
-          type="button"
-          className={`${auth.button} ${auth.secondary} ${auth.full}`}
-          disabled
-        >
-          고객 접수 화면 열기
-        </button>
-      ) : (
-        <a
-          href={link.url}
-          target="_blank"
-          rel="noreferrer"
-          className={`${auth.button} ${auth.secondary} ${auth.full} ${styles.plainLink}`}
-        >
-          고객 접수 화면 열기
-        </a>
+    <div className={ui.linkBox}>
+      <ProfilePhoto mode="view" token={token} />
+      <h2>{link.businessName}</h2>
+      <p>고객이 사진과 증상을 남길 수 있는 접수 링크예요.</p>
+      <p className={ui.url}>{link.url}</p>
+      {link.isExample && (
+        <p>예시 링크예요. 실제 문의 링크가 발급되면 사용할 수 있어요.</p>
       )}
-      {!link.isExample ? (
-        <p className={auth.hint}>
-          실제 접수 화면이에요. 여기서 대화하면 접수함에 문의가 생겨요.
-        </p>
-      ) : null}
-    </>
+      <button
+        className={ui.primary}
+        type="button"
+        disabled={link.isExample}
+        onClick={() => void onCopy(link.url)}
+      >
+        <Icon name="copy" />
+        링크 복사
+      </button>
+      <button
+        className={ui.secondary}
+        type="button"
+        disabled={link.isExample}
+        onClick={() => void onShare(link.url, link.businessName)}
+      >
+        <Icon name="send" />
+        링크 공유
+      </button>
+      <p role="status">{message}</p>
+      {!link.isExample && (
+        <Row icon="outside" name="고객 접수 화면 열기" href={link.url} />
+      )}
+    </div>
   );
 }
