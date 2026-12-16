@@ -275,7 +275,7 @@ export default function CustomerBooking({
       requestedDate < kstDate() ||
       requestedDate > lastRequestDate(Date.now()) ||
       !requestedPeriod ||
-      (requestOnly && !verified)
+      !verified
     )
       return;
     const key = (preferenceKey.current ??= createClientId());
@@ -460,7 +460,7 @@ export default function CustomerBooking({
                 </p>
               </div>
             </div>
-            {requestOnly && !verified && renderVerification && (
+            {!verified && renderVerification && (
               <div className={styles.group}>
                 <h3>휴대전화 인증</h3>
                 <p className={base.hint}>
@@ -795,7 +795,7 @@ export default function CustomerBooking({
               requestedDate < kstDate(new Date(now)) ||
               requestedDate > lastRequestDate(now) ||
               !requestedPeriod ||
-              (requestOnly && !verified)
+              !verified
             }
             onClick={requestVisitTime}
           >
