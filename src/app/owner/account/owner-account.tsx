@@ -4,11 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { StatusPanel } from "../_components/status-panel";
+import { DetailHeader, Row } from "../business/controls";
+import ProfilePhoto from "../business/profile-photo";
+import s from "../business/business.module.css";
+import ui from "../settings/settings.module.css";
 import { InstallGuide } from "../_components/install-guide";
 import { useLoad } from "../_components/use-load";
 import styles from "../_components/owner-auth.module.css";
 import { ApiError } from "@/lib/api";
-import { getOwnerMe, logoutOwner, type OwnerMe } from "@/lib/owner-auth/api";
+import {
+  getOwnerMe,
+  logoutOwner,
+  saveOwnerName,
+  type OwnerMe,
+} from "@/lib/owner-auth/api";
 import { unsubscribeBeforeLogout } from "@/lib/owner-work/push";
 import { formatPhone, maskPhone } from "@/lib/owner-auth/phone";
 import {
@@ -61,7 +70,12 @@ export function OwnerAccount() {
   }
 
   if (session.session.accessToken)
-    return <LiveAccount token={session.session.accessToken} />;
+    return (
+      <LiveAccount
+        key={session.session.accessToken}
+        token={session.session.accessToken}
+      />
+    );
 
   return (
     <AccountDetails
@@ -112,81 +126,139 @@ function LiveAccount({ token }: { token: string }) {
     }
   }
 
+  const [saved, setSaved] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  const owner = result?.ok ? result.data : null;
+  const original = saved ?? owner?.ownerName ?? "";
+  const name = draft ?? original;
+  async function save() {
+    if (busy || !owner || !name.trim()) return;
+    setError("");
+    setBusy(true);
+    setSuccess(false);
+    try {
+      const updated = await saveOwnerName(
+        token,
+        name,
+        AbortSignal.timeout(8000),
+      );
+      if (updated.ownerId !== owner.ownerId || !updated.ownerName)
+        throw new Error();
+      setSaved(updated.ownerName);
+      setDraft(null);
+      setSuccess(true);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) expire();
+      else setError("이름을 저장하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
-        <Link
-          href="/owner/business"
-          className={styles.backLink}
-          aria-label="뒤로 가기"
-        >
-          ‹
-        </Link>
-        <h1 className={styles.headerTitle}>내 계정</h1>
-      </header>
+    <main className={`${styles.page} ${s.page} ${ui.page}`}>
+      <DetailHeader
+        href="/owner/business"
+        title="내 계정"
+        backLabel="뒤로 가기"
+      />
       {!result ? (
         <p role="status">계정 정보를 불러오고 있어요…</p>
-      ) : result.ok ? (
-        <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>{result.data.businessName}</h2>
-          {result.data.ownerName && <span>{result.data.ownerName}</span>}
-          <span className={styles.description}>
-            로그인 번호 {maskPhone(result.data.phone)}
-          </span>
-        </section>
+      ) : owner ? (
+        <>
+          <div className={ui.identity}>
+            <ProfilePhoto token={token} expire={expire} mode="view" />
+            <div>
+              <h2>{owner.businessName}</h2>
+              <p className={ui.hint}>사장님 계정</p>
+            </div>
+          </div>
+          <label className={styles.field}>
+            <span className={styles.label}>이름</span>
+            <input
+              className={styles.input}
+              autoComplete="name"
+              disabled={busy}
+              maxLength={50}
+              value={name}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setError("");
+                setSuccess(false);
+              }}
+            />
+          </label>
+          <Link className={ui.phone} href="/owner/account/phone-change">
+            로그인 번호 변경 요청<span>{maskPhone(owner.phone)}</span>
+          </Link>
+        </>
       ) : (
         <StatusPanel
           title="계정 정보를 불러오지 못했어요."
           body="잠시 후 다시 시도해 주세요."
           tone="error"
         >
-          <button
-            type="button"
-            className={styles.button}
-            onClick={() => void reload()}
-          >
+          <button className={ui.secondary} onClick={() => void reload()}>
             다시 시도
           </button>
         </StatusPanel>
       )}
-      <InstallGuide />
-      <Link
-        href="/owner/account/phone-change"
-        className={`${styles.button} ${styles.quiet} ${styles.full}`}
-      >
-        로그인 번호 변경 요청
-      </Link>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      <Link
-        href="/owner/settings"
-        className={`${styles.button} ${styles.secondary} ${styles.full}`}
-      >
-        업체 설정
-      </Link>
-      <button
-        type="button"
-        className={`${styles.button} ${styles.secondary} ${styles.full}`}
-        disabled={busy}
-        onClick={() => void logout()}
-      >
-        로그아웃
-      </button>
-      {result?.ok && (
-        <OwnerWithdrawal
-          key={result.data.ownerId}
-          token={token}
-          ownerId={result.data.ownerId}
-          phone={result.data.phone}
-          onSuccess={() => {
-            clearSession();
-            router.replace("/owner/login?reason=withdrawn");
+      <div className={ui.divider}>
+        <Row name="업체 운영" icon="business" href="/owner/business" />
+        <div className={styles.installGuide}>
+          <Row
+            name="홈 화면에 추가"
+            icon="install"
+            href="/owner/business/install?from=account"
+          />
+        </div>
+      </div>
+      <div className={`${ui.divider} ${ui.exit}`}>
+        <button type="button" disabled={busy} onClick={() => void logout()}>
+          로그아웃
+        </button>
+        {result?.ok && (
+          <OwnerWithdrawal
+            key={result.data.ownerId}
+            token={token}
+            ownerId={result.data.ownerId}
+            phone={result.data.phone}
+            onSuccess={() => {
+              clearSession();
+              router.replace("/owner/login?reason=withdrawn");
+            }}
+          />
+        )}
+      </div>
+      <footer className={ui.footer}>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+        {success && (
+          <p className={ui.status} role="status">
+            이름을 저장했어요.
+          </p>
+        )}
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (draft === null) return router.replace("/owner/business");
+            setDraft(null);
+            setError("");
+            setSuccess(false);
           }}
-        />
-      )}
+        >
+          취소
+        </button>
+        <button
+          disabled={busy || !name.trim() || name.trim() === original}
+          onClick={() => void save()}
+        >
+          저장
+        </button>
+      </footer>
     </main>
   );
 }

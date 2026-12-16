@@ -1,19 +1,21 @@
 "use client";
 
-import { InstallGuide } from "../../_components/install-guide";
+import { Icon, DetailHeader, Row } from "../../business/controls";
+import ui from "../../settings/settings.module.css";
+import s from "../../business/business.module.css";
 
 // 알림 수신 설정 (B-27)
 // - 이 브라우저가 Web Push를 지원하는지, 권한이 어떤 상태인지 보여 줍니다.
 // - 알림 종류별로 외부 알림을 켜고 끕니다. 중요 알림을 끄면 경고합니다.
 // - 외부 알림을 꺼도 앱 안의 확인 필요 목록과 알림 목록은 그대로 보입니다.
 // - 실제 로그인에서는 이 브라우저를 서버 푸시(BE-14)에 구독·해제합니다. (FE-16)
-import Link from "next/link";
+
 import { useCallback, useEffect, useState } from "react";
 import { OwnerGate } from "../../_components/owner-gate";
 import { StatusPanel } from "../../_components/status-panel";
 import { useLoad } from "../../_components/use-load";
 import auth from "../../_components/owner-auth.module.css";
-import styles from "../../_components/owner-inquiries.module.css";
+
 import work from "../../_components/owner-work.module.css";
 import { DetailSkeleton } from "../../inquiries/[id]/detail-states";
 import {
@@ -45,28 +47,26 @@ const EVENTS: { event: NotificationEvent; hint: string }[] = [
   { event: "CANCEL", hint: "고객이 예약을 취소했을 때" },
 ];
 
-export function NotificationSettings() {
+export function NotificationSettings({ business }: { business: boolean }) {
   return (
     <OwnerGate screenName="알림 설정">
       {({ source }) => (
-        <main className={auth.page}>
-          <header className={styles.detailHeader}>
-            <Link
-              href="/owner/notifications"
-              className={auth.backLink}
-              aria-label="알림으로 돌아가기"
-            >
-              ‹
-            </Link>
-            <h1 className={auth.headerTitle}>알림 설정</h1>
-          </header>
-          <InstallGuide />
+        <main className={`${auth.page} ${s.page} ${ui.page}`}>
+          <DetailHeader
+            title="알림 설정"
+            href={business ? "/owner/business" : "/owner/notifications"}
+            backLabel={business ? "업체 운영으로" : "알림으로 돌아가기"}
+          />
           {source.kind === "live" ? (
             <DevicePush token={source.token} />
           ) : (
             <DevicePermission />
           )}
-          <PrefsSection source={source} />
+          <PrefsSection
+            key={source.kind === "live" ? source.token : source.businessId}
+            source={source}
+            business={business}
+          />
         </main>
       )}
     </OwnerGate>
@@ -254,78 +254,59 @@ function DevicePush({ token }: { token: string }) {
   const canUse = state === "default" || state === "granted";
 
   return (
-    <section className={auth.section} aria-labelledby="device-permission">
-      <h2 id="device-permission" className={auth.sectionTitle}>
-        이 기기 알림
-      </h2>
-      {!canUse ? (
-        <PushStateNotice state={state} />
-      ) : subscribed === null ? (
-        !message && (
-          <p className={auth.info}>이 기기 알림 상태를 확인하는 중이에요…</p>
-        )
-      ) : subscribed ? (
-        <>
-          {registered ? (
-            <p className={work.okBox}>이 기기에서 업무 알림을 받고 있어요.</p>
+    <>
+      <section className={ui.summary} aria-labelledby="device-permission">
+        <Icon name="alarm" />
+        <div>
+          <h2 id="device-permission">이 기기 알림</h2>
+          {!canUse ? (
+            <PushStateNotice state={state} />
+          ) : subscribed === null ? (
+            !message && <p>알림 상태를 확인하고 있어요…</p>
           ) : (
-            <>
-              <p className={auth.info}>
-                이 기기의 구독은 남아 있어요. 알림을 받으려면 서버 등록을 확인해
-                주세요.
-              </p>
-              <button
-                type="button"
-                className={`${auth.button} ${auth.primary} ${auth.full}`}
-                disabled={busy}
-                onClick={() => void turnOn()}
-              >
-                {busy ? "처리 중…" : "이 기기 알림 다시 등록"}
-              </button>
-            </>
+            <p>
+              {subscribed
+                ? registered
+                  ? "이 기기에서 업무 알림을 받아요."
+                  : "기기에 구독이 남아 있어요. 서버에 다시 등록해 주세요."
+                : "이 기기에서는 푸시 알림을 받지 않아요."}
+            </p>
           )}
-          <button
-            type="button"
-            className={`${auth.button} ${auth.secondary} ${auth.full}`}
-            disabled={busy}
-            onClick={() => void turnOff()}
-          >
-            {busy ? "처리 중…" : "이 기기 알림 끄기"}
-          </button>
-        </>
-      ) : (
-        <>
-          <p className={auth.info}>
-            알림을 켜면 새 예약·확인 필요 문의를 이 기기로 바로 알려 드려요.
-          </p>
-          <button
-            type="button"
-            className={`${auth.button} ${auth.primary} ${auth.full}`}
-            disabled={busy}
-            onClick={() => void turnOn()}
-          >
-            {busy ? "켜는 중…" : "이 기기에서 알림 켜기"}
-          </button>
-        </>
-      )}
-      {message ? (
+        </div>
+        {canUse && subscribed !== null && (
+          <div className={ui.device}>
+            {(!subscribed || !registered) && (
+              <button disabled={busy} onClick={() => void turnOn()}>
+                {busy ? "처리 중…" : subscribed ? "다시 등록" : "켜기"}
+              </button>
+            )}
+            {subscribed && (
+              <button disabled={busy} onClick={() => void turnOff()}>
+                끄기
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+      {message && (
         <p
           className={message.tone === "ok" ? work.okBox : work.failBox}
           role={message.tone === "ok" ? "status" : "alert"}
         >
           {message.text}
         </p>
-      ) : null}
-      <p className={auth.hint}>
-        푸시 알림에는 고객 정보를 넣지 않아요. 공용 기기에서는 로그아웃하기 전에
-        이 기기 알림이 꺼졌는지 확인해 주세요.
-      </p>
-    </section>
+      )}
+    </>
   );
 }
-
 /** 알림 종류별 수신 여부 (B-27 ②·③) */
-function PrefsSection({ source }: { source: InquirySource }) {
+function PrefsSection({
+  source,
+  business,
+}: {
+  source: InquirySource;
+  business: boolean;
+}) {
   const fetcher = useCallback(() => loadPrefs(source), [source]);
   const { result, loadedAt, reload } = useLoad(fetcher);
 
@@ -347,13 +328,22 @@ function PrefsSection({ source }: { source: InquirySource }) {
       </StatusPanel>
     );
   }
-  return <PrefsForm key={loadedAt} source={source} initial={result.data} />;
+  return (
+    <PrefsForm
+      key={loadedAt}
+      business={business}
+      source={source}
+      initial={result.data}
+    />
+  );
 }
 
 function PrefsForm({
   source,
   initial,
+  business,
 }: {
+  business: boolean;
   source: InquirySource;
   initial: NotificationPrefs;
 }) {
@@ -380,22 +370,25 @@ function PrefsForm({
   }
 
   return (
-    <section className={auth.section} aria-labelledby="noti-types">
+    <section className={ui.form} aria-labelledby="noti-types">
       <h2 id="noti-types" className={auth.sectionTitle}>
         받을 알림
       </h2>
       <div>
         {EVENTS.map(({ event, hint }) => (
-          <label key={event} className={work.toggleRow}>
-            <span className={work.toggleText}>
-              <span className={styles.cardTitle}>
+          <label key={event} className={ui.line}>
+            <span>
+              <span>
                 {NOTIFICATION_LABEL[event]}
-                {IMPORTANT_EVENTS.includes(event) ? " · 중요" : ""}
+                {IMPORTANT_EVENTS.includes(event) && (
+                  <span className={ui.tag}>중요</span>
+                )}
               </span>
-              <span className={work.toggleHint}>{hint}</span>
+              <small>{hint}</small>
             </span>
             <input
               type="checkbox"
+              className={ui.toggle}
               checked={draft[event]}
               disabled={state === "saving"}
               onChange={(e) => {
@@ -411,32 +404,56 @@ function PrefsForm({
           {warning}
         </p>
       ) : null}
-      <p className={auth.hint}>
-        외부 알림을 꺼도 앱 안의 확인 필요 목록과 알림 목록은 그대로 보여요.
+      <p className={ui.hint}>
+        <Icon name="info" />
+        푸시 알림을 꺼도 앱의 알림 목록은 유지돼요.
       </p>
-      {state === "failed" ? (
-        <p className={work.failBox} role="alert">
-          설정을 저장하지 못했어요. 선택한 내용은 그대로 있어요. 다시 시도해
-          주세요.
-        </p>
-      ) : null}
-      {state === "saved" ? (
-        <p className={work.okBox} role="status">
-          알림 설정을 저장했어요. 다음 알림부터 적용돼요.
-        </p>
-      ) : null}
-      <button
-        type="button"
-        className={`${auth.button} ${auth.primary} ${auth.full}`}
-        disabled={!changed || state === "saving"}
-        onClick={() => void save()}
-      >
-        {state === "saving"
-          ? "저장하는 중…"
-          : state === "failed"
-            ? "다시 저장"
-            : "설정 저장"}
-      </button>
+      <div className={ui.divider}>
+        <Row
+          name="홈 화면에 추가"
+          icon="install"
+          href={
+            business
+              ? "/owner/business/install?from=prefs"
+              : "/owner/business/install?from=notifications"
+          }
+        />
+      </div>
+      <footer className={ui.footer}>
+        {state === "failed" ? (
+          <p className={work.failBox} role="alert">
+            설정을 저장하지 못했어요. 선택한 내용은 그대로 있어요. 다시 시도해
+            주세요.
+          </p>
+        ) : null}
+        {state === "saved" ? (
+          <p className={work.okBox} role="status">
+            알림 설정을 저장했어요. 다음 알림부터 적용돼요.
+          </p>
+        ) : null}
+        <button
+          type="button"
+          disabled={!changed || state === "saving"}
+          onClick={() => {
+            setDraft(saved);
+            setState("idle");
+          }}
+        >
+          취소
+        </button>
+        <button
+          type="button"
+          aria-label={state === "failed" ? "다시 저장" : "설정 저장"}
+          disabled={!changed || state === "saving"}
+          onClick={() => void save()}
+        >
+          {state === "saving"
+            ? "저장하는 중…"
+            : state === "failed"
+              ? "다시 저장"
+              : "저장"}
+        </button>
+      </footer>
     </section>
   );
 }
