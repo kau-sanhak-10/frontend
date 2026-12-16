@@ -12,6 +12,7 @@ import { useLoad } from "./_components/use-load";
 import auth from "./_components/owner-auth.module.css";
 import styles from "./_components/owner-inquiries.module.css";
 import { loadOverview, type InquirySource } from "@/lib/owner-inquiries/source";
+import { unreadCount } from "@/lib/owner-work/rules";
 import {
   groupOf,
   isSafety,
@@ -47,8 +48,7 @@ function OwnerHomeBody({
   const fetcher = useCallback(() => loadOverview(source), [source]);
   const { result, loadedAt, reload } = useLoad(fetcher);
   const { result: notifications } = useNotifications(source);
-  const unread =
-    notifications?.ok && notifications.data.some((n) => n.readAt === null);
+  const unread = notifications?.ok ? unreadCount(notifications.data) : 0;
 
   return (
     <main className={`${auth.page} ${styles.withTabBar} ${styles.homePage}`}>
@@ -67,9 +67,7 @@ function OwnerHomeBody({
         <Link
           href="/owner/notifications"
           className={styles.iconButton}
-          aria-label="알림"
-          data-unread={unread}
-          aria-describedby={unread ? "unread-hint" : undefined}
+          aria-label={unread ? `알림, 안 읽음 ${unread}건` : "알림"}
         >
           <svg
             aria-hidden="true"
@@ -84,9 +82,9 @@ function OwnerHomeBody({
           >
             <path d="M5 10a7 7 0 0 1 14 0c0 2.6.3 3.8 1.5 5.6a1.5 1.5 0 0 1-1.3 2.3H4.8a1.5 1.5 0 0 1-1.3-2.3C4.7 13.8 5 12.6 5 10ZM10 21q2 1.7 4 0" />
           </svg>
-          {unread && (
-            <span id="unread-hint" className={styles.srOnly}>
-              읽지 않은 알림이 있어요
+          {unread > 0 && (
+            <span className={styles.unreadBadge} aria-hidden="true">
+              {unread > 99 ? "99+" : unread}
             </span>
           )}
         </Link>
