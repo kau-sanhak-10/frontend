@@ -45,6 +45,14 @@ type Props = {
     reservationId?: number,
   ) => Promise<BookingResult & { address?: string }>;
   onManage?: (reservationId: number) => void;
+  /**
+   * 사장님 확인 대기처럼 빈 시간을 고를 수 없을 때, 희망 시간 전달만 보여 줍니다.
+   * 빈 시간 목록은 불러오지 않습니다.
+   */
+  requestOnly?: boolean;
+  /** 이 기기에서 이미 전달한 희망 시간. 있으면 전달 완료 화면부터 보여 줍니다. */
+  sentRequest?: { date: string; period: string } | null;
+  onRequestSent?: (request: { date: string; period: string }) => void;
 };
 
 const visitDayLabel = new Intl.DateTimeFormat("ko-KR", {
@@ -120,6 +128,9 @@ export default function CustomerBooking({
   renderVerification,
   onExisting,
   onManage,
+  requestOnly = false,
+  sentRequest = null,
+  onRequestSent,
 }: Props) {
   const [from] = useState(() => kstDate());
   const [now, setNow] = useState(() => Date.now());
@@ -128,9 +139,13 @@ export default function CustomerBooking({
   const [activeDate, setActiveDate] = useState("");
   const [selected, setSelected] = useState<VisitSlot | null>(null);
   const [review, setReview] = useState(false);
-  const [request, setRequest] = useState<"edit" | "sent" | null>(null);
-  const [requestedDate, setRequestedDate] = useState("");
-  const [requestedPeriod, setRequestedPeriod] = useState("");
+  const [request, setRequest] = useState<"edit" | "sent" | null>(
+    sentRequest ? "sent" : requestOnly ? "edit" : null,
+  );
+  const [requestedDate, setRequestedDate] = useState(sentRequest?.date ?? "");
+  const [requestedPeriod, setRequestedPeriod] = useState(
+    sentRequest?.period ?? "",
+  );
   const [requestError, setRequestError] = useState("");
   const preferenceKey = useRef<string | null>(null);
   const [verified, setVerified] = useState(phoneVerified);
@@ -160,6 +175,7 @@ export default function CustomerBooking({
     heading.current?.focus();
   }, [review, confirmed, request, issue?.slot]);
   useEffect(() => {
+    if (requestOnly) return;
     const controller = new AbortController();
     void onLoad(from, controller.signal)
       .then((result) => {
@@ -170,7 +186,7 @@ export default function CustomerBooking({
         if (!controller.signal.aborted) setIssue(bookingIssue(error));
       });
     return () => controller.abort();
-  }, [from, attempt, onLoad]);
+  }, [from, attempt, onLoad, requestOnly]);
 
   function refresh() {
     setAvailable(null);
@@ -267,7 +283,10 @@ export default function CustomerBooking({
           setRequestError(
             "사장님 상담은 요청됐지만 희망 시간 전달 여부를 확인하지 못했어요. 다시 시도하거나 상담에서 시간을 알려주세요.",
           );
-        else setRequest("sent");
+        else {
+          setRequest("sent");
+          onRequestSent?.({ date: requestedDate, period: requestedPeriod });
+        }
       } catch {
         if (!signal.aborted)
           setRequestError(
@@ -296,6 +315,7 @@ export default function CustomerBooking({
   const conflict = issue?.slot;
   function goBack() {
     if (request === "sent") onConsultation();
+    else if (request && requestOnly) onBack();
     else if (request) setRequest(null);
     else if (conflict) refresh();
     else if (review) setReview(false);
