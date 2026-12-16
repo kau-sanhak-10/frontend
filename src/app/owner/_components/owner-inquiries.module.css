@@ -500,18 +500,45 @@
 }
 
 .ownerDetail.receipt {
-  gap: 16px;
-  padding-bottom: 0;
+  --edge: 20px;
+  --text: #202631;
+  --sub: #515c6b;
+  --border: #e5e9ee;
+  --warm: #fff1db;
+  gap: 0;
+  padding: 0;
+  font:
+    500 1rem/1.45 "Pretendard Variable",
+    Pretendard,
+    "Noto Sans KR",
+    "Apple SD Gothic Neo",
+    "Malgun Gothic",
+    sans-serif;
+  letter-spacing: -0.026em;
+  font-variant-numeric: tabular-nums;
+}
+.receipt .detailHeader {
+  margin: 0;
+  padding: 0 var(--edge);
+  min-height: 59px;
+  gap: 4px;
+}
+.receipt h1 {
+  font-size: 1.3125rem;
+  font-weight: 760;
+  letter-spacing: -0.035em;
 }
 .receipt .detailHeader .cardTime {
   margin-left: auto;
-  text-align: right;
+  font-size: 0.875rem;
+  color: #626e7f;
 }
 .receipt .checkCard {
+  margin: 16px var(--edge) 2px;
+  background: #f2f4f7;
   grid-template-columns: minmax(0, 1fr) 64px;
-  padding: 16px;
+  padding: 14px 16px;
   gap: 12px;
-  overflow-wrap: anywhere;
 }
 .receipt .checkCopy {
   padding: 0;
@@ -520,25 +547,23 @@
   font-size: 1.3125rem;
   display: block;
   overflow: visible;
+  font-weight: 730;
 }
 .receipt .checkCardNote {
+  display: block;
+  margin-top: 4px;
+  font-weight: 500;
+  color: var(--sub);
   font-size: 0.9375rem;
 }
 .receipt .checkCard > :last-child {
   margin: 0;
 }
-.receipt .portrait {
-  width: 100%;
-}
 .receiptBlock {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  padding: 10px var(--edge) 12px;
 }
 .receiptBlock + .receiptBlock {
-  margin-inline: -20px;
-  padding: 14px 20px 0;
-  border-top: 8px solid #f3f5f8;
+  border-top: 8px solid #f2f4f7;
 }
 .receiptBlock h2,
 .safetyDialog h2 {
@@ -547,60 +572,91 @@
   align-items: center;
   gap: 8px;
   margin: 0;
+  min-height: 44px;
   font-size: 1.125rem;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.033em;
+  font-weight: 750;
+}
+.checkCard + .receiptBlock h2 {
+  min-height: 34px;
+}
+.receiptBlock .headerAction,
+.confirmed,
+.missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .receiptBlock .headerAction {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-block: -6px;
   color: var(--sub);
-}
-.receiptBlock .field {
-  grid-template-columns: 4.7rem minmax(0, 1fr);
-  align-items: baseline;
-  gap: 2px 10px;
-}
-.receiptBlock .field + .field {
   padding: 0;
+  min-height: 44px;
+}
+.receiptBlock h2 span {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.confirmed {
+  color: #097455;
+}
+.receiptBlock :is(a, button) {
+  scroll-margin-bottom: 100px;
+}
+.datum,
+.reading {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 77px minmax(0, 1fr);
+  gap: 7px;
+  min-height: 38px;
+  width: 100%;
+  padding: 5px 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  background: none;
   border: 0;
+  text-decoration: none;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
 }
-.receiptBlock .fieldLabel {
-  color: #626b77;
-  font-size: 0.9375rem;
+.receiptBlock :is(a, button):is(.datum, .reading) {
+  min-height: 44px;
+  cursor: pointer;
 }
-.receiptBlock .fieldValue {
-  font-size: 1rem;
-  font-weight: 600;
-}
-.receiptBlock .fieldValue :is(a, button) {
+.datum > span:last-child {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  min-height: 44px;
-  margin-block: -6px;
-  width: 100%;
-  background: none;
-  border: 0;
-  font: inherit;
-  text-align: left;
-  padding: 0;
-  cursor: pointer;
-  color: inherit;
-  text-decoration: none;
+  gap: 5px;
+  font-weight: 600;
 }
-.receiptBlock .fieldValue .badge {
-  margin: 0 auto 0 4px;
-}
-.receiptBlock .fieldValue svg {
+.datum > span > svg {
+  color: #626e7f;
   flex: none;
-  color: #69717d;
 }
-.receiptBlock .unconfirmed {
-  color: #a14b00;
+.quiet,
+.reading > span:first-child {
+  color: #626e7f;
   font-size: 0.9375rem;
+  font-weight: 500;
+}
+.quote {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 640;
+}
+.missing {
+  color: #a64800;
+  background: var(--warm);
+  border-radius: 7px;
+  font-size: 0.8125rem;
+  font-weight: 670;
+  gap: 2px;
+  padding: 4px 6px;
+  justify-self: end;
+  white-space: nowrap;
 }
 .readings {
   display: grid;
@@ -608,31 +664,62 @@
   gap: 16px;
   align-items: start;
 }
-.readings .field {
-  grid-template-columns: 4.6rem minmax(0, 1fr);
-  gap: 3px 6px;
+.reading {
+  grid-template-columns: 1fr 1.32fr;
+  gap: 4px;
 }
-.readings .field + .field {
-  border-top: 1px solid #edf0f3;
-  padding-top: 9px;
+.reading b {
+  text-align: right;
 }
-.readings .fieldList {
-  gap: 9px;
+.reading + .reading {
+  border-top: 1px solid var(--border);
 }
-.readings .fieldLabel {
+.reading > span:first-child {
   font-size: 0.875rem;
 }
 .readings .photoGallery {
   gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
 }
 .readings :is(.photoItem, .photoLink, .photoFailure, .photoThumb) {
   width: 100%;
+  scroll-snap-align: start;
 }
 .readings .photoThumb {
-  height: auto;
-  aspect-ratio: 1/1.12;
+  height: 132px;
+  border-radius: 12px;
+  object-position: 50% 39%;
   color: var(--sub);
   background: #f2f4f7;
+}
+.readings .photoLink {
+  position: relative;
+}
+.readings .photoLink > span {
+  position: absolute;
+  bottom: 7px;
+  right: 7px;
+  background: rgb(20 27 36 / 68%);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 0;
+  display: grid;
+  place-items: center;
+}
+.readings .photoLink > span:after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: center/contain no-repeat
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'%3E%3Cpath d='M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6'/%3E%3C/svg%3E");
+}
+.aux {
+  margin: 10px 0 0;
+  font-size: 0.875rem;
+  color: #626e7f;
 }
 .tools {
   position: sticky;
@@ -640,10 +727,10 @@
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-inline: -20px;
   background: #fff;
-  border-top: 1px solid #e5e8ed;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  gap: 4px;
+  padding: 10px 12px calc(13px + env(safe-area-inset-bottom));
 }
 .tools > * {
   display: flex;
@@ -651,7 +738,7 @@
   justify-content: center;
   flex-direction: column;
   gap: 5px;
-  min-height: 60px;
+  min-height: 64px;
   background: none;
   border: 0;
   border-radius: 12px;
@@ -665,6 +752,8 @@
   text-decoration: none;
 }
 .tools svg,
+.missing svg,
+.confirmed svg,
 .receiptBlock .headerAction svg {
   height: 23px;
   width: 23px;
@@ -674,16 +763,17 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.missing svg,
+.confirmed svg,
 .receiptBlock .headerAction svg {
   height: 17px;
   width: 17px;
 }
 .tools .emphasis {
-  color: #a74900;
-  background: var(--warm);
+  color: var(--text);
+  background: var(--primary);
 }
-.receipt .critical,
-.receiptBlock .fieldValue button.critical {
+.receipt .critical {
   color: #b42927;
 }
 .tools .critical {
@@ -692,6 +782,9 @@
 .tools > :is(a, button):is(:active, :hover),
 .quickReplies button:hover {
   background: #edf0f4;
+}
+.tools .emphasis:is(:active, :hover) {
+  background: #f98700;
 }
 .receipt :is(a, button, summary):focus-visible,
 .quickReplies button:focus-visible {
@@ -706,6 +799,128 @@
 }
 .receiptBlock :is(a, button, summary) {
   scroll-margin-bottom: 90px;
+}
+.panel {
+  margin: 0 auto;
+  width: min(100%, 430px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: white;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  overscroll-behavior: contain;
+}
+.panel[open],
+.panelBody {
+  display: flex;
+  flex-direction: column;
+}
+.panel::backdrop {
+  background: rgb(23 30 42 / 27%);
+}
+.panel .detailHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+}
+.panel header button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.panel h2 {
+  font-size: 1.3125rem;
+  margin: 0;
+}
+.panelBody {
+  flex: 1;
+  padding: 16px var(--edge) 0;
+}
+.panelBody h3 {
+  font-size: 1.125rem;
+  margin: 8px 0 0;
+}
+.panelBody p {
+  margin: 8px 0 18px;
+  color: var(--sub);
+}
+.panelBody p[role="alert"] {
+  color: var(--error);
+}
+.panelBody .readings {
+  display: block;
+  margin-bottom: 10px;
+}
+.panelBody .photoThumb {
+  height: 144px;
+  border-radius: 16px;
+}
+.panelBody .answer {
+  background: #f7f8fa;
+  border-radius: 12px;
+  padding: 10px 13px;
+  margin: 6px 0;
+  font-size: 0.9375rem;
+}
+.workChoice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.workChoice small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.875rem;
+  color: #626e7f;
+  font-weight: 500;
+}
+.workChoice input {
+  width: 21px;
+  height: 21px;
+  accent-color: #a64800;
+}
+.panelDock {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  display: flex;
+  gap: 9px;
+  border-top: 1px solid var(--border);
+  margin: auto calc(-1 * var(--edge)) 0;
+  padding: 14px var(--edge) calc(18px + env(safe-area-inset-bottom));
+}
+.panelDock > * {
+  flex: 1;
+  border: 0;
+  border-radius: 12px;
+  background: #f2f4f7;
+  font: inherit;
+  font-weight: 650;
+  min-height: 52px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+.panelDock > :nth-child(2) {
+  flex: 1.7;
+  background: #ff9200;
+}
+.panelDock button:disabled {
+  background: #f2f4f7;
+  color: #727c8a;
+  cursor: default;
 }
 .safetyDialog {
   margin: auto;
@@ -731,14 +946,29 @@
 .safetyDialog form {
   margin-top: 18px;
 }
-@media (max-width: 359px) {
+@media (max-width: 370px) {
+  .ownerDetail.receipt {
+    --edge: 14px;
+    font-size: 0.9375rem;
+  }
+  .datum {
+    grid-template-columns: 65px minmax(0, 1fr);
+  }
+  .quiet {
+    font-size: 0.875rem;
+  }
+  .quote {
+    font-size: 1rem;
+  }
   .readings {
     grid-template-columns: 30% minmax(0, 1fr);
     gap: 10px;
   }
-  .readings .field {
-    grid-template-columns: 1fr;
+  .reading {
+    grid-template-columns: 1fr 1.18fr;
+    gap: 3px;
   }
+  .reading > span:first-child,
   .tools > * {
     font-size: 0.8125rem;
   }
@@ -746,8 +976,10 @@
     grid-template-columns: minmax(0, 1fr) 50px;
     gap: 8px;
   }
+  .missing {
+    padding-inline: 4px;
+  }
 }
-
 .infoCard {
   display: flex;
   flex-direction: column;

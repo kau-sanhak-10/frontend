@@ -42,6 +42,7 @@ import {
 import { emptyVisitInfo, validateVisitInfo } from "@/lib/customer-intake";
 import { createClientId } from "@/lib/customer-consultation";
 import { MINUTE, checkSchedule } from "@/lib/owner-inquiries/schedule";
+import receiptStyles from "./receipt-time.module.css";
 import { LiveScheduleForm, type Proposal } from "./live-schedule-form";
 import { getOwnerChanges, OwnerChangeList } from "./owner-change-list";
 
@@ -119,7 +120,13 @@ function Schedule({ source }: { source: InquirySource }) {
   const [loadMessage, setLoadMessage] = useState("");
   const date = selected || today;
   const first = week || weekStart(today);
-  const liveRange = token ? first : "";
+  const receipt = params.get("receipt");
+  const fromChat = params.get("from") === "chat";
+  const receiptPath =
+    receipt && /^\d+$/.test(receipt) && params.has("change")
+      ? "/owner/inquiries/" + receipt + (fromChat ? "/chat" : "")
+      : null;
+  const liveRange = token && !receiptPath ? first : "";
   const handleError = useCallback(
     (error: unknown) => {
       if (!(error instanceof ApiError) || error.status !== 401 || !token)
@@ -142,7 +149,7 @@ function Schedule({ source }: { source: InquirySource }) {
         ? { ok: true, data: { kind: "mock", inquiries: data.data } }
         : data;
     }
-    if (!token) return { ok: false, code: "LOAD_FAILED" };
+    if (!token || !liveRange) return { ok: false, code: "LOAD_FAILED" };
     try {
       const items = await loadOwnerSchedule(
         token,
@@ -362,6 +369,53 @@ function Schedule({ source }: { source: InquirySource }) {
     else setWeek(nextWeek);
   }
 
+  if (
+    token &&
+    receiptPath &&
+    view?.mode === "change" &&
+    view.changeReservationId
+  ) {
+    const cancel = () => router.replace(receiptPath);
+    return (
+      <main className={`${auth.page} ${receiptStyles.page}`}>
+        <header>
+          <button
+            type="button"
+            aria-label="돌아가기"
+            disabled={saving}
+            onClick={cancel}
+          >
+            <Icon name="back" />
+          </button>
+          <h1 ref={heading} tabIndex={-1}>
+            {fromChat ? "방문 시간 제안" : "시간 변경"}
+          </h1>
+        </header>
+        {!feedback && (
+          <LiveScheduleForm
+            key={view.changeReservationId}
+            token={token}
+            mode="change"
+            date={date}
+            changeReservationId={view.changeReservationId}
+            open={(mode) => setView({ mode })}
+            onCancel={cancel}
+            onPending={setSaving}
+            onError={handleError}
+            onSaved={(_, message) => setFeedback(message)}
+          />
+        )}
+        {feedback && (
+          <div className={receiptStyles.done}>
+            <p role="status">{feedback}</p>
+            <button type="button" onClick={cancel}>
+              {fromChat ? "상담으로" : "접수 상세로"} 돌아가기
+            </button>
+          </div>
+        )}
+      </main>
+    );
+  }
   return (
     <main className={`${auth.page} ${shared.withTabBar} ${styles.page}`}>
       <header className={styles.header}>

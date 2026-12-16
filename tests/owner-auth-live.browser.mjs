@@ -327,7 +327,11 @@ try {
   await page.getByRole("link", { name: /시연 테스트/ }).click();
   await page.getByRole("heading", { name: /접수 #\d+/ }).waitFor();
   await page.getByText(address, { exact: true }).waitFor();
-  await page.getByText(`“${symptom}”`, { exact: true }).waitFor();
+  await page
+    .getByText(`“${symptom}”`, { exact: true })
+    .filter({ visible: true })
+    .waitFor();
+  await page.getByRole("button", { name: /제조사.*확인 필요/ }).click();
   await page.getByText("서로 다른 값이 있어 확인이 필요해요.").waitFor();
   await page.getByText("서로 다른 값 보기", { exact: true }).click();
   await page.getByText("고객 설명: 경동나비엔", { exact: true }).waitFor();
