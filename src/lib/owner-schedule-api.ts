@@ -226,6 +226,17 @@ export function scheduleIssue(error: unknown) {
       error.code === "MAP_UNAVAILABLE"
     )
       return "이동시간을 확인하지 못했어요. 주소나 시간을 확인한 뒤 다시 시도해 주세요.";
+    if (
+      error.status === 400 &&
+      Array.isArray(error.result) &&
+      error.result.some(
+        (e: { field?: unknown; reason?: unknown }) =>
+          e?.field === "customerPhone" &&
+          typeof e.reason === "string" &&
+          e.reason.includes("문의 고객"),
+      )
+    )
+      return "문의한 고객의 휴대전화번호와 달라요. 번호를 바꾸지 말고 저장해 주세요.";
     if (error.status === 400)
       return "날짜·시간, 연락처, 작업 종류와 주소를 확인해 주세요.";
     if (error.status === 409)

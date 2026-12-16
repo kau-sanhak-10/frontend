@@ -157,6 +157,22 @@ test("이미 예약된 문의·종료된 문의 오류는 이유를 따로 알�
     scheduleIssue(new ApiError(409, "INQUIRY_CLOSED", "")),
     /종료된 문의/,
   );
+  assert.match(
+    scheduleIssue(
+      new ApiError(400, "INVALID_INPUT", "", [
+        { field: "customerPhone", reason: "문의 고객 번호와 다릅니다" },
+      ]),
+    ),
+    /문의한 고객의 휴대전화번호와 달라요/,
+  );
+  assert.match(
+    scheduleIssue(
+      new ApiError(400, "INVALID_INPUT", "", [
+        { field: "customerPhone", reason: "휴대전화 번호 형식이 아닙니다" },
+      ]),
+    ),
+    /연락처/,
+  );
 });
 
 // ── 실제 API 호출 (fetch를 가짜로 바꿔 서버 없이 확인) ──
