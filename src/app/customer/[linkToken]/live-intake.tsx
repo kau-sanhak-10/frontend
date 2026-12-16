@@ -243,6 +243,7 @@ function LiveConsultation({
     createCustomerPhotoUploader(inquiryId, inquiryToken),
   );
   const [history, setMessages] = useState<CustomerMessage[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
   // 접수에서 추가한 사진은 덕구의 질문/답변 순서를 바꾸지 않는다.
   const messages = history.filter((message) => !message.ownerOnly);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -453,6 +454,7 @@ function LiveConsultation({
           );
           if (controller.signal.aborted) return;
           addMessages(page.messages);
+          setLoadingHistory(false);
           cursor = page.cursor;
           setLoadFailed(false);
           if (page.hasMore) delay = 0;
@@ -638,11 +640,13 @@ function LiveConsultation({
                   ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
                   : loadFailed
                     ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
-                    : waitingForReply && slowAfter === waitingAfter
-                      ? photoTurn
-                        ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
-                        : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
-                      : undefined
+                    : loadingHistory && !history.length
+                      ? "대화를 불러오고 있어요."
+                      : waitingForReply && slowAfter === waitingAfter
+                        ? photoTurn
+                          ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
+                          : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
+                        : undefined
       }
       onSend={closed ? undefined : send}
       phoneActions={

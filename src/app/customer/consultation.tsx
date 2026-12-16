@@ -525,7 +525,7 @@ export default function CustomerConsultation({
           {onSend && (
             <div className={styles.persona} role="status">
               <span className={styles.avatar}>
-                {handler === "OWNER" ? (
+                {handler !== "AI" ? (
                   <Image
                     src="/owner/common/shop-active.svg"
                     width={23}
@@ -543,7 +543,11 @@ export default function CustomerConsultation({
               </span>
               <div>
                 <strong>
-                  {handler === "OWNER" ? "사장님과 직접 상담 중" : "덕구"}
+                  {handler === "OWNER"
+                    ? "사장님과 직접 상담 중"
+                    : handler === "WAITING"
+                      ? "사장님 답변 대기 중"
+                      : "덕구"}
                 </strong>
                 <p className={styles.caption}>
                   {businessName}
@@ -574,11 +578,6 @@ export default function CustomerConsultation({
             </button>
           )}
           <div ref={feed} className={styles.feed}>
-            {liveNotice && (
-              <p role="status" className={styles.notice}>
-                {liveNotice}
-              </p>
-            )}
             <div
               role="log"
               aria-label="상담 대화"
@@ -663,7 +662,7 @@ export default function CustomerConsultation({
                         <span>
                           {handler === "OWNER"
                             ? "이제 사장님이 직접 답변해요."
-                            : "이제 사장님이 직접 답변해요. 조금만 기다려 주세요."}
+                            : "사장님이 내용을 확인하면 여기서 답변을 볼 수 있어요."}
                         </span>
                       </div>
                     )}
@@ -671,7 +670,12 @@ export default function CustomerConsultation({
                 );
               })}
             </div>
-            {thinking && handler === "AI" && (
+            {liveNotice && (
+              <p role="status" className={styles.notice}>
+                {liveNotice}
+              </p>
+            )}
+            {thinking && handler === "AI" && !liveNotice && (
               <div className={styles.assistant} role="status">
                 <p className={`${styles.bubble} ${styles.thinking}`}>
                   덕구가 맞는 답변을 고민하고 있어요!
@@ -776,7 +780,13 @@ export default function CustomerConsultation({
               <textarea
                 rows={1}
                 aria-label="메시지"
-                placeholder="메시지를 입력해 주세요"
+                placeholder={
+                  onSend
+                    ? "메시지를 입력해 주세요"
+                    : hasReservation
+                      ? "사장님 연락 대기 중"
+                      : "지금은 답장할 수 없어요"
+                }
                 value={text}
                 maxLength={2000}
                 disabled={pending || picking || !onSend}
