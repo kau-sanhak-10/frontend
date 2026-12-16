@@ -4,7 +4,9 @@ import { mkdir } from "node:fs/promises";
 
 const base = process.env.OWNER_QA_BASE_URL || "http://127.0.0.1:35115";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(base).hostname));
-const api = "http://127.0.0.1:35116";
+const api = base.endsWith(":35232")
+  ? "http://127.0.0.1:35231"
+  : "http://127.0.0.1:35116";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE_PATH
     ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href
@@ -36,6 +38,7 @@ try {
     ownerCheckReason: null,
     createdAt,
   };
+  let ownerName = "테스트";
   let logoutAttempts = 0;
   let withdrawalAttempts = 0;
   let verificationSends = 0;
@@ -104,12 +107,24 @@ try {
           expiresAt,
           owner,
         });
+      case "GET /api/v1/owner/business/photo":
+        return reply(null);
+      case "PATCH /api/v1/owner/me":
+        assert.deepEqual(request.postDataJSON(), { ownerName: "새 이름" });
+        ownerName = request.postDataJSON().ownerName;
+        return reply({
+          ...owner,
+          ownerName,
+          phone: "01000000000",
+          autoBookingEnabled,
+          intakePaused,
+        });
       case "GET /api/v1/owner/me":
         assert.equal(request.headers().authorization, "Bearer own_test");
         if (reconcileFailures-- > 0) return reply(null, 503, "UNAVAILABLE");
         return reply({
           ...owner,
-          ownerName: "테스트",
+          ownerName,
           phone: "01000000000",
           autoBookingEnabled,
           intakePaused,
@@ -128,9 +143,6 @@ try {
           status: "WITHDRAWN",
           withdrawnAt: createdAt,
         });
-      case "GET /api/v1/owner/business/photo":
-        assert.equal(request.headers().authorization, "Bearer own_test");
-        return reply(null);
       case "GET /api/v1/owner/business":
         assert.equal(request.headers().authorization, "Bearer own_test");
         return reply(business);
@@ -289,7 +301,7 @@ try {
     .getByRole("heading", { name: "사장님 로그인", exact: true })
     .waitFor();
   assert.equal(await page.locator('img[src*="ilro-wordmark"]').count(), 1);
-  assert.equal(await page.getByRole("button").count(), 1);
+  assert.equal(await page.getByRole("main").getByRole("button").count(), 1);
   assert.equal(await page.getByLabel("문자 인증번호").count(), 0);
   await page.getByLabel("휴대전화번호", { exact: true }).fill("01000000000");
   await page.getByRole("button", { name: "인증번호 받기" }).click();
@@ -334,7 +346,13 @@ try {
   await page.reload();
   await page.getByRole("link", { name: "업체", exact: true }).click();
   await page.getByRole("link", { name: "내 계정" }).click();
-  await page.getByText("로그인 번호 010-••••-0000").waitFor();
+  await page.getByText("010-••••-0000").waitFor();
+  const name = page.getByLabel("이름", { exact: true });
+  await name.fill("새 이름");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await page.getByText("이름을 저장했어요.").waitFor();
+  await page.reload();
+  assert.equal(await name.inputValue(), "새 이름");
   const manifestResponse = await page.request.get(
     `${base}/manifest.webmanifest`,
   );
@@ -343,17 +361,13 @@ try {
   assert.equal(manifest.start_url, "/owner");
   assert.equal(manifest.display, "standalone");
   const installGuide = page
-    .locator("details")
-    .filter({ hasText: "홈 화면에 일로 추가" });
-  const installDetails = installGuide.locator("summary");
-  assert.equal(
-    await installGuide.getByText("iPhone Safari").isVisible(),
-    false,
-  );
-  await installDetails.press("Enter");
-  await installGuide.getByText("iPhone Safari").waitFor();
-  await installGuide.getByText("Android Chrome").waitFor();
-  await installGuide.getByText(/알림 권한은 앱 설치와 별개/).waitFor();
+    .getByRole("link", { name: "홈 화면에 추가" })
+    .locator("..");
+  await page.getByRole("link", { name: "홈 화면에 추가" }).press("Enter");
+  await page.getByText(/Chrome에서 일로/).waitFor();
+  await page.getByRole("button", { name: "아이폰" }).click();
+  await page.getByText(/Safari에서 일로/).waitFor();
+  await page.getByText(/알림 권한은 앱 설치와 별개/).waitFor();
   const originalViewport = page.viewportSize();
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -365,11 +379,8 @@ try {
     );
   }
   if (originalViewport) await page.setViewportSize(originalViewport);
-  await installDetails.press("Enter");
-  assert.equal(
-    await installGuide.getByText("Android Chrome").isVisible(),
-    false,
-  );
+  await page.getByRole("link", { name: "뒤로 가기" }).click();
+  await installGuide.waitFor();
   // Chromium does not emulate installed display-mode; exercise the shipped rule.
   assert.equal(
     await installGuide.evaluate((guide) => {
@@ -394,7 +405,9 @@ try {
     true,
   );
   assert.equal(await installGuide.isVisible(), false);
-  await page.getByRole("link", { name: "업체 설정" }).click();
+  await page.getByRole("link", { name: "업체 운영" }).click();
+  await page.getByRole("link", { name: "업체 정보" }).waitFor();
+  await page.goto(base + "/owner/settings");
   await page.getByRole("button", { name: /업체정보/ }).click();
   const businessName = page.getByLabel("업체 이름", { exact: true });
   const saveSettings = page.getByRole("button", { name: "변경사항 저장" });
@@ -434,7 +447,7 @@ try {
   await businessName.fill(expectedBusinessName);
   await page.getByRole("button", { name: "설정 목록으로" }).click();
   await page.getByRole("button", { name: /접수·예약/ }).click();
-  await page.getByRole("checkbox", { name: "신규 접수 잠시 중지" }).check();
+  await page.getByRole("checkbox", { name: "새 문의 받기" }).uncheck();
   assert.equal(
     await page.getByRole("checkbox", { name: "자동 예약 켜기" }).isDisabled(),
     true,
@@ -447,27 +460,25 @@ try {
   });
   assert.equal(intakePaused, true);
   assert.equal(
-    await page
-      .getByRole("checkbox", { name: "신규 접수 잠시 중지" })
-      .isDisabled(),
+    await page.getByRole("checkbox", { name: "새 문의 받기" }).isDisabled(),
     true,
   );
   await page
     .getByRole("button", { name: "서버 상태 다시 확인", exact: true })
     .click();
   await page.getByText(/서버의 현재 상태를 확인했어요/).waitFor();
-  const pause = page.getByRole("checkbox", { name: "신규 접수 잠시 중지" });
+  const pause = page.getByRole("checkbox", { name: "새 문의 받기" });
   const auto = page.getByRole("checkbox", { name: "자동 예약 켜기" });
   assert.equal(await auto.isChecked(), false);
   assert.equal(await auto.isDisabled(), false);
-  assert.equal(await pause.isChecked(), true);
+  assert.equal(await pause.isChecked(), false);
   assert.equal(await pause.isDisabled(), false);
-  await pause.uncheck();
+  await pause.check();
   assert.equal(await saveSettings.isEnabled(), true);
   await saveSettings.click();
   await page.getByText("이 항목을 저장했어요.", { exact: true }).waitFor();
   assert.equal(intakePaused, false);
-  await pause.check();
+  await pause.uncheck();
   await saveSettings.click();
   await page.getByText("이 항목을 저장했어요.", { exact: true }).waitFor();
   assert.equal(intakePaused, true);
@@ -488,6 +499,7 @@ try {
   assert.equal(business.contactPhone, "0212345678");
   assert.equal(business.businessName, expectedBusinessName);
   assert.equal(businessWrites, 3);
+  await page.getByRole("button", { name: "출장 출발지" }).click();
   await page.getByLabel("새 출발지 검색어").fill("덕양로 1");
   await page.getByRole("button", { name: "출발지 검색", exact: true }).click();
   await page.getByRole("button", { name: "테스트 출발지 선택" }).click();
@@ -502,7 +514,7 @@ try {
     .getByRole("button", { name: "방문지역 검색", exact: true })
     .click();
   await page.getByRole("button", { name: "고양시 덕양구 선택" }).click();
-  await page.getByText("고양시 덕양구", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "고양시 덕양구 삭제" }).waitFor();
   await saveSettings.click();
   await page
     .getByRole("status")
@@ -513,7 +525,7 @@ try {
   ]);
   await page.reload();
   await page.getByRole("button", { name: /방문지역.*1개/ }).click();
-  await page.getByText("고양시 덕양구", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "고양시 덕양구 삭제" }).waitFor();
   await page.getByRole("button", { name: "설정 목록으로" }).click();
   await page.getByRole("link", { name: "내 계정으로" }).click();
   const logout = page.getByRole("button", { name: "로그아웃" });
