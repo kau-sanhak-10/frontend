@@ -420,6 +420,8 @@ function toSummary(detail: InquiryDetail): InquirySummary {
     receivedAt: detail.receivedAt,
     status: detail.status,
     ownerCheckReason: detail.ownerCheckReason,
+    handler: detail.handler,
+    safetyFlag: detail.safetyFlag,
     note: detail.note,
     unconfirmedLabels: detail.unconfirmedLabels,
     thumbnailPhotoId: detail.thumbnailPhotoId,

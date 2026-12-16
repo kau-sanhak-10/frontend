@@ -100,29 +100,147 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.intakeRow {
-  padding: 10px 0;
-  word-break: keep-all;
-  line-height: 1.5;
+.inboxTitle {
+  flex: 1;
+  line-height: 1.4;
 }
-.intakeRow + .intakeRow {
+.inboxTabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: -12px;
+}
+.inboxTabs .tab {
+  min-width: 0;
+  padding: 0;
+  letter-spacing: -0.022em;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.inboxTabs .tab:hover {
+  color: var(--primary-deep);
+}
+.inboxGroups {
+  line-height: 1.45;
+  letter-spacing: -0.022em;
+}
+.inboxGroups > div + div {
   border-top: 1px solid var(--border);
+  padding-top: 16px;
 }
-/* 접수함 목록: 문의가 여러 건이면 건마다 구분선을 넣어 한 건씩 나뉘어 보이게 합니다. */
+.inboxGroup h2 {
+  font-size: 0.9375rem;
+  color: #59616d;
+  margin: 0;
+}
+.priority {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 14px;
+  border-radius: 14px;
+  text-decoration: none;
+  color: #bc302c;
+  background: #fff2ef;
+}
+.priority:hover {
+  background: #ffe8e4;
+}
+.priority:active {
+  background: #ffddd8;
+}
+.priority + .inboxGroup {
+  margin-top: 16px;
+}
+.priority strong {
+  font-size: 1.0625rem;
+}
+.priority small {
+  color: #804a47;
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+.priority > span:last-child {
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
 .inquiryRows {
   gap: 0;
+  line-height: 1.45;
+  letter-spacing: -0.022em;
 }
+.inboxGroup > .intakeRow + .inquiryRows,
 .inquiryRows > li + li {
-  border-top: 1px solid var(--border);
+  position: relative;
 }
-.intakeRow .compareBox {
-  flex: 1;
-  min-width: 0;
-  text-align: center;
+.inboxGroup > .intakeRow + .inquiryRows::before,
+.inquiryRows > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 42px;
+  right: 0;
+  height: 1px;
+  background: #e7eaee;
+}
+.intakeRow {
+  padding: 13px 0;
+  min-height: 84px;
+  gap: 13px;
+  word-break: keep-all;
+}
+.intakeRow .cardTitle {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  letter-spacing: -0.028em;
+}
+.intakeRow > svg:last-child {
+  color: #777d85;
+}
+.rowLabel {
+  color: #59616d;
   font-size: 0.9375rem;
+  line-height: 1.4;
 }
-.intakeRow .compareRequested {
-  background: var(--warm);
+.rowTime {
+  max-width: 5.6em;
+  color: #59616d;
+  font-size: 0.875rem;
+  text-align: right;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 405px) {
+  .intakeRow {
+    gap: 9px;
+  }
+  .rowLabel {
+    font-size: 0.875rem;
+  }
+}
+@media (max-width: 360px) {
+  .inboxTabs .tab {
+    font-size: 0.875rem;
+  }
+  .priority {
+    gap: 8px;
+    padding: 14px 10px;
+  }
+  .priority strong {
+    font-size: 1rem;
+  }
+  .priority small,
+  .rowTime {
+    font-size: 0.8125rem;
+  }
+  .intakeRow {
+    gap: 7px;
+  }
+  .intakeRow .cardTitle {
+    font-size: 1.0625rem;
+  }
 }
 .intakeRow:focus-visible {
   outline: 2px solid var(--primary-deep);
@@ -131,15 +249,6 @@
 .intakeRow:hover .cardTitle {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.rowIcon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 60px;
-  height: 60px;
-  background: var(--soft);
-  border-radius: 8px;
 }
 .more summary {
   padding-block: 10px;
@@ -159,7 +268,6 @@
   margin-left: auto;
 }
 .cardBody .cardNote,
-.checkCardSubject,
 .checkCardNote,
 .timelineNote {
   display: -webkit-box;
@@ -1132,129 +1240,219 @@
   color: #56595c;
 }
 
-.checkScroller {
-  display: flex;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  overflow-x: auto;
-  list-style: none;
-  align-items: flex-start;
-  scroll-snap-type: x mandatory;
-}
-
-.checkScrollerItem {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  flex: 0 0 100%;
-  scroll-snap-align: start;
-}
-
-.checkCard {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-  border-radius: 16px;
-  background: #f7f7f8;
-}
-
-.checkCardTop {
+.checkHeader,
+.checkHeader a,
+.checkMeta,
+.checkCardAction,
+.pager,
+.pager button,
+.pages {
   display: flex;
   align-items: center;
+}
+.checkHeader,
+.pager {
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
-
+.checkHeader h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.45;
+  letter-spacing: -0.035em;
+}
+.checkHeader h2 span,
+.inboxTitle span {
+  font-size: 1.125rem;
+  color: #ae4a00;
+  white-space: nowrap;
+}
+.checkHeader a,
+.pager button {
+  gap: 3px;
+  min-height: 44px;
+  text-decoration: none;
+  color: #515a67;
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.checkCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: 0 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #f2f4f7;
+  color: #22262e;
+  text-decoration: none;
+  letter-spacing: -0.022em;
+  line-height: 1.45;
+  touch-action: pan-y pinch-zoom;
+}
+.checkCopy {
+  min-width: 0;
+  padding: 4px 0 18px;
+}
 .checkCardTitle {
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 24px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 1.375rem;
+  letter-spacing: -0.035em;
+  line-height: 1.35;
 }
-
-.checkCardCustomer {
-  color: #56595c;
-  font-size: 0.875rem;
-  line-height: 22px;
-}
-
-.checkCardSubject {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 22px;
-}
-
 .checkCardNote {
-  margin: 0;
-  color: #56595c;
-  font-size: 0.8125rem;
-  line-height: 20px;
+  margin-top: 5px;
+  color: #485364;
+  font-size: 1rem;
 }
-
+.checkMeta {
+  font-size: 0.875rem;
+  color: #586372;
+  gap: 5px;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.checkMeta svg,
+.checkCardAction svg,
+.checkHeader svg,
+.pager svg,
+.intakeRow svg,
+.priority svg {
+  flex: none;
+}
+.inquiryIcon {
+  width: 29px;
+  height: 29px;
+  color: #424953;
+}
+.checkCard > .inquiryIcon,
+.portrait {
+  justify-self: center;
+  margin-bottom: 14px;
+}
+.checkCard > .inquiryIcon {
+  width: 48px;
+  height: 48px;
+}
+.portrait {
+  width: 90%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff1d9;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.portrait img {
+  flex: none;
+  width: 133%;
+  height: auto;
+  margin: 4% 0 0 -3%;
+}
+.checkCardAction {
+  grid-column: 1/-1;
+  min-height: 48px;
+  background: var(--primary);
+  color: var(--text);
+  border-radius: 11px;
+  justify-content: center;
+  gap: 4px;
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+.checkCard:hover .checkCardAction {
+  filter: brightness(0.93);
+}
+.checkCard:active .checkCardAction {
+  filter: brightness(0.85);
+}
+.pager {
+  margin-top: -5px;
+}
+.pager button {
+  background: none;
+  border: none;
+  padding: 0;
+  min-width: 60px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.875rem;
+}
+.pager button:last-child {
+  justify-content: flex-end;
+}
+.pager button:disabled {
+  color: #a2a7b0;
+  cursor: default;
+}
+.checkHeader a:hover,
+.pager button:enabled:hover {
+  color: var(--primary-deep);
+}
+.pages {
+  gap: 6px;
+  color: var(--sub);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.pages i {
+  height: 7px;
+  width: 7px;
+  border-radius: 5px;
+  background: #d6d9dd;
+}
+.pages i[data-current="true"] {
+  width: 18px;
+  background: #ae4a00;
+}
+@media (max-width: 405px) {
+  .checkCard {
+    grid-template-columns: minmax(0, 1fr) 74px;
+    padding-inline: 15px;
+  }
+  .checkCardNote {
+    font-size: 0.9375rem;
+  }
+  .checkCard > .inquiryIcon {
+    width: 42px;
+    height: 42px;
+  }
+}
+@media (max-width: 360px) {
+  .checkCard {
+    grid-template-columns: minmax(0, 1fr) 56px;
+    column-gap: 5px;
+    padding: 14px;
+  }
+  .checkCardTitle {
+    font-size: 1.1875rem;
+  }
+  .checkHeader h2 {
+    font-size: 1.125rem;
+  }
+  .checkCardNote,
+  .checkHeader a {
+    font-size: 0.875rem;
+  }
+  .checkMeta {
+    font-size: 0.8125rem;
+  }
+  .checkCard > .inquiryIcon {
+    width: 37px;
+    height: 37px;
+  }
+}
 .compare {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-
-.compareBox {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 124px;
-  min-height: 68px;
-}
-
-.compareRequested {
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.compareLabel {
-  color: #56595c;
-  font-size: 0.8125rem;
-  line-height: 20px;
-}
-
-.compareRequested .compareLabel {
-  color: #b35300;
-}
-
-.compareDay {
-  font-size: 0.875rem;
-  line-height: 22px;
-}
-
-.compareTime {
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 24px;
-}
-
-.checkCardAction {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 4px;
-  padding: 0 12px;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #242527;
-  font-size: 1rem;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.checkCardAction::after {
-  content: "";
-  width: 18px;
-  height: 18px;
-  flex: none;
-  margin-left: auto;
-  background: url("/owner/common/next-18.svg") center/contain no-repeat;
-}
-.checkCardAction:focus-visible,
+.pager button:focus-visible,
+.checkCard:focus-visible,
 .timelineItem:focus-visible,
 .intakeCard:focus-visible {
   outline: 3px solid #b35300;

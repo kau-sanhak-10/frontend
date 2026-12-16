@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Chevron, InquiryIcon } from "../_components/inquiry-icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnerGate } from "../_components/owner-gate";
 import { OwnerTabBar } from "../_components/owner-tab-bar";
@@ -18,6 +20,8 @@ import {
   countByTab,
   filterByTab,
   groupOf,
+  isSafety,
+  splitSafety,
   type InquiryGroup,
   type InquiryTab,
 } from "@/lib/owner-inquiries/rules";
@@ -31,6 +35,13 @@ const TAB_LABEL: Record<InquiryTab, string> = {
   ALL: "전체",
   OWNER_CHECK: "확인 필요",
   IN_PROGRESS: "처리 중",
+};
+
+const ROW_REASON = {
+  ...OWNER_CHECK_REASON_LABEL,
+  CUSTOMER_REQUEST: "직접 상담 요청",
+  AI_HANDOFF: "덕구의 확인 요청",
+  SCHEDULE_CHANGE: "",
 };
 
 const GROUP_ORDER: { key: InquiryGroup; title: string }[] = [
@@ -51,7 +62,23 @@ export function InquiryList() {
 
 function InquiryListBody({ source }: { source: InquirySource }) {
   const [search, setSearch] = useState<string | null>(null);
-  const [tab, setTab] = useState<InquiryTab>("ALL");
+  const params = useSearchParams();
+  const mode = params.get("safety");
+  const safetyGroup =
+    mode === "check"
+      ? "OWNER_CHECK"
+      : mode === "handling"
+        ? "OWNER_HANDLING"
+        : null;
+  const fromHome = params.get("from") === "home";
+  const key = params.get("tab");
+  const tab = key === "OWNER_CHECK" || key === "IN_PROGRESS" ? key : "ALL";
+  const setTab = (value: InquiryTab) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", value);
+    window.history.replaceState(null, "", url);
+  };
+
   const [result, setResult] = useState<LoadResult<InquirySummary[]> | null>(
     null,
   );
@@ -79,10 +106,39 @@ function InquiryListBody({ source }: { source: InquirySource }) {
     };
   }, [load]);
 
+  const query = search?.trim().toLowerCase();
+  const matches = result?.ok
+    ? result.data.filter(
+        (i) =>
+          !query ||
+          [i.customerLabel, i.title, i.note, i.reservation?.address, i.id].some(
+            (v) => v?.toLowerCase().includes(query),
+          ),
+      )
+    : [];
+  const safety = safetyGroup
+    ? matches.filter((i) => isSafety(i) && groupOf(i) === safetyGroup)
+    : null;
+  const back =
+    safetyGroup && !fromHome ? `/owner/inquiries?tab=${tab}` : "/owner";
   return (
     <main className={`${auth.page} ${styles.withTabBar} ${styles.homePage}`}>
       <header className={styles.appBar}>
-        <h1 className={auth.headerTitle}>접수함</h1>
+        <Link
+          href={back}
+          className={auth.backLink}
+          aria-label={back === "/owner" ? "홈으로" : "접수함으로"}
+        >
+          <Chevron back />
+        </Link>
+        <h1 className={`${auth.headerTitle} ${styles.inboxTitle}`}>
+          {safety
+            ? mode === "check"
+              ? "안전 확인 목록"
+              : "직접 응대 중인 안전 문의"
+            : "접수함"}
+          {safety && result?.ok && <span> {safety.length}건</span>}
+        </h1>
         <button
           type="button"
           aria-label="접수 검색"
@@ -121,12 +177,28 @@ function InquiryListBody({ source }: { source: InquirySource }) {
             다시 시도
           </button>
         </StatusPanel>
+      ) : safety ? (
+        safety.length ? (
+          <InquiryRows
+            items={safety}
+            now={loadedAt}
+            origin={`safety=${mode}&tab=${tab}${fromHome ? "&from=home" : ""}`}
+          />
+        ) : (
+          <p className={auth.info}>
+            {query
+              ? "검색 결과가 없어요."
+              : mode === "check"
+                ? "확인을 기다리는 안전 문의가 없어요."
+                : "직접 응대 중인 안전 문의가 없어요."}
+          </p>
+        )
       ) : result.data.length === 0 ? (
         <EmptyInbox />
       ) : (
         <InquiryTabs
-          inquiries={result.data}
-          query={search?.trim().toLowerCase() ?? ""}
+          inquiries={matches}
+          query={query ?? ""}
           tab={tab}
           now={loadedAt}
           onTabChange={setTab}
@@ -151,19 +223,16 @@ function InquiryTabs({
   now: number;
   onTabChange: (tab: InquiryTab) => void;
 }) {
-  const matches = query
-    ? inquiries.filter((i) =>
-        [i.customerLabel, i.title, i.note, i.reservation?.address].some((v) =>
-          v?.toLowerCase().includes(query),
-        ),
-      )
-    : inquiries;
-  const counts = countByTab(matches);
-  const visible = filterByTab(matches, tab);
+  const counts = countByTab(inquiries);
+  const visible = filterByTab(inquiries, tab);
 
   return (
     <>
-      <div className={styles.tabs} role="tablist" aria-label="접수 구분">
+      <div
+        className={`${styles.tabs} ${styles.inboxTabs}`}
+        role="tablist"
+        aria-label="접수 구분"
+      >
         {(Object.keys(TAB_LABEL) as InquiryTab[]).map((key) => (
           <button
             key={key}
@@ -184,7 +253,7 @@ function InquiryTabs({
         id="inquiry-tabpanel"
         role="tabpanel"
         aria-labelledby={`tab-${tab}`}
-        className={styles.groups}
+        className={styles.inboxGroups}
       >
         {visible.length === 0 ? (
           <p className={auth.info}>
@@ -197,38 +266,49 @@ function InquiryTabs({
         ) : (
           GROUP_ORDER.map(({ key, title }) => {
             const items = visible.filter((i) => groupOf(i) === key);
-            if (items.length === 0) return null;
+            if (!items.length) return null;
+            const { safety, regular } =
+              key === "OWNER_CHECK" || key === "OWNER_HANDLING"
+                ? splitSafety(items)
+                : { safety: [], regular: items };
             const collapsed =
               key === "AI_INTAKE" &&
               tab === "ALL" &&
               !query &&
-              items.length > 1;
+              regular.length > 1;
+            const origin = "tab=" + tab;
+            const summary = safety.length > 0 && (
+              <SafetySummary items={safety} now={now} tab={tab} />
+            );
             return (
-              <section key={key} className={styles.group}>
-                <div className={styles.groupHeader}>
-                  <h2 className={auth.sectionTitle}>{title}</h2>
-                  <span className={styles.groupCount}>{items.length}건</span>
-                </div>
-                <ul className={`${styles.cardList} ${styles.inquiryRows}`}>
-                  {items
-                    .slice(0, collapsed ? 1 : items.length)
-                    .map((inquiry) => (
-                      <li key={inquiry.id}>
-                        <InquiryCard inquiry={inquiry} now={now} />
-                      </li>
-                    ))}
-                </ul>
-                {collapsed && (
-                  <details className={styles.more}>
-                    <summary>
-                      덕구가 접수 중인 나머지 {items.length - 1}건
-                    </summary>
-                    {items.slice(1).map((i) => (
-                      <InquiryCard key={i.id} inquiry={i} now={now} />
-                    ))}
-                  </details>
+              <div key={key}>
+                {key === "OWNER_CHECK" && summary}
+                {(regular.length > 0 || key === "OWNER_HANDLING") && (
+                  <section className={styles.inboxGroup}>
+                    {tab !== "OWNER_CHECK" && <h2>{title}</h2>}
+                    {key === "OWNER_HANDLING" && summary}
+                    {regular.length > 0 && (
+                      <InquiryRows
+                        items={collapsed ? regular.slice(0, 1) : regular}
+                        now={now}
+                        origin={origin}
+                      />
+                    )}
+                    {collapsed && (
+                      <details className={styles.more}>
+                        <summary>
+                          덕구가 접수 중인 나머지 {regular.length - 1}건
+                        </summary>
+                        <InquiryRows
+                          items={regular.slice(1)}
+                          now={now}
+                          origin={origin}
+                        />
+                      </details>
+                    )}
+                  </section>
                 )}
-              </section>
+              </div>
             );
           })
         )}
@@ -236,83 +316,129 @@ function InquiryTabs({
     </>
   );
 }
+function InquiryRows({
+  items,
+  now,
+  origin,
+}: {
+  items: InquirySummary[];
+  now: number;
+  origin: string;
+}) {
+  return (
+    <ul className={`${styles.cardList} ${styles.inquiryRows}`}>
+      {items.map((i) => (
+        <li key={i.id}>
+          <InquiryCard
+            inquiry={i}
+            now={now}
+            href={`/owner/inquiries/${i.id}?${origin}`}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function InquiryCard({
   inquiry,
   now,
+  href,
+  total = 1,
 }: {
   inquiry: InquirySummary;
   now: number;
+  href: string;
+  total?: number;
 }) {
   const group = groupOf(inquiry);
-  const badge =
-    group === "OWNER_CHECK" && inquiry.ownerCheckReason
-      ? OWNER_CHECK_REASON_LABEL[inquiry.ownerCheckReason]
-      : STATUS_LABEL[group];
-
-  const reservation = inquiry.reservation;
-  const active = group === "AI_INTAKE" || group === "OWNER_HANDLING";
+  const reason = inquiry.ownerCheckReason;
+  const reservation = total === 1 ? inquiry.reservation : undefined;
+  const safe = isSafety(inquiry);
+  const who =
+    inquiry.customerLabel === "고객" ? "" : inquiry.customerLabel + "님";
+  const request = group === "OWNER_CHECK";
+  const title =
+    total > 1
+      ? `안전 문의 ${total}건`
+      : !safe && request && reason === "SCHEDULE_CHANGE"
+        ? "방문 시간 변경 요청"
+        : inquiry.title;
+  const label =
+    total > 1
+      ? "직접 응대 중"
+      : safe
+        ? `문의 ${inquiry.id}번 · 안전 확인`
+        : [who, request && reason ? ROW_REASON[reason] : STATUS_LABEL[group]]
+            .filter(Boolean)
+            .join(" · ");
+  const received = formatReceivedAt(inquiry.receivedAt, now);
   return (
-    <Link href={`/owner/inquiries/${inquiry.id}`} className={styles.intakeRow}>
-      {active && (
-        <span className={styles.rowIcon}>
-          <Image
-            src={
-              group === "AI_INTAKE"
-                ? "/owner/common/deokgu-intake.png"
-                : "/owner/common/phone.svg"
-            }
-            width={group === "AI_INTAKE" ? 34 : 22}
-            height={group === "AI_INTAKE" ? 48 : 22}
-            alt=""
-          />
-        </span>
-      )}
+    <Link href={href} className={styles.intakeRow} prefetch={false}>
+      <InquiryIcon inquiry={inquiry} />
       <span className={styles.cardBody}>
-        <span className={styles.cardTitle}>
-          {inquiry.customerLabel} · {inquiry.title}
-        </span>
-        {group === "OWNER_CHECK" && (
-          <span className={styles.unconfirmed}>{badge}</span>
-        )}
+        <strong className={styles.cardTitle}>{title}</strong>
+        {label && <span className={styles.rowLabel}>{label}</span>}
         {reservation?.changeRequest ? (
-          <span className={styles.compare}>
-            <span className={styles.compareBox}>
-              <span className={styles.compareLabel}>현재 예약 유지</span>
-              {formatVisitRange(reservation.startAt, reservation.endAt, now)}
-            </span>
-            <Image
-              src="/owner/common/next-16.svg"
-              width={16}
-              height={16}
-              alt="→"
-            />
-            <span className={`${styles.compareBox} ${styles.compareRequested}`}>
-              <span className={styles.compareLabel}>변경 요청</span>
-              {reservation.changeRequest.requestedLabel}
-            </span>
+          <span className={styles.rowLabel}>
+            현재 {formatVisitRange(reservation.startAt, reservation.endAt, now)}{" "}
+            · 변경 요청 {reservation.changeRequest.requestedLabel}
           </span>
         ) : (
           reservation && (
-            <span className={styles.cardMeta}>
+            <span className={styles.rowLabel}>
               방문{" "}
               {formatVisitRange(reservation.startAt, reservation.endAt, now)}
             </span>
           )
         )}
-        {inquiry.note && inquiry.note !== inquiry.title && (
-          <span className={styles.cardNote}>{inquiry.note}</span>
-        )}
-        {inquiry.unconfirmedLabels.length > 0 && (
+        {total === 1 && inquiry.unconfirmedLabels.length > 0 && (
           <span className={styles.unconfirmed}>
             {inquiry.unconfirmedLabels.join(", ")} 미확인
           </span>
         )}
-        <span className={styles.cardTime}>
-          {formatReceivedAt(inquiry.receivedAt, now)} 접수
-        </span>
       </span>
-      <Image src="/owner/common/next-18.svg" width={18} height={18} alt="" />
+      <span className={styles.rowTime} aria-label={received + " 접수"}>
+        {received.replace(/^오늘 /, "")}
+      </span>
+      <Chevron />
+    </Link>
+  );
+}
+
+function SafetySummary({
+  items,
+  now,
+  tab,
+}: {
+  items: InquirySummary[];
+  now: number;
+  tab: InquiryTab;
+}) {
+  const first = items[0];
+  const handling = groupOf(first) === "OWNER_HANDLING";
+  const many = items.length > 1;
+  const href = many
+    ? `/owner/inquiries?safety=${handling ? "handling" : "check"}&tab=${tab}`
+    : `/owner/inquiries/${first.id}?tab=${tab}`;
+  if (handling)
+    return (
+      <InquiryCard href={href} inquiry={first} now={now} total={items.length} />
+    );
+  return (
+    <Link href={href} className={styles.priority}>
+      <InquiryIcon inquiry={first} />
+      <span className={styles.cardBody}>
+        <strong>안전 확인 요청{many && ` ${items.length}건`}</strong>
+        <small>
+          {many ? "최근 접수" : `문의 ${first.id}번`} ·{" "}
+          {formatReceivedAt(first.receivedAt, now)}
+        </small>
+      </span>
+      <span>
+        {many ? "목록 보기" : "문의 보기"}
+        <Chevron />
+      </span>
     </Link>
   );
 }

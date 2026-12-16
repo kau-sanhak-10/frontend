@@ -289,6 +289,8 @@ export function mapListItem(item: ServerListItem): InquirySummary {
     title: titleOf(item.symptom, item.workCategory),
     receivedAt: time(item.createdAt),
     status,
+    handler: item.handlerMode,
+    safetyFlag: item.safetyFlag,
     ownerCheckReason: item.ownerCheckReason ?? undefined,
     note: listNote(item),
     // 목록 응답에는 항목별 확인 여부가 없습니다. 상세에서 보여 줍니다.

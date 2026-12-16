@@ -17,23 +17,29 @@ export type InquiryTab = "ALL" | "OWNER_CHECK" | "IN_PROGRESS";
 export type InquiryGroup =
   "OWNER_CHECK" | "AI_INTAKE" | "OWNER_HANDLING" | "RESERVED" | "COMPLETED";
 
-/**
- * 사장님 확인이 필요한 문의인지 판단합니다.
- * 서버가 OWNER_CHECK와 사유를 함께 줄 때만 확인 필요로 봅니다.
- * 참고정보 미확인(unconfirmedLabels)은 판단에 쓰지 않습니다. (10/26 기준)
- */
-export function needsOwnerCheck(inquiry: InquirySummary): boolean {
-  return (
-    inquiry.status === "OWNER_CHECK" && inquiry.ownerCheckReason !== undefined
-  );
+export function isSafety(inquiry: InquirySummary): boolean {
+  return inquiry.safetyFlag === true || inquiry.ownerCheckReason === "SAFETY";
 }
 
-/** 문의가 어느 묶음에 들어가는지 */
+/** 서버의 진행 단계는 인수 후에도 그대로일 수 있어 안전 문의는 응대 주체까지 확인합니다. */
 export function groupOf(inquiry: InquirySummary): InquiryGroup {
-  if (needsOwnerCheck(inquiry)) return "OWNER_CHECK";
-  // 사유 없이 OWNER_CHECK가 오면 잘못된 값이므로 덕구 접수로 둡니다.
-  if (inquiry.status === "OWNER_CHECK") return "AI_INTAKE";
-  return inquiry.status;
+  if (inquiry.status !== "OWNER_CHECK") return inquiry.status;
+  if (isSafety(inquiry)) {
+    return inquiry.handler === "OWNER" ? "OWNER_HANDLING" : "OWNER_CHECK";
+  }
+  return inquiry.ownerCheckReason ? "OWNER_CHECK" : "AI_INTAKE";
+}
+
+export function needsOwnerCheck(inquiry: InquirySummary): boolean {
+  return groupOf(inquiry) === "OWNER_CHECK";
+}
+
+/** 탭 건수를 센 뒤에만 사용합니다. 각 목록의 최신순은 그대로 유지합니다. */
+export function splitSafety(items: InquirySummary[]) {
+  const safety: InquirySummary[] = [];
+  const regular: InquirySummary[] = [];
+  for (const item of items) (isSafety(item) ? safety : regular).push(item);
+  return { safety, regular };
 }
 
 /**

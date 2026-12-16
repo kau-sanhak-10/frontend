@@ -181,6 +181,8 @@ export type InquirySummary = {
   receivedAt: number;
   status: InquiryStatus;
   ownerCheckReason?: OwnerCheckReason;
+  handler?: Handler;
+  safetyFlag?: boolean;
   /** 목록 카드에 한 줄로 보여 줄 안내 */
   note: string;
   /** 참고정보 중 미확인인 항목 이름 (표시만 하고 확인 필요로 보내지 않음) */
