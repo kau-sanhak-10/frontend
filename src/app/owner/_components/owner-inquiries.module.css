@@ -100,7 +100,8 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.inboxTitle {
+.appBar .inboxTitle {
+  font-weight: 600;
   flex: 1;
   line-height: 1.4;
 }
@@ -108,6 +109,9 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: -12px;
+}
+.inboxTabs .tab[aria-selected="true"] {
+  font-weight: 600;
 }
 .inboxTabs .tab {
   min-width: 0;
@@ -133,6 +137,11 @@
   margin: 0;
 }
 .priority {
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  letter-spacing: inherit;
   display: flex;
   width: 100%;
   align-items: center;
@@ -153,7 +162,8 @@
   margin-top: 16px;
 }
 .priority strong {
-  font-size: 1.0625rem;
+  font-weight: 600;
+  font-size: 1rem;
 }
 .priority small {
   color: #804a47;
@@ -164,7 +174,7 @@
   display: flex;
   align-items: center;
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 500;
 }
 .inquiryRows {
   gap: 0;
@@ -192,7 +202,8 @@
   word-break: keep-all;
 }
 .intakeRow .cardTitle {
-  font-size: 1.125rem;
+  font-weight: 600;
+  font-size: 1rem;
   line-height: 1.35;
   letter-spacing: -0.028em;
 }
@@ -237,9 +248,6 @@
   }
   .intakeRow {
     gap: 7px;
-  }
-  .intakeRow .cardTitle {
-    font-size: 1.0625rem;
   }
 }
 .intakeRow:focus-visible {
@@ -382,7 +390,7 @@
   display: flex;
   max-width: 430px;
   margin: 0 auto;
-  padding: 8px 8px calc(20px + env(safe-area-inset-bottom));
+  padding: 5px 6px calc(6px + env(safe-area-inset-bottom));
   border-top: 1px solid #e4e4e4;
   background: #ffffff;
 }
@@ -393,22 +401,24 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   min-height: 54px;
-  padding: 5px 0;
-  border-radius: 10px;
-  color: #56595c;
-  font-size: 0.75rem;
-  line-height: 18px;
+  color: #596474;
+  font:
+    500 0.8125rem/1.45 Pretendard,
+    "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    sans-serif;
   text-decoration: none;
 }
-
 .tabBarItem[aria-current="page"] {
-  background: #f7f7f8;
-  color: #b35300;
-  font-weight: 700;
+  color: #aa4b00;
+  font-weight: 600;
 }
-
+.tabBarItem[aria-current="page"] svg {
+  stroke: #cc6000;
+  fill: #fff1da;
+}
 .ownerDetail {
   gap: 16px;
   word-break: keep-all;
@@ -424,15 +434,13 @@
   font-size: 0.9375rem;
 }
 
-.ownerDetail .detailHeader,
-.homePage .appBar {
+.ownerDetail .detailHeader {
   min-height: 56px;
   margin: -24px -20px 0;
   padding: 0 20px;
   border-bottom: 1px solid var(--border);
 }
-.ownerDetail h1,
-.homePage h1:not(.bizName) {
+.ownerDetail h1 {
   font-size: 1.25rem;
 }
 .ownerDetail .fieldList {
@@ -1272,33 +1280,65 @@
 }
 
 /* ── 홈 (B01 · 오늘) ── */
-.homePage {
-  overflow-wrap: anywhere;
-  gap: 16px;
-}
-
-.bizRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: -4px;
-}
-
-.bizName {
-  margin: 0;
-  font-size: 1rem;
+.homePage.withTabBar {
+  --text: #202832;
+  --sub: #596474;
+  --primary: #ff940a;
+  font-family:
+    Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic",
+    sans-serif;
   font-weight: 500;
-  line-height: 24px;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  gap: 20px;
 }
-
-.bizDate {
+.homePage .appBar {
+  padding-block: 7px;
+  border: 0;
+  margin-bottom: -10px;
+  min-height: 58px;
+}
+.homePage .appBar img,
+.homePage .iconButton {
+  flex: none;
+}
+.homePage .iconButton {
+  position: relative;
+  color: var(--text);
+  margin-left: -8px;
+}
+.iconButton[data-unread="true"]::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  border: 2px solid white;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  background: var(--primary);
+}
+.bizName {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin: 0;
-  color: #56595c;
-  font-size: 0.8125rem;
-  line-height: 20px;
+  min-width: 0;
+  flex: 1;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 600;
+  padding-left: 12px;
+  border-left: 1px solid #e0e4e9;
+  overflow-wrap: anywhere;
 }
-
+.bizDate {
+  color: var(--sub);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .homeSection {
   display: flex;
   flex-direction: column;
@@ -1379,41 +1419,15 @@
   border-color: #b60c0c;
 }
 
-.homeSectionHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  margin-bottom: -10px;
-}
-
-.homeSectionTitle {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 24px;
-}
-
-.homeSectionLink,
-.homeSectionCount {
+.homeSectionLink {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 20px;
   text-decoration: none;
+  color: #aa4b00;
 }
-
-.homeSectionLink {
-  color: #b35300;
-}
-
-.homeSectionCount {
-  color: #56595c;
-}
-
 .checkHeader,
 .checkHeader a,
 .checkMeta,
@@ -1431,13 +1445,15 @@
 }
 .checkHeader h2 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
   line-height: 1.45;
   letter-spacing: -0.035em;
 }
 .checkHeader h2 span,
 .inboxTitle span {
-  font-size: 1.125rem;
+  font-size: 1rem;
+  font-weight: 600;
   color: #ae4a00;
   white-space: nowrap;
 }
@@ -1447,17 +1463,17 @@
   min-height: 44px;
   text-decoration: none;
   color: #515a67;
-  font-size: 0.9375rem;
-  font-weight: 550;
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 .checkCard {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 88px;
+  grid-template-columns: minmax(0, 1fr) 78px;
   align-items: center;
   gap: 0 8px;
-  padding: 16px 18px;
+  padding: 20px 18px 18px;
   border-radius: 16px;
-  background: #f2f4f7;
+  background: #f3f5f7;
   color: #22262e;
   text-decoration: none;
   letter-spacing: -0.022em;
@@ -1466,27 +1482,30 @@
 }
 .checkCopy {
   min-width: 0;
-  padding: 4px 0 18px;
+  padding: 0 0 18px;
 }
 .checkCardTitle {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 1.375rem;
+  font-size: 1.3125rem;
+  font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.35;
 }
 .checkCardNote {
   margin-top: 5px;
-  color: #485364;
-  font-size: 1rem;
+  color: #46515f;
+  font-weight: 400;
+  font-size: 0.9375rem;
 }
 .checkMeta {
   font-size: 0.875rem;
   color: #586372;
   gap: 5px;
-  margin-top: 12px;
+  margin-top: 10px;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 .checkMeta svg,
@@ -1498,8 +1517,8 @@
   flex: none;
 }
 .inquiryIcon {
-  width: 29px;
-  height: 29px;
+  width: 25px;
+  height: 25px;
   color: #424953;
 }
 .checkCard > .inquiryIcon,
@@ -1508,11 +1527,11 @@
   margin-bottom: 14px;
 }
 .checkCard > .inquiryIcon {
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
 }
 .portrait {
-  width: 90%;
+  width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 50%;
@@ -1535,8 +1554,8 @@
   border-radius: 11px;
   justify-content: center;
   gap: 4px;
-  font-weight: 700;
-  font-size: 1.0625rem;
+  font-weight: 600;
+  font-size: 1rem;
 }
 .checkCard:hover .checkCardAction {
   filter: brightness(0.93);
@@ -1545,7 +1564,14 @@
   filter: brightness(0.85);
 }
 .pager {
-  margin-top: -5px;
+  margin-top: -10px;
+}
+.pager svg {
+  width: 16px;
+  height: 16px;
+}
+.homePage .homeSection + .homeSection {
+  margin-top: 4px;
 }
 .pager button {
   background: none;
@@ -1574,27 +1600,14 @@
   font-variant-numeric: tabular-nums;
 }
 .pages i {
-  height: 7px;
-  width: 7px;
+  height: 6px;
+  width: 6px;
   border-radius: 5px;
   background: #d6d9dd;
 }
 .pages i[data-current="true"] {
-  width: 18px;
-  background: #ae4a00;
-}
-@media (max-width: 405px) {
-  .checkCard {
-    grid-template-columns: minmax(0, 1fr) 74px;
-    padding-inline: 15px;
-  }
-  .checkCardNote {
-    font-size: 0.9375rem;
-  }
-  .checkCard > .inquiryIcon {
-    width: 42px;
-    height: 42px;
-  }
+  width: 15px;
+  background: var(--primary);
 }
 @media (max-width: 360px) {
   .checkCard {
@@ -1616,8 +1629,8 @@
     font-size: 0.8125rem;
   }
   .checkCard > .inquiryIcon {
-    width: 37px;
-    height: 37px;
+    width: 36px;
+    height: 36px;
   }
 }
 .compare {
@@ -1628,158 +1641,118 @@
 .pager button:focus-visible,
 .checkCard:focus-visible,
 .timelineItem:focus-visible,
-.intakeCard:focus-visible {
+.priority:focus-visible {
   outline: 3px solid #b35300;
   outline-offset: 2px;
 }
 
-/* 오늘 방문 순서 (시간 · 축 · 현장) */
+/* 오늘 방문 순서 */
 .timeline {
   margin: 0;
-  padding: 12px 0;
+  padding: 0;
   list-style: none;
 }
-
 .timelineItem {
+  position: relative;
   display: grid;
-  grid-template-columns: 64px 12px 1fr;
-  gap: 8px;
-  padding-bottom: 12px;
+  grid-template-columns: 16px minmax(3.8rem, auto) minmax(0, 1fr) 16px;
+  gap: 10px;
+  align-items: start;
+  min-height: 88px;
+  padding: 19px 0;
   color: inherit;
   text-decoration: none;
 }
-
-.timelineTime {
-  display: flex;
-  flex-direction: column;
+.timelineItem > svg {
+  color: #818b97;
+  align-self: center;
 }
-
-.timelineTime strong {
-  font-size: 1.125rem;
-  font-weight: 700;
-  line-height: 27px;
-}
-
-.timelineTime span {
-  color: #56595c;
-  font-size: 0.8125rem;
-  line-height: 20px;
-}
-
-/* 점 + 다음 방문까지 이어지는 세로 선 */
-.timelineAxis {
-  position: relative;
-}
-
-.timelineAxis::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  left: 2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #56595c;
-}
-
-.timelineAxis::after {
-  content: "";
-  position: absolute;
-  top: 22px;
-  bottom: -12px;
-  left: 5.5px;
-  width: 1px;
-  background: #e4e4e4;
-}
-
-li:last-child > .timelineItem .timelineAxis::after {
-  display: none;
-}
-
-.timelineNext::before {
-  background: #ff9200;
-}
-
+.timelineTime,
 .timelineBody {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.timelineTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 27px;
-}
-
-.timelineArea {
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 24px;
-}
-
-.timelineChange {
-  color: #b35300;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.statusConfirmed {
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: #e5faf0;
-  color: #006b2b;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.timelinePlace {
-  font-size: 0.875rem;
-  line-height: 22px;
-}
-
-.timelineNote {
-  color: #56595c;
-  font-size: 0.875rem;
-  line-height: 22px;
-}
-
-/* 덕구가 맡고 있는 접수 */
-.intakeCard {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 68px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #fff7eb;
-  color: inherit;
-  text-decoration: none;
-}
-
-.intakeText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
   min-width: 0;
 }
-
-.intakeTitle {
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 24px;
+.timelineTime {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-
-.intakeNote {
-  color: #56595c;
+.timelineTime strong,
+.timelineBody strong {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.timelineTime small,
+.timelineNote {
+  font-weight: 400;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.timelineTime small {
   font-size: 0.8125rem;
-  line-height: 20px;
+}
+.timelineBody strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.timelineChange,
+.timelineItem[data-next="true"] .timelineTime strong {
+  color: #aa4b00;
+}
+.timelineChange {
+  font-size: 0.875rem;
+}
+.timelineItem[data-done="true"] strong {
+  font-weight: 500;
+  color: var(--sub);
+}
+.timelineAxis {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-top: 7px;
+  background: white;
+  border: 1.5px solid #9ba6b2;
+}
+.timelineItem[data-done="true"] .timelineAxis,
+.timelineItem[data-next="true"] .timelineAxis {
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+  border: 0;
+  background: #e9edf1;
+  color: var(--sub);
+}
+.timelineItem[data-next="true"] .timelineAxis {
+  background: var(--primary);
+  border: 3px solid #ffecd2;
+}
+.timeline li:not(:last-child) .timelineItem::before {
+  content: "";
+  position: absolute;
+  left: 7.5px;
+  top: 31px;
+  width: 1px;
+  height: 100%;
+  background: #e2e6eb;
+}
+@media (max-width: 360px) {
+  .timelineItem {
+    grid-template-columns: 16px auto minmax(0, 1fr) 16px;
+    gap: 8px;
+  }
+  .homePage .appBar {
+    gap: 8px;
+  }
+  .bizName {
+    padding-left: 8px;
+  }
 }

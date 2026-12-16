@@ -24,15 +24,20 @@ export function formatMonthDay(time: number): string {
   return `${d.getMonth() + 1}.${pad(d.getDate())}`;
 }
 
-/** 접수 시각. 오늘이면 '오늘 09:42', 어제면 '어제 16:10', 그 전이면 '10.18 14:00' */
-export function formatReceivedAt(time: number, now: number): string {
+export function formatDay(time: number, now: number) {
   const d = new Date(time);
   const today = new Date(now);
-  if (sameDay(d, today)) return `오늘 ${formatClock(time)}`;
+  if (sameDay(d, today)) return "오늘";
   const yesterday = new Date(now);
   yesterday.setDate(today.getDate() - 1);
-  if (sameDay(d, yesterday)) return `어제 ${formatClock(time)}`;
-  return `${formatMonthDay(time)} ${formatClock(time)}`;
+  if (sameDay(d, yesterday)) return "어제";
+  return d.getFullYear() === today.getFullYear()
+    ? formatMonthDay(time)
+    : d.getFullYear() + "." + formatMonthDay(time);
+}
+/** 접수 시각. 오늘이면 '오늘 09:42', 어제면 '어제 16:10', 그 전이면 '10.18 14:00' */
+export function formatReceivedAt(time: number, now: number): string {
+  return formatDay(time, now) + " " + formatClock(time);
 }
 
 /** 방문 시간 범위. 오늘이면 '오늘 14:00–15:00', 아니면 '10.21 14:00–15:00' */

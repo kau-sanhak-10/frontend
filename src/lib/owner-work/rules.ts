@@ -170,6 +170,13 @@ export const NOTIFICATION_FILTER_LABEL: Record<NotificationFilter, string> = {
   WORK: "업무",
 };
 
+export function notificationListHref(params: Pick<URLSearchParams, "get">) {
+  const tab = params.get("tab");
+  const query = new URLSearchParams();
+  if (tab === "SAFETY" || tab === "WORK") query.set("tab", tab);
+  if (params.get("unread") === "1") query.set("unread", "1");
+  return "/owner/notifications" + (query.size ? "?" + query : "");
+}
 /** 고른 구분의 알림을 최신 것부터. 전체는 종류를 섞어 시간순으로 보여 줍니다. */
 export function filterNotifications(
   list: OwnerNotification[],
@@ -180,6 +187,21 @@ export function filterNotifications(
       filter === "ALL" ? true : filter === "SAFETY" ? n.safety : !n.safety,
     )
     .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** 전체에서 안 읽은 안전 알림은 위에 한 번만 표시합니다. */
+export function notificationRows(
+  list: OwnerNotification[],
+  filter: NotificationFilter,
+  onlyUnread: boolean,
+) {
+  const tab = filterNotifications(list, filter);
+  const unread = tab.filter((n) => n.readAt === null);
+  const priority = filter === "ALL" ? unread.filter((n) => n.safety) : [];
+  const rows = (onlyUnread ? unread : tab).filter(
+    (n) => filter !== "ALL" || !n.safety || n.readAt !== null,
+  );
+  return { unread, priority, rows };
 }
 
 export function countByFilter(
