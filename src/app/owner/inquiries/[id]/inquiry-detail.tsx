@@ -3,6 +3,7 @@
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { OwnerGate } from "../../_components/owner-gate";
 import { OwnerPhoto, PhotoRefreshContext } from "../../_components/owner-photo";
 import auth from "../../_components/owner-auth.module.css";
@@ -17,7 +18,6 @@ import {
   displayValue,
   groupMissing,
   groupOf,
-  needsOwnerCheck,
   splitSummary,
 } from "@/lib/owner-inquiries/rules";
 import {
@@ -47,6 +47,22 @@ function DetailBody({
   source: InquirySource;
   inquiryId: string;
 }) {
+  const params = useSearchParams();
+  const safety = params.get("safety");
+  const fromHome = params.get("from") === "home";
+  const tab = params.get("tab");
+  const backParams = new URLSearchParams();
+  if (tab === "OWNER_CHECK" || tab === "IN_PROGRESS")
+    backParams.set("tab", tab);
+  if (safety === "check" || safety === "handling") {
+    backParams.set("safety", safety);
+    if (fromHome) backParams.set("from", "home");
+  }
+  const back = backParams.size
+    ? "/owner/inquiries?" + backParams.toString()
+    : fromHome
+      ? "/owner"
+      : "/owner/inquiries";
   const { result, loadedAt, reload, refresh } = useInquiryDetail(
     source,
     inquiryId,
@@ -56,9 +72,15 @@ function DetailBody({
     <main className={`${auth.page} ${styles.ownerDetail}`}>
       <header className={styles.detailHeader}>
         <Link
-          href="/owner/inquiries"
+          href={back}
           className={auth.backLink}
-          aria-label="접수함으로 돌아가기"
+          aria-label={
+            back === "/owner"
+              ? "홈으로 돌아가기"
+              : backParams.has("safety")
+                ? "안전 문의 목록으로 돌아가기"
+                : "접수함으로 돌아가기"
+          }
         >
           ‹
         </Link>
@@ -137,7 +159,7 @@ function DetailContent({
         </p>
       </section>
 
-      {needsOwnerCheck(inquiry) && inquiry.ownerCheckReason ? (
+      {inquiry.status === "OWNER_CHECK" && inquiry.ownerCheckReason ? (
         <p className={auth.notice} role="status">
           <strong>{OWNER_CHECK_REASON_LABEL[inquiry.ownerCheckReason]}</strong>{" "}
           {inquiry.note}

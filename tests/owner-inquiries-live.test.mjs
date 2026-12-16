@@ -15,6 +15,9 @@ import {
   displayValue,
   initialDraft,
   needsOwnerCheck,
+  filterByTab,
+  countByTab,
+  splitSafety,
 } from "../src/lib/owner-inquiries/rules.ts";
 
 const listItem = (over = {}) => ({
@@ -187,6 +190,46 @@ test("목록은 이름을 가리고, 확인 필요는 서버 이유가 있을 �
   assert.equal(needsOwnerCheck(safety), true);
   assert.equal(safety.title, "수리 문의");
   assert.match(safety.note, /안전/);
+});
+
+test("안전 문의는 건별 집계하고 직접 인수한 건만 처리 중으로 옮긴다", () => {
+  const safety = {
+    status: "OWNER_CHECK",
+    ownerCheckReason: "SAFETY",
+    safetyFlag: true,
+  };
+  const list = [
+    { ...safety, inquiryId: 8 },
+    { ...safety, inquiryId: 7, ownerCheckReason: null },
+    { ...safety, inquiryId: 6, handlerMode: "OWNER" },
+    { ...safety, inquiryId: 5, status: "CLOSED" },
+    { ...safety, inquiryId: 4, status: "BOOKED" },
+    {
+      inquiryId: 3,
+      status: "OWNER_CHECK",
+      ownerCheckReason: "CUSTOMER_REQUEST",
+    },
+  ].map((item) => mapListItem(listItem(item)));
+  assert.deepEqual(countByTab(list), {
+    ALL: 6,
+    OWNER_CHECK: 3,
+    IN_PROGRESS: 1,
+  });
+  const { safety: waiting, regular } = splitSafety(
+    filterByTab(list, "OWNER_CHECK"),
+  );
+  assert.deepEqual(
+    waiting.map((i) => i.id),
+    ["8", "7"],
+  );
+  assert.deepEqual(
+    regular.map((i) => i.id),
+    ["3"],
+  );
+  assert.deepEqual(
+    splitSafety(filterByTab(list, "IN_PROGRESS")).safety.map((i) => i.id),
+    ["6"],
+  );
 });
 
 test("카드 설명은 확인 단계면 사장님이 할 일을, 아니면 보낸 사람과 미리보기를 보여 준다", () => {
