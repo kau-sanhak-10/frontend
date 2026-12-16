@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 
-const web = "http://127.0.0.1:35232";
-const api = "http://127.0.0.1:35231";
+const web = process.env.OWNER_TEST_WEB || "http://127.0.0.1:35232";
+const api = process.env.OWNER_TEST_API || "http://127.0.0.1:35231";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE_PATH
     ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href
@@ -19,6 +19,8 @@ const prefs = {
   CHANGE: true,
   CANCEL: true,
 };
+const read = new Set();
+let failRead = true;
 const baseNotification = {
   eventType: "NEEDS_CHECK",
   refType: "INQUIRY",
@@ -47,7 +49,7 @@ try {
     const headers = {
       "access-control-allow-origin": web,
       "access-control-allow-headers": "authorization,content-type",
-      "access-control-allow-methods": "GET,PUT,OPTIONS",
+      "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
     };
     if (route.request().method() === "OPTIONS")
       return route.fulfill({ status: 204, headers });
@@ -63,6 +65,24 @@ try {
         autoBookingEnabled: false,
         intakePaused: false,
       };
+    } else if (pathname.endsWith("/read")) {
+      const notificationId = Number(pathname.split("/").at(-2));
+      assert.equal(route.request().method(), "POST");
+      if (notificationId === 3 && failRead) {
+        failRead = false;
+        return route.fulfill({
+          status: 503,
+          headers,
+          json: { success: false, message: "retry" },
+        });
+      }
+      read.add(notificationId);
+      result = {
+        ...baseNotification,
+        notificationId,
+        refId: notificationId + 10,
+        readAt: new Date().toISOString(),
+      };
     } else if (pathname.endsWith("/owner/notifications")) {
       result = {
         content: [
@@ -76,7 +96,11 @@ try {
             eventType: "RESERVATION_CONFIRMED",
             safety: true,
           },
-        ],
+        ].map((n) =>
+          read.has(n.notificationId)
+            ? { ...n, readAt: new Date().toISOString() }
+            : n,
+        ),
         page: 0,
         size: 100,
         totalElements: 3,
@@ -122,21 +146,35 @@ try {
   assert.equal(await change.isChecked(), true);
   assert.equal(await safety.isChecked(), false);
   await page.getByRole("link", { name: "알림으로 돌아가기" }).click();
-  const urgent = page.getByRole("region", { name: "안전 확인 요청" });
-  const ordinary = page.getByRole("region", { name: "업무 알림" });
-  await urgent.getByRole("button", { name: /문의 12번/ }).waitFor();
-  await ordinary.getByRole("button", { name: /예약 13번/ }).waitFor();
-  assert.equal(await urgent.getByRole("button").count(), 1);
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  const button = (name) => page.getByRole("button", { name });
+  const urgent = button(/안전 확인 요청.*문의 12번/);
+  await urgent.waitFor();
+  await button(/예약 13번/).waitFor();
+  assert.equal(await button(/문의 11번/).count(), 1);
+  assert.equal(await button(/문의 12번/).count(), 1);
+  await page.getByRole("heading", { level: 2, name: "오늘" }).waitFor();
+  await tab("업무").click();
+  assert.equal(await urgent.count(), 0);
+  await page.getByRole("checkbox", { name: /안 읽음 2/ }).check();
+  await button("모두 읽음").click();
+  await page.getByText(/일부 알림을 읽음으로 바꾸지 못했어요/).waitFor();
+  assert.deepEqual([...read], [1]);
+  assert.equal(await button(/문의 11번/).count(), 0);
+  assert.equal(await button(/예약 13번/).count(), 1);
+  await button("모두 읽음").click();
+  await page.getByText("안 읽은 알림이 없어요.").waitFor();
+  assert.deepEqual([...read], [1, 3]);
+  await tab("전체").click();
+  await urgent.waitFor();
+  await page.reload();
+  await urgent.waitFor();
   assert.equal(
-    await ordinary.getByRole("button", { name: /문의 11번/ }).count(),
-    1,
-  );
-  assert.deepEqual(
-    await page.getByRole("heading", { level: 2 }).allTextContents(),
-    ["안전 확인 요청", "업무 알림"],
+    await page.getByRole("checkbox", { name: /안 읽음 1/ }).isChecked(),
+    true,
   );
   console.log(
-    "PASS: pending save locks edits; in-app safety alerts stay separate and first when external alerts are off",
+    "PASS: notification settings, safety, tab-scoped read, partial failure and retry",
   );
 } finally {
   finish();

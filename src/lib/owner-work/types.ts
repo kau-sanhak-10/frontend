@@ -64,6 +64,8 @@ export type OwnerNotification = {
   id: string;
   businessId: string;
   event: NotificationKind;
+  /** 수신 설정 분류와 별개로, 변경 요청과 확정을 구분합니다. */
+  confirmed?: boolean;
   /** 안전 관련 확인 요청이면 일반 알림과 따로 보여 줍니다. */
   safety: boolean;
   refType: "INQUIRY" | "RESERVATION";

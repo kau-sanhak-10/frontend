@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Chevron, InquiryIcon } from "./_components/inquiry-icon";
+import { useNotifications } from "./_components/use-notifications";
 import { useCallback, useState, useRef } from "react";
 import { OwnerGate } from "./_components/owner-gate";
 import { OwnerTabBar } from "./_components/owner-tab-bar";
@@ -18,7 +19,6 @@ import {
   filterByTab,
 } from "@/lib/owner-inquiries/rules";
 import {
-  areaOf,
   formatClock,
   formatReceivedAt,
   formatMonthDay,
@@ -46,33 +46,51 @@ function OwnerHomeBody({
 }) {
   const fetcher = useCallback(() => loadOverview(source), [source]);
   const { result, loadedAt, reload } = useLoad(fetcher);
+  const { result: notifications } = useNotifications(source);
+  const unread =
+    notifications?.ok && notifications.data.some((n) => n.readAt === null);
 
   return (
     <main className={`${auth.page} ${styles.withTabBar} ${styles.homePage}`}>
       <header className={styles.appBar}>
         <Image
           src="/owner/common/ilro-wordmark.svg"
-          width={50}
-          height={32}
+          width={41}
+          height={26}
           alt="일로"
           priority
         />
-
+        <h1 className={styles.bizName}>{businessName}</h1>
+        {loadedAt > 0 && (
+          <time className={styles.bizDate}>{formatTodayHeader(loadedAt)}</time>
+        )}
         <Link
           href="/owner/notifications"
           className={styles.iconButton}
           aria-label="알림"
+          data-unread={unread}
+          aria-describedby={unread ? "unread-hint" : undefined}
         >
-          <Image src="/owner/common/bell.svg" width={22} height={22} alt="" />
+          <svg
+            aria-hidden="true"
+            width="23"
+            height="23"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M5 10a7 7 0 0 1 14 0c0 2.6.3 3.8 1.5 5.6a1.5 1.5 0 0 1-1.3 2.3H4.8a1.5 1.5 0 0 1-1.3-2.3C4.7 13.8 5 12.6 5 10ZM10 21q2 1.7 4 0" />
+          </svg>
+          {unread && (
+            <span id="unread-hint" className={styles.srOnly}>
+              읽지 않은 알림이 있어요
+            </span>
+          )}
         </Link>
       </header>
-
-      <div className={styles.bizRow}>
-        <h1 className={styles.bizName}>{businessName}</h1>
-        {loadedAt > 0 && (
-          <p className={styles.bizDate}>{formatTodayHeader(loadedAt)}</p>
-        )}
-      </div>
       {result === null ? (
         <HomeSkeleton />
       ) : !result.ok ? (
@@ -119,17 +137,15 @@ function HomeContent({
     (v) => v.reservation.status !== "COMPLETED" && v.reservation.endAt > now,
   );
   const remaining = pending.length;
-  const intakeCount = inquiries.filter(
-    (i) => groupOf(i) === "AI_INTAKE",
-  ).length;
 
   // 다음에 갈 방문(아직 끝나지 않은 첫 방문)을 주황색 점으로 표시합니다.
   const nextVisitId = pending[0]?.id;
   const empty =
     !checks.length &&
     !visits.length &&
-    !intakeCount &&
-    !inquiries.some((i) => groupOf(i) === "OWNER_HANDLING");
+    !inquiries.some((i) =>
+      ["AI_INTAKE", "OWNER_HANDLING"].includes(groupOf(i)),
+    );
 
   return (
     <>
@@ -180,17 +196,18 @@ function HomeContent({
           </section>
 
           <section className={styles.homeSection} aria-labelledby="home-visits">
-            <div className={styles.homeSectionHeader}>
-              <h2 id="home-visits" className={styles.homeSectionTitle}>
-                오늘 방문
+            <div className={styles.checkHeader}>
+              <h2 id="home-visits">
+                오늘 방문 <span>{visits.length}건</span>
               </h2>
               {/* 방문 작업(메모·완료)은 일정 탭과 별도 화면이라 여기서 들어갑니다. (FE-13) */}
-              <Link href="/owner/visits" className={styles.homeSectionCount}>
+              <Link href="/owner/visits">
                 {visits.length === 0
                   ? "방문 작업 보기"
                   : remaining === 0
                     ? "오늘 방문 끝"
                     : `남은 ${remaining}곳`}
+                <Chevron />
               </Link>
             </div>
             {visits.length === 0 ? (
@@ -199,62 +216,73 @@ function HomeContent({
               <ol className={styles.timeline}>
                 {visits.map((visit) => {
                   const reservation = visit.reservation;
-                  const area = areaOf(reservation.address);
-                  const place = reservation.address.slice(area.length).trim();
+                  const done = reservation.status === "COMPLETED";
+                  const next = visit.id === nextVisitId;
+                  const status =
+                    reservation.status === "REQUESTED"
+                      ? "예약 요청"
+                      : reservation.changeRequest
+                        ? "변경 요청 · 예약 유지"
+                        : null;
                   return (
                     <li key={visit.id}>
                       <Link
                         href={
                           reservation.id != null
-                            ? `/owner/visits/${reservation.id}`
-                            : `/owner/inquiries/${visit.id}`
+                            ? `/owner/visits/${encodeURIComponent(reservation.id)}?from=home`
+                            : `/owner/inquiries/${encodeURIComponent(visit.id)}?from=home`
                         }
                         className={styles.timelineItem}
+                        data-next={next}
+                        data-done={done}
                       >
-                        <span className={styles.timelineTime}>
-                          <strong>{formatClock(reservation.startAt)}</strong>
-                          <span>–{formatClock(reservation.endAt)}</span>
-                        </span>
                         <span
-                          className={`${styles.timelineAxis} ${
-                            visit.id === nextVisitId ? styles.timelineNext : ""
-                          }`}
+                          className={styles.timelineAxis}
                           aria-hidden="true"
-                        />
+                        >
+                          {done && (
+                            <svg
+                              width="12"
+                              height="12"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="m5 12 4.5 4.5L19 7" />
+                            </svg>
+                          )}
+                        </span>
+                        <span className={styles.timelineTime}>
+                          {next && (
+                            <span className={styles.srOnly}>다음 방문 </span>
+                          )}
+                          <strong>{formatClock(reservation.startAt)}</strong>
+                          <small>
+                            <span className={styles.srOnly}>부터 </span>
+                            {formatClock(reservation.endAt)}
+                          </small>
+                        </span>
                         <span className={styles.timelineBody}>
-                          <span className={styles.timelineTop}>
-                            <span className={styles.timelineArea}>{area}</span>
-                            {reservation.status === "COMPLETED" ? (
-                              <span className={styles.cardNote}>작업 완료</span>
-                            ) : reservation.status === "REQUESTED" ? (
+                          <strong>
+                            {reservation.address || "주소 미입력"}
+                          </strong>
+                          <span className={styles.timelineNote}>
+                            {visit.customerLabel} ·{" "}
+                            {done ? "작업 완료" : visit.title}
+                          </span>
+                          {!done &&
+                            (status ? (
                               <span className={styles.timelineChange}>
-                                예약 요청
-                              </span>
-                            ) : reservation.changeRequest ? (
-                              <span className={styles.timelineChange}>
-                                변경 요청 · 예약 유지
+                                {status}
                               </span>
                             ) : (
-                              <span className={styles.statusConfirmed}>
-                                <Image
-                                  src="/owner/common/status-check.svg"
-                                  width={14}
-                                  height={14}
-                                  alt=""
-                                />
-                                예약 확정
-                              </span>
-                            )}
-                          </span>
-                          {place && (
-                            <span className={styles.timelinePlace}>
-                              {place}
-                            </span>
-                          )}
-                          <span className={styles.timelineNote}>
-                            {visit.customerLabel} · {visit.title}
-                          </span>
+                              <span className={styles.srOnly}>예약 확정</span>
+                            ))}
                         </span>
+                        <Chevron />
                       </Link>
                     </li>
                   );
@@ -262,30 +290,6 @@ function HomeContent({
               </ol>
             )}
           </section>
-
-          {/* 덕구와 대화 중인 문의가 있을 때만 보여 줍니다. 0건 안내는 위 카드와 헷갈려요. */}
-          {intakeCount > 0 && (
-            <Link href="/owner/inquiries" className={styles.intakeCard}>
-              <Image
-                src="/owner/common/deokgu-intake.png"
-                width={44}
-                height={48}
-                alt=""
-              />
-              <span className={styles.intakeText}>
-                <span className={styles.intakeTitle}>덕구가 접수 중</span>
-                <span className={styles.intakeNote}>
-                  {intakeCount}건 · 사진·증상 확인 중
-                </span>
-              </span>
-              <Image
-                src="/owner/common/next-18.svg"
-                width={18}
-                height={18}
-                alt=""
-              />
-            </Link>
-          )}
         </>
       )}
     </>
@@ -384,7 +388,6 @@ function CheckCards({
             <span>
               {by && by + " · "}
               {formatReceivedAt(inquiry.receivedAt, now)}
-              {!many && " 접수"}
             </span>
           </span>
         </span>
@@ -403,9 +406,11 @@ function CheckCards({
         <span className={styles.checkCardAction}>
           {many
             ? "안전 확인 목록 보기"
-            : schedule
-              ? "변경 요청 보기"
-              : "접수 내용 보기"}{" "}
+            : safe
+              ? "안전 문의 보기"
+              : schedule
+                ? "변경 요청 보기"
+                : "접수 내용 보기"}{" "}
           <Chevron />
         </span>
       </Link>

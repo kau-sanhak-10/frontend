@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { OwnerGate } from "../../_components/owner-gate";
@@ -21,27 +22,45 @@ import {
   loadInquiryDetail,
   type InquirySource,
 } from "@/lib/owner-inquiries/source";
-import { VISIT_STATUS_LABEL } from "@/lib/owner-work/rules";
+import {
+  VISIT_STATUS_LABEL,
+  notificationListHref,
+} from "@/lib/owner-work/rules";
 import { loadVisit } from "@/lib/owner-work/source";
 import type { Visit } from "@/lib/owner-work/types";
 
 /** 방문 작업 상세 (B-23·B-24·B-25) */
 export function VisitDetailView({ visitId }: { visitId: string }) {
+  const params = useSearchParams();
+  const from = params.get("from");
+  const back =
+    from === "notifications"
+      ? notificationListHref(params)
+      : from === "home"
+        ? "/owner"
+        : "/owner/visits";
+  const label =
+    from === "notifications"
+      ? "알림으로 돌아가기"
+      : from === "home"
+        ? "홈으로 돌아가기"
+        : "방문 일정으로 돌아가기";
   return (
     <OwnerGate screenName="방문 작업">
       {({ source }) => (
         <main className={auth.page}>
           <header className={styles.detailHeader}>
-            <Link
-              href="/owner/visits"
-              className={auth.backLink}
-              aria-label="방문 일정으로 돌아가기"
-            >
+            <Link href={back} className={auth.backLink} aria-label={label}>
               ‹
             </Link>
             <h1 className={auth.headerTitle}>방문 작업</h1>
           </header>
-          <VisitBody source={source} visitId={visitId} />
+          <VisitBody
+            source={source}
+            visitId={visitId}
+            back={back}
+            label={label}
+          />
         </main>
       )}
     </OwnerGate>
@@ -49,9 +68,13 @@ export function VisitDetailView({ visitId }: { visitId: string }) {
 }
 
 function VisitBody({
+  back,
+  label,
   source,
   visitId,
 }: {
+  back: string;
+  label: string;
   source: InquirySource;
   visitId: string;
 }) {
@@ -71,10 +94,10 @@ function VisitBody({
         body="취소됐거나 볼 수 있는 권한이 없는 예약이에요."
       >
         <Link
-          href="/owner/visits"
+          href={back}
           className={`${auth.button} ${auth.secondary} ${auth.full}`}
         >
-          방문 일정으로 돌아가기
+          {label}
         </Link>
       </StatusPanel>
     ) : (
