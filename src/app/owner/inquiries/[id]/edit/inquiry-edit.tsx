@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OwnerGate } from "../../../_components/owner-gate";
 import auth from "../../../_components/owner-auth.module.css";
+import { Chevron } from "../../../_components/inquiry-icon";
 import styles from "../../../_components/owner-inquiries.module.css";
 import { DetailError, DetailSkeleton } from "../detail-states";
 import { useInquiryDetail } from "../use-inquiry-detail";
@@ -61,7 +62,7 @@ function EditBody({
           className={auth.backLink}
           aria-label="접수 상세로 돌아가기"
         >
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={auth.headerTitle}>접수 정보 수정</h1>
       </header>

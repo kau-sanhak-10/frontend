@@ -132,7 +132,9 @@ function HomeContent({
   // 홈 건수와 접수함 '확인 필요' 탭 건수는 같은 함수로 셉니다.
   const checks = filterByTab(inquiries, "OWNER_CHECK");
   const pending = visits.filter(
-    (v) => v.reservation.status !== "COMPLETED" && v.reservation.endAt > now,
+    ({ reservation }) =>
+      (reservation.status ?? "CONFIRMED") === "CONFIRMED" &&
+      reservation.endAt > now,
   );
   const remaining = pending.length;
 
@@ -180,7 +182,7 @@ function HomeContent({
               <h2 id="home-checks">
                 확인할 일 <span>{checks.length}건</span>
               </h2>
-              <Link href="/owner/inquiries">
+              <Link href="/owner/inquiries?tab=OWNER_CHECK">
                 전체 보기 <Chevron />
               </Link>
             </div>

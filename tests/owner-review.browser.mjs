@@ -80,6 +80,12 @@ try {
     })
     .waitFor();
   await page.getByAltText("보일러 사진 예시").evaluate((el) => el.decode());
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight,
+    ),
+    "상단 안내 아래 대화와 하단 버튼이 한 화면에 들어와야 합니다.",
+  );
   await page.goto(`${base}/owner/inquiries/inq-106?mock=summaryfail`);
   await page
     .getByText(

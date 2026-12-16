@@ -113,24 +113,10 @@
 }
 
 main.notifications {
-  --text: #202832;
-  --sub: #596474;
   gap: 0;
-  padding-top: 0;
-  font-family:
-    Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic",
-    sans-serif;
-  line-height: 1.45;
-  letter-spacing: -0.02em;
-  font-weight: 500;
-}
-.notifications > header {
-  min-height: 58px;
 }
 .notifications h1 {
   flex: 1;
-  font-size: 1.1875rem;
-  font-weight: 600;
 }
 .notifications header a {
   color: var(--text);

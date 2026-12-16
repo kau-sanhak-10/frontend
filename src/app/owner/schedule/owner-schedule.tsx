@@ -367,15 +367,19 @@ function Schedule({ source }: { source: InquirySource }) {
     (item) => item.kind === "visit" && item.status !== "취소",
   );
 
-  const remaining = visits.filter((item) => item.status !== "완료");
-  const next =
-    date === today
-      ? remaining.find(
-          (item) => item.status !== "예약 요청" && item.endAt > loadedAt,
-        )
-      : undefined;
+  const remaining = visits.filter(
+    (item) =>
+      item.status !== "완료" &&
+      item.status !== "예약 요청" &&
+      item.endAt > loadedAt,
+  );
+  const next = date === today ? remaining[0] : undefined;
 
   function goBack() {
+    if (view?.inquiryId) {
+      router.replace(`/owner/inquiries/${view.inquiryId}`);
+      return;
+    }
     if (view?.expectedChangeId) {
       setView({ mode: "requests" });
       return;
@@ -488,7 +492,9 @@ function Schedule({ source }: { source: InquirySource }) {
                 ? "변경 이력으로 돌아가기"
                 : view.item && (mode === "change" || mode === "cancel")
                   ? "방문 상세로 돌아가기"
-                  : "일정으로 돌아가기"
+                  : view.inquiryId
+                    ? "접수 상세로 돌아가기"
+                    : "일정으로 돌아가기"
             }
             disabled={saving}
             onClick={goBack}

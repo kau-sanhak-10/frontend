@@ -1,14 +1,5 @@
 main.page {
-  --primary: #ff970e;
-  --primary-deep: #a34400;
-  --border: #e5e9ef;
-  --soft: #f4f5f7;
-  --text: #20252e;
-  --sub: #596474;
   gap: 16px;
-  min-height: calc(100dvh - 43px);
-  padding-top: 0;
-  letter-spacing: -0.025em;
 }
 
 main.page[data-subpage="true"] {
@@ -30,23 +21,11 @@ main.page[data-subpage="true"] {
   justify-content: space-between;
   gap: 8px;
 }
-.header {
-  min-height: 60px;
-}
-.header h1 {
-  font-size: 1.375rem;
-  margin: 0;
-  line-height: 1.3;
-  letter-spacing: -0.04em;
-}
 .page[data-subpage="true"] .header {
   margin: 0 -20px;
   padding: 0 20px;
   justify-content: flex-start;
   border-bottom: 1px solid var(--border);
-}
-.page[data-subpage="true"] .header h1 {
-  font-size: 1.1875rem;
 }
 .page button {
   cursor: pointer;
@@ -81,7 +60,7 @@ main.page[data-subpage="true"] {
 .add {
   color: var(--primary-deep);
   font-size: 0.9375rem;
-  font-weight: 700;
+  font-weight: 600;
   gap: 4px;
 }
 .add span {
@@ -93,13 +72,12 @@ main.page[data-subpage="true"] {
 }
 .dateTitle,
 .daySummary h2,
-.details h2 {
-  font-size: 1.0625rem;
-  font-weight: 750;
+.details h2,
+.history h2 {
+  font-size: var(--section-size);
+  font-weight: 600;
+  letter-spacing: -0.035em;
   margin: 0;
-}
-.dateTitle {
-  font-size: 1.1875rem;
 }
 .weekActions {
   gap: 0;
@@ -141,7 +119,7 @@ main.page[data-subpage="true"] {
   border-radius: 50%;
   color: var(--text);
   font-size: 1.0625rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .week button:last-child,
 .week button:last-child strong {
@@ -150,7 +128,7 @@ main.page[data-subpage="true"] {
 .week button[aria-pressed="true"] strong {
   color: var(--text);
   background: var(--primary);
-  font-weight: 800;
+  font-weight: 600;
 }
 .week button[aria-current="date"]:not([aria-pressed="true"]) strong {
   box-shadow: inset 0 0 0 1px var(--primary);
@@ -177,7 +155,7 @@ main.page[data-subpage="true"] {
   border-radius: 13px;
   background: var(--soft);
   font-size: 0.9375rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 .changes[data-pending="true"],
 .pending {
@@ -218,7 +196,7 @@ main.page[data-subpage="true"] {
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
-  --rail: 68px;
+  --rail: 4.25rem;
 }
 .timelineRow {
   display: grid;
@@ -228,11 +206,14 @@ main.page[data-subpage="true"] {
 }
 .time {
   display: grid;
+  white-space: nowrap;
   align-content: start;
   gap: 2px;
   font-variant-numeric: tabular-nums;
 }
-.time strong {
+.time strong,
+.entryTitle strong {
+  font-weight: 600;
   font-size: 1.0625rem;
 }
 .time small,
@@ -295,13 +276,10 @@ main.page[data-subpage="true"] {
   color: var(--text);
 }
 .entryTitle small {
-  font-weight: 650;
+  font-weight: 600;
   flex-shrink: 0;
   max-width: 58%;
   text-align: right;
-}
-.entryTitle strong {
-  font-size: 1.0625rem;
 }
 .customer {
   font-size: 0.9375rem;
@@ -335,7 +313,7 @@ main.page[data-subpage="true"] {
 }
 .travel[data-conflict="true"] {
   color: var(--error);
-  font-weight: 650;
+  font-weight: 600;
 }
 .page form {
   margin-top: 20px;
@@ -369,7 +347,7 @@ main.page[data-subpage="true"] {
   border-radius: 10px;
   color: var(--sub);
   font-size: 0.9375rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .formSwitch button[aria-pressed="true"] {
   color: var(--text);
@@ -397,13 +375,12 @@ main.page[data-subpage="true"] {
   justify-content: center;
   align-items: center;
   text-align: center;
-  min-height: 50px;
+  min-height: 48px;
   padding: 8px 12px;
   border: none;
-  border-radius: 12px;
+  border-radius: 11px;
   font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
   color: var(--text);
 }
@@ -438,7 +415,9 @@ main.page[data-subpage="true"] {
   gap: 6px;
 }
 .slot h2 {
-  font-size: 1.75rem;
+  font-size: var(--hero-size);
+  line-height: 1.35;
+  font-weight: 600;
   margin: 10px 0 0;
   letter-spacing: -0.035em;
 }
@@ -498,7 +477,7 @@ main.page[data-subpage="true"] {
   width: 100%;
   text-decoration: none;
   font-size: 0.9375rem;
-  font-weight: 650;
+  font-weight: 600;
   min-height: 56px;
 }
 .actions button.cancel {
@@ -532,7 +511,7 @@ main.page[data-subpage="true"] {
 }
 @media (max-width: 365px) {
   .timeline {
-    --rail: 55px;
+    --rail: 3.625rem;
   }
 
   .page form .twoColumns {
@@ -544,8 +523,7 @@ main.page[data-subpage="true"] {
 }
 
 .history h2 {
-  font-size: 1.0625rem;
-  margin: 0 0 8px;
+  margin-bottom: 8px;
 }
 .history article {
   display: grid;

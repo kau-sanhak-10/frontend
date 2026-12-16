@@ -1,18 +1,12 @@
 .page.page {
-  --border: #ebedf0;
-  --sub: #626975;
-  --primary: #ff970e;
-  --soft: #f5f6f8;
-  --warm: #fff1dc;
-  --primary-deep: #a64a00;
   gap: 20px;
   padding: 0 20px;
   outline: none;
 }
 .page h2 {
-  font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-size: var(--section-size);
+  font-weight: 600;
+  letter-spacing: -0.035em;
 }
 .page :is(input:not([type="checkbox"]), textarea) {
   height: 48px;
@@ -57,9 +51,12 @@
   color: var(--sub);
   font-size: 0.8125rem;
 }
+.page .businessName,
+.summary h2 {
+  font-size: var(--hero-size);
+  line-height: 1.35;
+}
 .businessName {
-  font-size: 1.375rem;
-  line-height: 1.5;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -166,7 +163,7 @@
 .summary {
   background: var(--warm);
   border-radius: 16px;
-  padding: 19px 16px;
+  padding: 20px 18px 18px;
   gap: 16px;
 }
 .summary > svg {
@@ -457,7 +454,7 @@ div:has(> .line .stepper) + div:has(.stepper),
 :is(.footer, .actions) > :is(a, button),
 .secondary,
 .primary {
-  min-height: 50px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -465,8 +462,9 @@ div:has(> .line .stepper) + div:has(.stepper),
   text-align: center;
   background: #f5f6f8;
   color: var(--text);
-  font-weight: 700;
-  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  border-radius: 11px;
 }
 :is(.footer, .actions) > button:last-child,
 .primary {
@@ -597,7 +595,7 @@ div:has(> .line .stepper) + div:has(.stepper),
   flex: none;
 }
 .device button {
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9375rem;
   background: var(--brand);
   border-radius: 10px;

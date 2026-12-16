@@ -11,6 +11,7 @@ import ui from "../settings/settings.module.css";
 import { InstallGuide } from "../_components/install-guide";
 import { useLoad } from "../_components/use-load";
 import styles from "../_components/owner-auth.module.css";
+import { Chevron } from "../_components/inquiry-icon";
 import { ApiError } from "@/lib/api";
 import {
   getOwnerMe,
@@ -296,7 +297,7 @@ function AccountDetails({
     <main className={styles.page}>
       <header className={styles.header}>
         <Link href="/owner" className={styles.backLink} aria-label="뒤로 가기">
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={styles.headerTitle}>내 계정</h1>
       </header>

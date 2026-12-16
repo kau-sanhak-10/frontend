@@ -1,37 +1,21 @@
 .page.page {
   --edge: 20px;
-  --text: #202631;
-  --sub: #515c6b;
-  --border: #e5e9ee;
   padding: 0;
   gap: 0;
-  font:
-    500 1rem/1.45 "Pretendard Variable",
-    Pretendard,
-    "Noto Sans KR",
-    "Apple SD Gothic Neo",
-    "Malgun Gothic",
-    sans-serif;
-  letter-spacing: -0.026em;
   font-variant-numeric: tabular-nums;
 }
 .page header {
   display: flex;
   align-items: center;
-  min-height: 59px;
   padding: 0 var(--edge);
   border-bottom: 1px solid var(--border);
-  gap: 4px;
+  gap: 8px;
 }
-.page h1,
 .page h2 {
-  font-size: 1.3125rem;
-  font-weight: 760;
+  font-size: var(--section-size);
+  font-weight: 600;
   letter-spacing: -0.035em;
   margin: 0;
-}
-.page h2 {
-  font-size: 1.125rem;
 }
 .page button,
 .page input {
@@ -44,7 +28,7 @@
   cursor: pointer;
   min-height: 44px;
   border-radius: 11px;
-  background: #f2f4f7;
+  background: var(--soft);
   font-weight: 600;
 }
 .page button:disabled {
@@ -56,7 +40,7 @@
 }
 .page :is(button, summary, input):focus-visible,
 .date label:focus-within {
-  outline: 2px solid #a64800;
+  outline: 2px solid var(--primary-deep);
   outline-offset: 2px;
 }
 .page header button {
@@ -83,10 +67,12 @@
 .body,
 .done {
   padding: 16px var(--edge);
-  scroll-padding-bottom: 100px;
+}
+.body :is(button, input, summary) {
+  scroll-margin-bottom: calc(100px + env(safe-area-inset-bottom));
 }
 .callout {
-  background: #f2f4f7;
+  background: var(--soft);
   border-radius: 15px;
   padding: 13px 16px;
   margin: 12px 0 18px;
@@ -103,7 +89,7 @@
 .callout b {
   text-align: right;
   font-size: 1rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--text);
 }
 .date {
@@ -154,7 +140,6 @@
 .times button {
   min-height: 48px;
   padding: 8px 0;
-  scroll-margin-bottom: 96px;
 }
 .times small {
   display: block;
@@ -163,9 +148,9 @@
 }
 .times button[aria-pressed="true"] {
   background: #fff1db;
-  color: #a64800;
+  color: var(--primary-deep);
   box-shadow: inset 0 0 0 1.5px #ff9200;
-  font-weight: 700;
+  font-weight: 600;
 }
 .times button:disabled {
   text-decoration: line-through;
@@ -196,26 +181,20 @@
   gap: 9px;
   border-top: 1px solid var(--border);
 }
-.dock button {
+.dock button,
+.done button {
   flex: 1;
-  min-height: 52px;
+  min-height: 48px;
 }
 .dock button[type="submit"],
 .done button {
   flex: 1.7;
-  background: #ff9200;
-  font-weight: 700;
+  background: var(--primary);
 }
 .dock button:disabled {
-  background: #f2f4f7;
+  background: var(--soft);
 }
 .done button {
   width: 100%;
   margin-top: 20px;
-}
-@media (max-width: 370px) {
-  .page.page {
-    --edge: 14px;
-    font-size: 0.9375rem;
-  }
 }

@@ -1,15 +1,10 @@
 main.page {
-  --muted: #626975;
-  --border: #ebedf0;
-  --ink: #202329;
-  --brand: #ff970e;
-  --deep: #a64a00;
-  color: var(--ink);
-  font-family: Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif;
-  line-height: 1.45;
-  letter-spacing: -0.024em;
+  --muted: var(--sub);
+  --ink: var(--text);
+  --brand: var(--primary);
+  --deep: var(--primary-deep);
   gap: 0;
-  padding: 0 0 calc(99px + env(safe-area-inset-bottom));
+  padding: 0 0 calc(104px + env(safe-area-inset-bottom));
 }
 .page :where(h1, h2, p) {
   margin: 0;
@@ -37,9 +32,6 @@ main.page {
   opacity: 0.55;
   cursor: default;
 }
-.page ::selection {
-  background: #ffe2b9;
-}
 .page svg {
   width: 24px;
   height: 24px;
@@ -56,13 +48,7 @@ main.page {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: calc(60px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 20px 0;
-}
-.page > header:not(.detailBar) h1 {
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -0.036em;
+  padding-inline: 20px;
 }
 .page .account {
   text-decoration: none;
@@ -83,13 +69,10 @@ main.page {
   position: relative;
   align-items: center;
   overflow: hidden;
-  background: #fff1dc;
-  margin: 6px 20px 0;
-  min-height: 156px;
+  background: var(--warm);
+  margin: 16px 20px 0;
   border-radius: 16px;
-  padding: 20px;
-}
-.profile {
+  padding: 20px 18px 18px;
   justify-content: space-between;
   gap: 12px;
 }
@@ -98,14 +81,14 @@ main.page {
   flex: 1;
 }
 .profile h2 {
-  font-size: 1.375rem;
-  line-height: 1.3;
+  font-size: var(--hero-size);
+  line-height: 1.35;
   letter-spacing: -0.035em;
-  font-weight: 700;
+  font-weight: 600;
 }
 .photo {
   position: relative;
-  width: min(36%, 116px);
+  width: min(34%, 100px);
   aspect-ratio: 1;
   flex: none;
   border-radius: 50%;
@@ -157,19 +140,19 @@ main.page {
   background: #776e66;
 }
 .page .share {
-  min-height: 44px;
+  min-height: 48px;
   width: fit-content;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 0.9375rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 600;
   color: #2d2113;
   padding: 0 14px;
   background: var(--brand);
-  border-radius: 10px;
-  margin-top: 18px;
+  border-radius: 11px;
+  margin-top: 12px;
 }
 .share svg {
   width: 19px;
@@ -303,13 +286,6 @@ main.page {
   }
 }
 @media (max-width: 365px) {
-  .page > header:not(.detailBar),
-  .row {
-    padding-inline: 16px;
-  }
-  .group h2 {
-    margin-inline: 16px;
-  }
   .row {
     gap: 10px;
   }
@@ -323,12 +299,8 @@ main.page {
     gap: 4px;
   }
   .profile {
-    margin-inline: 16px;
-    padding: 16px;
-    min-height: 144px;
-  }
-  .profile h2 {
-    font-size: 1.25rem;
+    padding: 14px;
+    gap: 8px;
   }
   .photo {
     width: 34%;
@@ -337,8 +309,8 @@ main.page {
     height: 30px;
     width: 30px;
   }
-  .share {
-    padding: 0 10px;
+  .page .share {
+    padding: 0 8px;
   }
 }
 @media (max-height: 784px) {
@@ -351,21 +323,8 @@ main.page {
   .group + .group {
     padding-top: 12px;
   }
-  .profile {
-    margin-top: 2px;
-  }
 }
 @media (max-height: 752px) {
-  .page > header:not(.detailBar) {
-    min-height: calc(54px + env(safe-area-inset-top));
-  }
-  .profile {
-    min-height: 136px;
-    padding-block: 14px;
-  }
-  .share {
-    margin-top: 14px;
-  }
   .group {
     margin-top: 12px;
   }
@@ -418,11 +377,10 @@ main.page {
 }
 
 .detailBar {
-  min-height: calc(60px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 20px 0;
+  padding-inline: 20px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   margin: 0 -20px;
   border-bottom: 1px solid var(--border);
 }
@@ -433,11 +391,6 @@ main.page {
   width: 44px;
   height: 44px;
   color: inherit;
-}
-.detailBar h1 {
-  font-size: 1.25rem;
-  letter-spacing: -0.035em;
-  margin: 0;
 }
 .avatar,
 .largeAvatar {

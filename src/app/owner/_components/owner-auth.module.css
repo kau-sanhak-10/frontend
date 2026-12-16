@@ -8,6 +8,100 @@
   font-size: 0.875rem;
 }
 
+/* 관리자도 인증 컴포넌트를 사용하므로 사장님 화면에서만 홈 기준을 적용한다. */
+.owner {
+  --hero-size: 1.3125rem;
+  --section-size: 1.1875rem;
+  --page-gap: 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  font-family:
+    Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic",
+    sans-serif;
+  line-height: 1.45;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.owner > .previewNotice,
+.owner > .page {
+  width: 100%;
+}
+.owner > .page {
+  flex-grow: 1;
+  min-height: 0;
+}
+.owner .page {
+  --primary: #ff940a;
+  --primary-deep: #a64800;
+  --text: #202832;
+  --sub: #596474;
+  --border: #e5e9ee;
+  --soft: #f3f5f7;
+  --warm: #fff1db;
+}
+.owner .page:not(.loginPage):has(> header) {
+  padding-top: 0;
+}
+.owner .page > header:not(.loginHero) {
+  min-height: calc(58px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  margin-top: 0;
+  flex-shrink: 0;
+}
+.owner .headerTitle,
+.owner :where(.page:not(.loginPage) > header) h1 {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+.owner h2.title {
+  font-size: var(--hero-size);
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+}
+.owner .sectionTitle,
+.owner .panelTitle {
+  font-size: var(--section-size);
+  letter-spacing: -0.035em;
+}
+.owner :is(.sectionTitle, .panelTitle, .title, .button) {
+  font-weight: 600;
+}
+.owner .button {
+  min-height: 48px;
+  border-radius: 11px;
+}
+.owner :where(p, small),
+.owner .description,
+.owner .panelBody,
+.owner .hint {
+  font-weight: 400;
+}
+.owner .backLink {
+  flex: none;
+}
+.owner :where(button, input, textarea, select) {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+.owner :where(a, button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--primary-deep, #a64800);
+  outline-offset: 2px;
+}
+.owner ::selection {
+  background: #ffe2b9;
+  color: #202832;
+}
+@media (max-width: 360px) {
+  .owner {
+    --hero-size: 1.1875rem;
+    --section-size: 1.125rem;
+  }
+}
+
 .page {
   --primary: #ff9200;
   --primary-deep: #b35300;
@@ -20,7 +114,7 @@
 
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--page-gap, 24px);
   max-width: 430px;
   min-height: 100dvh;
   margin: 0 auto;
