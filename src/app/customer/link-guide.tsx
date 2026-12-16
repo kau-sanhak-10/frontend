@@ -8,11 +8,14 @@ import { intakeStatusCopy } from "@/lib/customer-intake";
 import styles from "../entry.module.css";
 
 function hasPreviousPage() {
-  // 새 탭의 빈 페이지도 history.length에 포함될 수 있어요.
   const { navigation } = window as Window & {
     navigation?: { canGoBack: boolean };
   };
-  return navigation?.canGoBack ?? window.history.length > 1;
+  // canGoBack은 다른 출처의 이전 페이지를 제외하고, length는 앞으로 갈 기록도 센다.
+  return (
+    navigation?.canGoBack === true ||
+    (document.referrer !== "" && window.history.length > 1)
+  );
 }
 
 export default function LinkGuide({ invalid = false }: { invalid?: boolean }) {
