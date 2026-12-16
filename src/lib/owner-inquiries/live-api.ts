@@ -194,23 +194,62 @@ export async function fetchIntakeLinkLive(
 export async function updateInquiryFieldsLive(
   token: string,
   inquiryId: string,
-  request: { version: number; changes: FieldChange[] },
+  request:
+    | { version: number; changes: FieldChange[] }
+    | {
+        version: number;
+        workCategory: NonNullable<BookingPrefill["workCategory"]>;
+      },
 ): Promise<SaveResult<InquiryDetail>> {
   try {
-    const saved = await requestApi<ServerDetail>(
-      `/api/v1/owner/inquiries/${encodeURIComponent(inquiryId)}`,
-      {
-        method: "PATCH",
+    const path = `/api/v1/owner/inquiries/${encodeURIComponent(inquiryId)}`;
+    let visitInfo;
+    if ("workCategory" in request) {
+      // 방문 정보는 전체 교체이므로 화면의 마스킹된 연락처나 주소를 보내지 않는다.
+      const detail = await requestApi<ServerDetail>(path, {
         headers: auth(token),
-        body: JSON.stringify({
-          version: request.version,
-          fields: request.changes.map((c) => ({
-            fieldKey: SERVER_FIELD_KEY[c.key],
-            value: c.value,
-          })),
-        }),
-      },
-    );
+      });
+      if (
+        String(detail.inquiryId) !== inquiryId ||
+        detail.version !== request.version
+      )
+        return { ok: false, code: "CONFLICT" };
+      const v = detail.visitInfo;
+      if (
+        !v?.name ||
+        !v.phone ||
+        !v.address ||
+        !Number.isFinite(v.lat) ||
+        !Number.isFinite(v.lng) ||
+        (detail.reservation && detail.reservation.status !== "CANCELED")
+      )
+        return { ok: false, code: "INVALID" };
+      visitInfo = {
+        name: v.name,
+        phone: v.phone,
+        address: v.address,
+        addressDetail: v.addressDetail,
+        lat: v.lat,
+        lng: v.lng,
+        accessNote: v.accessNote,
+        workCategory: request.workCategory,
+      };
+    }
+    const saved = await requestApi<ServerDetail>(path, {
+      method: "PATCH",
+      headers: auth(token),
+      body: JSON.stringify({
+        version: request.version,
+        visitInfo,
+        fields:
+          "changes" in request
+            ? request.changes.map((c) => ({
+                fieldKey: SERVER_FIELD_KEY[c.key],
+                value: c.value,
+              }))
+            : undefined,
+      }),
+    });
     // 수정 화면은 저장 응답의 값과 버전을 씁니다. 상세 화면은 열 때 대화·사진을 조회합니다.
     return { ok: true, data: mapDetail(saved, []) };
   } catch (error) {

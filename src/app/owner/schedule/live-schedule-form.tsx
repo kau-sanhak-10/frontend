@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ReceiptTime } from "./receipt-time";
 import {
   useCallback,
   useEffect,
@@ -53,6 +54,7 @@ export function LiveScheduleForm({
   onSaved,
   onBack,
   onPending,
+  fromReceipt,
   onError,
 }: {
   token: string;
@@ -67,6 +69,7 @@ export function LiveScheduleForm({
   onBack: () => void;
   onSaved: (date: string, message: string, proposal?: Proposal) => void;
   onPending: (pending: boolean) => void;
+  fromReceipt?: boolean;
   onError: (error: unknown) => void;
 }) {
   const reservationId = item?.serverId ?? changeReservationId;
@@ -416,6 +419,34 @@ export function LiveScheduleForm({
     }
   }
 
+  if (fromReceipt && mode === "change" && current && editable) {
+    return (
+      <form onSubmit={submit}>
+        <fieldset disabled={busy}>
+          <ReceiptTime
+            token={token}
+            visit={current}
+            day={day}
+            start={chosenStart}
+            onError={onError}
+            pick={(date, time) => {
+              setDay(date);
+              setStart(time);
+              if (!uncertain) clearMessage();
+            }}
+            disabled={uncertain}
+            onCancel={onBack}
+          >
+            {message && (
+              <p className={auth.notice} role="alert">
+                {message}
+              </p>
+            )}
+          </ReceiptTime>
+        </fieldset>
+      </form>
+    );
+  }
   return (
     <form
       className={auth.form}

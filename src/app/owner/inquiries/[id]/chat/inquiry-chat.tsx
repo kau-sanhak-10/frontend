@@ -187,7 +187,7 @@ function ChatStatus({
           {live && visit.id != null && visit.startAt > now && (
             <Link
               className={styles.headerAction}
-              href={`/owner/schedule?change=${visit.id}`}
+              href={`/owner/schedule?change=${visit.id}&receipt=${encodeURIComponent(inquiry.id)}&from=chat`}
             >
               변경 시간 제안
             </Link>

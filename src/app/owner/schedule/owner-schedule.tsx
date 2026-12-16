@@ -49,6 +49,7 @@ import {
 import { emptyVisitInfo, validateVisitInfo } from "@/lib/customer-intake";
 import { createClientId } from "@/lib/customer-consultation";
 import { MINUTE, checkSchedule } from "@/lib/owner-inquiries/schedule";
+import receiptStyles from "./receipt-time.module.css";
 import { LiveScheduleForm, type Proposal } from "./live-schedule-form";
 import {
   getOwnerChanges,
@@ -128,7 +129,15 @@ function Schedule({ source }: { source: InquirySource }) {
   const [saving, setSaving] = useState(false);
   const [loadMessage, setLoadMessage] = useState("");
   const first = weekStart(date);
-  const liveRange = token ? first : "";
+  const change = Number(params.get("change"));
+  const hasChange = Number.isSafeInteger(change) && change > 0;
+  const receipt = params.get("receipt");
+  const fromChat = params.get("from") === "chat";
+  const receiptPath =
+    receipt && /^\d+$/.test(receipt) && hasChange
+      ? "/owner/inquiries/" + receipt + (fromChat ? "/chat" : "")
+      : null;
+  const liveRange = token && !receiptPath ? first : "";
   const handleError = useCallback(
     (error: unknown) => {
       if (!(error instanceof ApiError) || error.status !== 401 || !token)
@@ -151,7 +160,7 @@ function Schedule({ source }: { source: InquirySource }) {
         ? { ok: true, data: { kind: "mock", inquiries: data.data } }
         : data;
     }
-    if (!token) return { ok: false, code: "LOAD_FAILED" };
+    if (!token || !liveRange) return { ok: false, code: "LOAD_FAILED" };
     try {
       const items = await loadOwnerSchedule(
         token,
@@ -201,8 +210,7 @@ function Schedule({ source }: { source: InquirySource }) {
     /** 접수 상세 '이 문의로 예약 잡기'에서 들어온 문의 (프론트 3) */
     inquiryId?: number;
   } | null>(() => {
-    const change = Number(params.get("change"));
-    if (token && Number.isSafeInteger(change) && change > 0)
+    if (token && hasChange)
       return { mode: "change", changeReservationId: change };
     if (params.get("add") !== "visit") return null;
     const inquiryId = Number(params.get("inquiryId"));
@@ -417,6 +425,54 @@ function Schedule({ source }: { source: InquirySource }) {
     if (nextWeek === first) void reload();
   }
 
+  if (
+    token &&
+    receiptPath &&
+    view?.mode === "change" &&
+    view.changeReservationId
+  ) {
+    const cancel = () => router.replace(receiptPath);
+    return (
+      <main className={`${auth.page} ${receiptStyles.page}`}>
+        <header>
+          <button
+            type="button"
+            aria-label="돌아가기"
+            disabled={saving}
+            onClick={cancel}
+          >
+            <Icon name="back" />
+          </button>
+          <h1 ref={heading} tabIndex={-1}>
+            {fromChat ? "방문 시간 제안" : "시간 변경"}
+          </h1>
+        </header>
+        {!feedback && (
+          <LiveScheduleForm
+            key={view.changeReservationId}
+            token={token}
+            mode="change"
+            date={date}
+            changeReservationId={view.changeReservationId}
+            open={(mode) => setView({ mode })}
+            fromReceipt
+            onBack={cancel}
+            onPending={setSaving}
+            onError={handleError}
+            onSaved={(_, message) => setFeedback(message)}
+          />
+        )}
+        {feedback && (
+          <div className={receiptStyles.done}>
+            <p role="status">{feedback}</p>
+            <button type="button" onClick={cancel}>
+              {fromChat ? "상담으로" : "접수 상세로"} 돌아가기
+            </button>
+          </div>
+        )}
+      </main>
+    );
+  }
   return (
     <main
       className={`${auth.page} ${shared.withTabBar} ${styles.page}`}

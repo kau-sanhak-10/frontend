@@ -2,7 +2,10 @@
 
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 
-import { useRef } from "react";
+import { getWorkTypes } from "@/lib/owner-settings-api";
+import { updateInquiryFieldsLive } from "@/lib/owner-inquiries/live-api";
+import { useLoad } from "../../_components/use-load";
+import { useCallback, useRef, useState } from "react";
 import Image from "next/image";
 import { workCategories } from "@/lib/owner-settings";
 import { Chevron, InquiryIcon } from "../../_components/inquiry-icon";
@@ -18,7 +21,6 @@ import { DetailError, DetailSkeleton } from "./detail-states";
 import { useInquiryDetail } from "./use-inquiry-detail";
 import {
   canBookFromInquiry,
-  OWNER_CHECK_REASON_LABEL,
   SOURCE_LABEL,
   displayValue,
   isSafety,
@@ -112,7 +114,12 @@ function DetailBody({
         <DetailError code={result.code} onRetry={() => void reload()} />
       ) : (
         <PhotoRefreshContext.Provider value={() => void refresh()}>
-          <DetailContent inquiry={result.data} now={loadedAt} />
+          <DetailContent
+            inquiry={result.data}
+            now={loadedAt}
+            token={source.kind === "live" ? source.token : undefined}
+            refresh={() => void refresh(true)}
+          />
         </PhotoRefreshContext.Provider>
       )}
     </main>
@@ -122,7 +129,11 @@ function DetailBody({
 function DetailContent({
   inquiry,
   now,
+  token,
+  refresh,
 }: {
+  token?: string;
+  refresh: () => void;
   inquiry: InquiryDetail;
   now: number;
 }) {
@@ -133,22 +144,38 @@ function DetailContent({
     ownerCheckReason: reason,
   } = inquiry;
   const safe = isSafety(inquiry);
-  const workDialog = useRef<HTMLDialogElement>(null);
-  const safetyDialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
+  const [page, setPage] = useState<"work" | "time" | "safety" | null>(null);
+  function show(next: NonNullable<typeof page>) {
+    setPage(next);
+    panel.current?.showModal();
+  }
+  const close = () => panel.current?.close();
+  const answer = inquiry.messages.findLast(
+    (m) => m.from === "CUSTOMER" && m.text,
+  )?.text;
   const work = inquiry.workCategory && workCategories[inquiry.workCategory];
   const book = canBookFromInquiry(inquiry)
     ? `/owner/schedule?add=visit&inquiryId=${encodeURIComponent(inquiry.id)}`
     : undefined;
   const visitLink = visit?.id != null ? `/owner/visits/${visit.id}` : undefined;
-  const workLink = book ?? visitLink;
+  const evidence = useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = useState<{
+    item: SummaryField;
+    label: string;
+  }>();
+  function inspect(item: SummaryField, label: string) {
+    setSelected({ item, label });
+    evidence.current?.showModal();
+  }
   const timeLink =
     !inquiry.closed &&
     visit?.status === "CONFIRMED" &&
     visit.id != null &&
     visit.startAt > now &&
     inquiry.businessId === "live"
-      ? `/owner/schedule?change=${visit.id}`
-      : book;
+      ? `/owner/schedule?change=${visit.id}&receipt=${encodeURIComponent(inquiry.id)}`
+      : undefined;
   const chat = `/owner/inquiries/${inquiry.id}/chat`;
   const schedule = reason === "SCHEDULE_CHANGE" || !!visit?.changeRequest;
   const title = safe
@@ -164,26 +191,38 @@ function DetailContent({
         ? "덕구가 확인을 요청했어요."
         : reason === "CUSTOMER_REQUEST"
           ? "고객이 직접 상담을 요청했어요."
-          : inquiry.note || (reason && OWNER_CHECK_REASON_LABEL[reason]);
+          : !work && reason
+            ? "덕구가 작업 유형 확인을 요청했어요."
+            : visit?.status === "CONFIRMED"
+              ? "방문 예약이 확정됐어요."
+              : inquiry.status === "AI_INTAKE"
+                ? "덕구가 접수 중이에요."
+                : work
+                  ? "작업 유형을 확인했어요."
+                  : "작업 유형을 확인해 주세요.";
   const photoById = new Map(photos.map((p) => [p.id, p]));
   const field = (key: SummaryField["key"]) =>
     summary.find((f) => f.key === key);
   const reading = (key: SummaryField["key"], label: string) => {
     const item = field(key);
-    return item ? (
-      <SummaryRow field={item} label={label} photoById={photoById} />
-    ) : (
-      <Datum label={label} />
+    const value =
+      item && !item.conflict && item.state !== "UNCONFIRMED" && item.value;
+    return (
+      <Tool
+        className={styles.reading}
+        href={item ? undefined : edit}
+        onClick={() => item && inspect(item, label)}
+      >
+        <span>{label}</span>
+        {value ? <b>{displayValue(item)}</b> : <Missing />}
+      </Tool>
     );
   };
+  const edit = `/owner/inquiries/${inquiry.id}/edit`;
   const symptom = field("symptom");
-  const showSummary =
-    symptom &&
-    (symptom.conflict ||
-      symptom.history?.length ||
-      symptom.reason ||
-      (symptom.value !== title &&
-        symptom.value !== inquiry.customerDescription));
+  const quote = inquiry.customerDescription || symptom?.value;
+  const addressField = field("address");
+  const preferred = field("preferredTime");
   const address = inquiry.visitAddress ?? visit?.address;
   const status = visit?.changeRequest
     ? "시간 변경 요청"
@@ -200,8 +239,8 @@ function DetailContent({
               : inquiry.status === "COMPLETED"
                 ? "처리 완료"
                 : null;
-  const safetyText = safe ? "안전 신호 감지" : "감지된 신호 없음";
-  const showSafety = () => safetyDialog.current?.showModal();
+  const safetyText = safe ? "안전 신호 감지" : "신호 없음";
+  const showSafety = () => show("safety");
 
   return (
     <>
@@ -212,11 +251,7 @@ function DetailContent({
             <span className={styles.checkCardNote}>{note}</span>
           )}
         </div>
-        {!safe &&
-        !schedule &&
-        (reason === "AI_HANDOFF" ||
-          reason === "REQUIRED_INFO_MISSING" ||
-          inquiry.status === "AI_INTAKE") ? (
+        {!safe && !schedule ? (
           <span className={styles.portrait}>
             <Image
               src="/owner/common/deokgu-avatar.png"
@@ -236,38 +271,24 @@ function DetailContent({
             접수 요약을 만들지 못했어요. 대화와 사진은 그대로 볼 수 있어요.
           </p>
         )}
-        <dl className={styles.fieldList}>
-          {inquiry.customerDescription && (
-            <Datum label="고객 증상">“{inquiry.customerDescription}”</Datum>
-          )}
-          {(!inquiry.customerDescription || showSummary) &&
-            reading(
-              "symptom",
-              inquiry.customerDescription ? "증상 요약" : "고객 증상",
-            )}
-          <Datum label="작업 유형" href={workLink}>
-            {work || (
-              <>
-                미정{" "}
-                {!inquiry.closed && (
-                  <span className={`${styles.badge} ${styles.badgeAttention}`}>
-                    확인 필요
-                  </span>
-                )}
-              </>
-            )}
-          </Datum>
-          <Datum label="안전 확인">
-            <button
-              type="button"
-              onClick={showSafety}
-              className={safe ? styles.critical : undefined}
-            >
-              {safetyText}
-              <Chevron />
-            </button>
-          </Datum>
-        </dl>
+        <Datum
+          label="고객 증상"
+          onClick={symptom ? () => inspect(symptom, "고객 증상") : undefined}
+        >
+          <span className={styles.quote}>
+            {quote ? "“" + quote + "”" : "미입력"}
+          </span>
+        </Datum>
+        <Datum label="작업 유형" onClick={() => show("work")}>
+          {work || "미정"}
+          {!work && !inquiry.closed ? <Missing /> : <Chevron />}
+        </Datum>
+        <Datum label="안전 확인" onClick={showSafety}>
+          <span className={safe ? styles.critical : styles.quiet}>
+            {safetyText}
+          </span>
+          <Chevron />
+        </Datum>
       </section>
       <section className={styles.receiptBlock}>
         <h2>
@@ -275,7 +296,7 @@ function DetailContent({
           <Link
             className={styles.headerAction}
             aria-label="접수 정보 수정"
-            href={`/owner/inquiries/${inquiry.id}/edit`}
+            href={edit}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4" />
@@ -293,20 +314,26 @@ function DetailContent({
               <span className={styles.photoThumb}>사진 없음</span>
             )}
           </section>
-          <dl className={styles.fieldList}>
+          <div>
             {reading("manufacturer", "제조사")}
             {reading("controllerModel", "조절기 모델")}
             {reading("errorCode", "오류코드")}
-          </dl>
+          </div>
         </div>
-        {field("model") || field("boilerType") || field("expectedCause") ? (
-          <dl className={styles.fieldList}>
+        {field("model")?.value ||
+        field("boilerType")?.value ||
+        field("model")?.conflict ||
+        field("boilerType")?.conflict ? (
+          <>
             {reading("model", "본체 모델")}
             {reading("boilerType", "종류")}
-            {field("expectedCause") && reading("expectedCause", "예상 원인")}
-          </dl>
+          </>
         ) : (
-          <p className={styles.cardNote}>보일러 본체 정보 없음</p>
+          <p className={styles.aux}>
+            {photos.length
+              ? "보일러 본체 정보 없음"
+              : "고객이 보낸 사진이 없어요"}
+          </p>
         )}
       </section>
 
@@ -315,66 +342,59 @@ function DetailContent({
           고객 및 방문 정보
           {status && (
             <span
-              className={`${styles.badge} ${status === "예약 확정" ? styles.badgeSuccess : ""}`}
+              className={
+                status === "예약 확정" ? styles.confirmed : styles.quiet
+              }
             >
+              {status === "예약 확정" && (
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m8 12 3 3 5-6" />
+                </svg>
+              )}
               {status}
             </span>
           )}
         </h2>
-        <dl className={styles.fieldList}>
-          <Datum label="고객명">{inquiry.customerLabel}</Datum>
-          <Datum label="연락처">{inquiry.maskedPhone}</Datum>
-          {address && address !== field("address")?.value && (
-            <Datum label="방문 주소">{address}</Datum>
-          )}
-          {(!address || field("address")) &&
-            reading(
-              "address",
-              address && address !== field("address")?.value
-                ? "접수 주소"
-                : "방문 주소",
-            )}
-          {visit && (
-            <Datum
-              label={visit.status === "REQUESTED" ? "요청 시간" : "방문 시간"}
-              href={timeLink}
-            >
-              {formatVisitRange(visit.startAt, visit.endAt, now)}
-            </Datum>
-          )}
-          {visit?.changeRequest ? (
-            <Datum label="고객 요청">
-              {visit.changeRequest.requestedLabel}
-            </Datum>
-          ) : !visit && inquiry.requestedTime ? (
-            <Datum label="희망 시간">{inquiry.requestedTime}</Datum>
-          ) : (
-            (field("preferredTime") || !visit) &&
-            reading("preferredTime", "희망 시간")
-          )}
-        </dl>
+        <Datum label="고객명">{inquiry.customerLabel}</Datum>
+        <Datum label="연락처">{inquiry.maskedPhone}</Datum>
+        <Datum
+          label="방문 주소"
+          onClick={
+            addressField ? () => inspect(addressField, "접수 주소") : undefined
+          }
+        >
+          {address || addressField?.value || "미입력"}
+        </Datum>
+        <Datum
+          label={
+            visit?.status === "REQUESTED"
+              ? "요청 시간"
+              : visit
+                ? "방문 시간"
+                : "희망 시간"
+          }
+          href={timeLink}
+          onClick={() =>
+            preferred ? inspect(preferred, "희망 시간") : show("time")
+          }
+        >
+          {visit
+            ? formatVisitRange(visit.startAt, visit.endAt, now)
+            : inquiry.requestedTime || preferred?.value || "미정"}
+          <Chevron />
+        </Datum>
         {visit?.changeRequest && (
-          <p className={auth.hint}>
-            변경 시간이 확정되기 전까지 기존 예약은 유지돼요.
-          </p>
-        )}
-        {visitLink && (
-          <Link className={styles.checkCardAction} href={visitLink}>
-            예약 확인 <Chevron />
-          </Link>
-        )}
-        {book && (
-          <Link href={book} className={styles.checkCardAction}>
-            이 문의로 예약 잡기 <Chevron />
-          </Link>
+          <Datum label="고객 요청">{visit.changeRequest.requestedLabel}</Datum>
         )}
       </section>
       <nav className={styles.tools} aria-label="접수 처리">
         <Tool
-          href={workLink}
-          onClick={() => workDialog.current?.showModal()}
+          onClick={() => show("work")}
           className={
-            !work && !inquiry.closed && !safe ? styles.emphasis : undefined
+            !work && !inquiry.closed && !safe && !schedule
+              ? styles.emphasis
+              : undefined
           }
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -384,7 +404,7 @@ function DetailContent({
         </Tool>
         <Tool
           href={timeLink}
-          onClick={() => workDialog.current?.showModal()}
+          onClick={() => show("time")}
           className={schedule ? styles.emphasis : undefined}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -411,27 +431,29 @@ function DetailContent({
         </button>
       </nav>
       <dialog
-        ref={workDialog}
+        ref={evidence}
         className={styles.safetyDialog}
-        aria-labelledby="work-title"
+        aria-label="접수 정보 상세"
       >
-        <h2 id="work-title">작업 및 방문 시간</h2>
-        <p>작업 유형 · {work || "미정"}</p>
-        <p>
-          방문 시간 ·{" "}
-          {visit
-            ? formatVisitRange(visit.startAt, visit.endAt, now)
-            : inquiry.requestedTime || "미정"}
-        </p>
-        <p>
-          {inquiry.closed || inquiry.status === "COMPLETED"
-            ? "종료된 문의는 예약을 변경할 수 없어요."
-            : visit && visit.status !== "CANCELED"
-              ? "아직 방문하지 않은 확정 예약만 시간 변경을 제안할 수 있어요."
-              : inquiry.businessId !== "live"
-                ? "예시 문의에서는 예약을 변경할 수 없어요."
-                : "덕구가 접수 중이에요. 직접 상담을 시작한 뒤 작업 유형과 방문 시간을 정할 수 있어요."}
-        </p>
+        {selected && (
+          <dl className={styles.fieldList}>
+            <SummaryRow
+              field={selected.item}
+              label={selected.label}
+              photoById={photoById}
+            />
+            {selected.item.key === "errorCode" && field("expectedCause") && (
+              <SummaryRow
+                field={field("expectedCause")!}
+                label="예상 원인"
+                photoById={photoById}
+              />
+            )}
+          </dl>
+        )}
+        <Link href={edit} className={styles.checkCardAction}>
+          접수 정보 수정 <Chevron />
+        </Link>
         <form method="dialog">
           <button className={`${auth.button} ${auth.secondary} ${auth.full}`}>
             닫기
@@ -439,29 +461,208 @@ function DetailContent({
         </form>
       </dialog>
       <dialog
-        ref={safetyDialog}
-        className={styles.safetyDialog}
-        aria-labelledby="safety-title"
+        ref={panel}
+        className={styles.panel}
+        onClose={() => setPage(null)}
+        aria-label={
+          page === "safety"
+            ? "안전 확인"
+            : page === "time"
+              ? "시간 변경"
+              : "작업 확인"
+        }
       >
-        <h2 id="safety-title">안전 확인</h2>
-        <strong className={safe ? styles.critical : undefined}>
-          {safetyText}
-        </strong>
-        {inquiry.note && <p>{inquiry.note}</p>}
-        {inquiry.customerDescription && (
-          <p>고객 증상 · {inquiry.customerDescription}</p>
+        {page && (
+          <>
+            <header className={styles.detailHeader}>
+              <button
+                type="button"
+                aria-label="돌아가기"
+                className={auth.backLink}
+                onClick={close}
+              >
+                <Chevron back />
+              </button>
+              <h2>
+                {page === "safety"
+                  ? "안전 확인"
+                  : page === "time"
+                    ? "시간 변경"
+                    : "작업 확인"}
+              </h2>
+            </header>
+            <div className={styles.panelBody}>
+              <h3>
+                {page === "safety"
+                  ? "고객이 남긴 내용"
+                  : page === "time"
+                    ? "방문 시간"
+                    : "작업 유형"}
+              </h3>
+              {quote && <p>“{quote}”</p>}
+              {photos.length > 0 && (
+                <div className={styles.readings}>
+                  <div className={styles.photoGallery}>
+                    {photos.map((photo) => (
+                      <OwnerPhoto key={photo.url} photo={photo} />
+                    ))}
+                  </div>
+                </div>
+              )}
+              {page === "safety" ? (
+                <>
+                  <h3>확인 상태</h3>
+                  <p className={safe ? styles.critical : styles.quiet}>
+                    {safetyText}
+                  </p>
+                  {safe && inquiry.note && <p>{inquiry.note}</p>}
+                </>
+              ) : (
+                <>
+                  {answer && answer !== quote && (
+                    <p className={styles.answer}>고객 답변 · {answer}</p>
+                  )}
+                </>
+              )}
+              {page === "work" && book && token && inquiry.hasVisitInfo ? (
+                <WorkChoices
+                  token={token}
+                  inquiry={inquiry}
+                  refresh={refresh}
+                  close={close}
+                />
+              ) : (
+                <>
+                  {page !== "safety" && (
+                    <>
+                      <Datum label="작업 유형">{work || "미정"}</Datum>
+                      <Datum label="방문 시간">
+                        {visit
+                          ? formatVisitRange(visit.startAt, visit.endAt, now)
+                          : inquiry.requestedTime || "미정"}
+                      </Datum>
+                      {page === "time" && (
+                        <p>
+                          {inquiry.closed || inquiry.status === "COMPLETED"
+                            ? "종료된 문의예요."
+                            : visit
+                              ? "방문 전인 확정 예약만 변경할 수 있어요."
+                              : "아직 확정된 예약이 없어요."}
+                        </p>
+                      )}
+                    </>
+                  )}
+                  <div className={styles.panelDock}>
+                    <button type="button" onClick={close}>
+                      닫기
+                    </button>
+                    {page !== "safety" && (book || visitLink) ? (
+                      <Link href={(book ?? visitLink)!}>
+                        {book ? "이 문의로 예약 잡기" : "예약 확인"}
+                      </Link>
+                    ) : (
+                      !inquiry.closed && (
+                        <Link href={chat}>고객에게 확인하기</Link>
+                      )
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </>
         )}
-        {safe && !inquiry.closed && (
-          <Link className={styles.checkCardAction} href={chat}>
-            고객에게 확인하기 <Chevron />
-          </Link>
-        )}
-        <form method="dialog">
-          <button className={`${auth.button} ${auth.secondary} ${auth.full}`}>
-            닫기
-          </button>
-        </form>
       </dialog>
+    </>
+  );
+}
+
+function WorkChoices({
+  inquiry,
+  token,
+  close,
+  refresh,
+}: {
+  inquiry: InquiryDetail;
+  token: string;
+  close: () => void;
+  refresh: () => void;
+}) {
+  const [version] = useState(inquiry.version);
+  const [choice, setChoice] = useState(inquiry.workCategory);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const { workTypes } = await getWorkTypes(token);
+      return { ok: true as const, data: workTypes.filter((w) => w.isActive) };
+    } catch {
+      return { ok: false as const, code: "LOAD_FAILED" as const };
+    }
+  }, [token]);
+  const { result, reload } = useLoad(load);
+  async function save() {
+    if (!choice || busy) return;
+    setBusy(true);
+    const saved = await updateInquiryFieldsLive(token, inquiry.id, {
+      version,
+      workCategory: choice,
+    });
+    setBusy(false);
+    if (saved.ok || saved.code === "CONFLICT") refresh();
+    if (saved.ok) close();
+    else
+      setError(
+        saved.code === "CONFLICT"
+          ? "접수 내용이 바뀌었어요. 닫고 다시 확인해 주세요."
+          : "저장하지 못했어요. 방문 정보와 예약 상태를 확인해 주세요.",
+      );
+  }
+  return (
+    <>
+      {!result ? (
+        <p>작업 유형을 불러오고 있어요.</p>
+      ) : !result.ok ? (
+        <button type="button" onClick={() => void reload()}>
+          다시 시도
+        </button>
+      ) : !result.data.length ? (
+        <p>등록한 작업 유형이 없어요.</p>
+      ) : (
+        result.data.map(({ workCategory, durationMinutes }) => (
+          <label key={workCategory} className={styles.workChoice}>
+            <input
+              type="radio"
+              name="work"
+              checked={choice === workCategory}
+              onChange={() => setChoice(workCategory)}
+              disabled={busy}
+            />
+            <span>
+              {workCategories[workCategory]}
+              <small>예상 {durationMinutes}분</small>
+            </span>
+          </label>
+        ))
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className={styles.panelDock}>
+        <button disabled={busy} onClick={close}>
+          취소
+        </button>
+        <button
+          disabled={
+            busy ||
+            !choice ||
+            choice === inquiry.workCategory ||
+            !result?.ok ||
+            !result.data.some((w) => w.workCategory === choice) ||
+            version !== inquiry.version
+          }
+          onClick={save}
+        >
+          {busy ? "저장 중…" : "작업 유형 저장"}
+        </button>
+      </div>
     </>
   );
 }
@@ -488,29 +689,41 @@ function Tool({
   );
 }
 
+function Missing() {
+  return (
+    <span className={styles.missing}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v6m0 3v.1" />
+      </svg>
+      확인 필요
+    </span>
+  );
+}
+
 function Datum({
   label,
   href,
+  onClick,
   children,
 }: {
   label: string;
   href?: string;
+  onClick?: () => void;
   children?: React.ReactNode;
 }) {
-  return (
-    <div className={styles.field}>
-      <dt className={styles.fieldLabel}>{label}</dt>
-      <dd className={styles.fieldValue}>
-        {href ? (
-          <Link href={href}>
-            {children}
-            <Chevron />
-          </Link>
-        ) : (
-          children || <span className={styles.unconfirmed}>미확인</span>
-        )}
-      </dd>
-    </div>
+  const row = (
+    <>
+      <span className={styles.quiet}>{label}</span>
+      <span>{children || "미입력"}</span>
+    </>
+  );
+  return onClick || href ? (
+    <Tool className={styles.datum} href={href} onClick={() => onClick?.()}>
+      {row}
+    </Tool>
+  ) : (
+    <div className={styles.datum}>{row}</div>
   );
 }
 
