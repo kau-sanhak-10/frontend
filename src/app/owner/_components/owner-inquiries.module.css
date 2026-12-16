@@ -1307,16 +1307,21 @@
   color: var(--text);
   margin-left: -8px;
 }
-.iconButton[data-unread="true"]::after {
-  content: "";
+.unreadBadge {
   position: absolute;
-  top: 9px;
-  right: 10px;
-  border: 2px solid white;
-  border-radius: 50%;
-  width: 6px;
-  height: 6px;
-  background: var(--primary);
+  top: -3px;
+  right: -2px;
+  min-width: 1.125rem;
+  padding-inline: 4px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px white;
+  background: #c62828;
+  color: white;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.125rem;
+  letter-spacing: normal;
+  text-align: center;
 }
 .bizName {
   display: -webkit-box;

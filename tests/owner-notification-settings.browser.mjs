@@ -65,6 +65,10 @@ try {
         autoBookingEnabled: false,
         intakePaused: false,
       };
+    } else if (pathname.endsWith("/owner/inquiries")) {
+      result = { content: [], isLast: true };
+    } else if (pathname.endsWith("/owner/home")) {
+      result = { todayVisits: [] };
     } else if (pathname.endsWith("/read")) {
       const notificationId = Number(pathname.split("/").at(-2));
       assert.equal(route.request().method(), "POST");
@@ -179,6 +183,10 @@ try {
     await page.getByRole("checkbox", { name: /안 읽음 1/ }).isChecked(),
     true,
   );
+  await page.getByRole("link", { name: "홈으로 돌아가기" }).click();
+  const bell = page.getByRole("link", { name: "알림, 안 읽음 1건" });
+  await bell.waitFor();
+  assert.equal(await bell.innerText(), "1");
   console.log(
     "PASS: notification settings, safety, tab-scoped read, partial failure and retry",
   );
