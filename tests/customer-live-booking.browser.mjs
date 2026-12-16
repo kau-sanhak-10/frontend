@@ -374,7 +374,7 @@ await page.route(`${api}/**`, async (route) => {
           : photoReview === "failed"
             ? "사진을 분석하지 못했어요. 사진 없이도 상담을 이어갈 수 있어요. 불편한 증상을 알려주세요."
             : photoReview === "ready"
-              ? "사진에서 읽은 정보가 맞는지 확인해 주세요.\n보일러 제조사: 귀뚜라미\n다르면 접수에서 수정할 수 있어요."
+              ? "사진에서 이렇게 읽었어요.\n보일러 제조사: 귀뚜라미\n잘못 읽은 부분은 접수 화면에서 수정할 수 있어요.\n\n어떤 작업을 원하시나요?"
               : collecting && autoVisit
                 ? "난방만 안 되나요, 아니면 온수도 안 나오나요?"
                 : autoVisit
@@ -754,6 +754,7 @@ try {
   });
   await readOnly.waitFor();
   assert.ok(!(await input.isEditable()));
+  assert.equal(await input.getAttribute("placeholder"), "사장님 연락 대기 중");
   ownerHandling = true;
   await direct.waitFor({ timeout: 10000 });
   assert.ok(await input.isEditable());
@@ -1037,7 +1038,10 @@ try {
   await page.getByRole("heading", { name: "사장님 확인 대기" }).waitFor();
   assert.equal(await direct.count(), 0);
   const askOwner = page.getByRole("button", { name: "직접 문의", exact: true });
-  const profile = page.locator('img[src*="deokgu"]');
+  const profile = page
+    .getByRole("status")
+    .filter({ hasText: "사장님 답변 대기 중" });
+  assert.equal(await page.locator('img[src*="deokgu"]').count(), 0);
   const feed = page.getByRole("log").locator("..");
   await feed.evaluate((el) => (el.scrollTop = 0));
   const top = await profile.boundingBox();
@@ -1200,7 +1204,7 @@ try {
       );
     } else {
       await page.clock.runFor(4000);
-      await seen("사진에서 읽은 정보가 맞는지");
+      await seen("사진에서 이렇게 읽었어요.");
       await seen("제조사: 귀뚜라미");
     }
     await page.clock.runFor(4000);
