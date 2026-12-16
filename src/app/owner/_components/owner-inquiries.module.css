@@ -376,7 +376,7 @@
   margin-top: auto;
 }
 .ownerDetail .handling {
-  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
 }
 
 /* 접수 상세 (B03) */
@@ -862,11 +862,104 @@
 
 .handling {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 16px;
-  margin-top: auto;
-  padding-top: 16px;
+  gap: 10px;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 10px 16px;
   border-top: 1px solid #e4e4e4;
+  background: #fff;
+}
+.handling:not(:has(> *)) {
+  display: none;
+}
+
+/* 아래 한 줄: [⋯] [직접 응대하기] 또는 [⋯] [답장 입력] [보내기] */
+.bottomBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.takeOver {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: #ff9200;
+  color: #241400;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.takeOver:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.takeOver:focus-visible,
+.moreButton:focus-visible {
+  outline: 3px solid #b35300;
+  outline-offset: 2px;
+}
+.moreButton {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='%2356595c'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E")
+    center/22px no-repeat;
+  cursor: pointer;
+}
+.moreButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.moreMenu {
+  inset: auto auto calc(72px + env(safe-area-inset-bottom))
+    max(16px, 50% - 199px);
+  margin: 0;
+  padding: 6px;
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgb(36 37 39 / 16%);
+  background: #fff;
+  width: min(260px, 100% - 32px);
+}
+.moreMenu button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-align: left;
+  cursor: pointer;
+}
+.moreMenu button:is(:hover, :active):not(:disabled) {
+  background: #f7f7f8;
+}
+.moreMenu button:disabled {
+  color: #8a8d91;
+  cursor: default;
+}
+.moreMenu .moreDanger {
+  color: #b60c0c;
+}
+.moreNote {
+  color: #56595c;
+  font-size: 0.75rem;
 }
 
 .handlingBlock {
@@ -988,8 +1081,9 @@
 .composerInput {
   min-width: 0;
   flex: 1;
-  min-height: 52px;
-  padding: 14px 16px;
+  min-height: 44px;
+  max-height: 120px;
+  padding: 10px 16px;
   border: 0;
   border-radius: 24px;
   background: var(--soft);
@@ -997,7 +1091,7 @@
   font: inherit;
   font-size: 1rem;
   line-height: 24px;
-  resize: vertical;
+  resize: none;
 }
 .send {
   width: 44px;

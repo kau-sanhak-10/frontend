@@ -81,13 +81,14 @@ function ChatBody({
           <div className={styles.chatFeed}>
             <HandoffNote inquiry={result.data} />
             <MessageList inquiry={result.data} now={loadedAt} />
-            <HandlingPanel
-              source={source}
-              inquiry={result.data}
-              now={loadedAt}
-              refresh={refresh}
-            />
           </div>
+          {/* 대화 아래 고정: 직접 응대하기 또는 답장 입력칸 한 줄 */}
+          <HandlingPanel
+            source={source}
+            inquiry={result.data}
+            now={loadedAt}
+            refresh={refresh}
+          />
         </PhotoRefreshContext.Provider>
       )}
     </main>
