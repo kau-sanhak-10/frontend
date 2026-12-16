@@ -211,6 +211,11 @@ export function scheduleIssue(error: unknown) {
     if (error.status === 403) return "이 업체의 일정을 변경할 권한이 없어요.";
     if (error.status === 404)
       return "일정을 찾지 못했어요. 목록을 새로 불러와 주세요.";
+    // 문의로 예약 잡기 (프론트 3)
+    if (error.code === "RESERVATION_ALREADY_EXISTS")
+      return "이 문의에는 이미 예약이 있어요. 접수 상세에서 예약을 확인해 주세요.";
+    if (error.code === "INQUIRY_CLOSED")
+      return "종료된 문의라 예약을 잡을 수 없어요.";
     if (
       error.code === "SLOT_UNAVAILABLE" ||
       error.code === "RESERVATION_VERSION_CONFLICT"

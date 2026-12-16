@@ -1335,3 +1335,8 @@ li:last-child > .timelineItem .timelineAxis::after {
   font-size: 0.8125rem;
   line-height: 20px;
 }
+
+/* 접수 상세 아래 버튼이 두 개일 때 사이 간격 (프론트 3) */
+.bookAction {
+  margin-bottom: 8px;
+}

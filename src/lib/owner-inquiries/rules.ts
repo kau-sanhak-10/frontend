@@ -36,6 +36,20 @@ export function groupOf(inquiry: InquirySummary): InquiryGroup {
   return inquiry.status;
 }
 
+/**
+ * 접수 상세에서 '이 문의로 예약 잡기'를 보여 줄지 (프론트 3)
+ * 사장님이 맡은 문의(확인 필요·직접 응대)이고, 종료되지 않았고, 살아 있는 예약이 없을 때만입니다.
+ * 덕구가 상담 중인 문의는 덕구가 예약을 잡으므로 보여 주지 않습니다.
+ */
+export function canBookFromInquiry(inquiry: InquiryDetail): boolean {
+  return (
+    inquiry.businessId === "live" &&
+    !inquiry.closed &&
+    (inquiry.status === "OWNER_CHECK" || inquiry.status === "OWNER_HANDLING") &&
+    (!inquiry.reservation || inquiry.reservation.status === "CANCELED")
+  );
+}
+
 const IN_PROGRESS: InquiryGroup[] = ["AI_INTAKE", "OWNER_HANDLING"];
 
 /** 탭에 보여 줄 문의만 고릅니다. 처리 완료는 '전체' 탭에서만 보입니다. */

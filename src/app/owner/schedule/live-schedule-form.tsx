@@ -20,8 +20,9 @@ import {
   type ScheduleItem,
 } from "@/lib/owner-schedule-api";
 import { getWorkTypes, searchOwnerLocation } from "@/lib/owner-settings-api";
+import { fetchBookingPrefillLive } from "@/lib/owner-inquiries/live-api";
 import { workCategories, type WorkType } from "@/lib/owner-settings";
-import type { LoadResult } from "@/lib/owner-inquiries/types";
+import type { BookingPrefill, LoadResult } from "@/lib/owner-inquiries/types";
 import { useLoad } from "../_components/use-load";
 import auth from "../_components/owner-auth.module.css";
 import styles from "./schedule.module.css";
@@ -30,6 +31,8 @@ type Address = { address: string; lat: number; lng: number };
 type FormDataFromServer = {
   reservation?: ScheduleDetail;
   workTypes?: WorkType[];
+  /** 문의로 예약 잡기: 폼에 채울 값. 불러오지 못했으면 null (직접 입력) */
+  booking?: BookingPrefill | null;
 };
 type Confirmation = "outside" | "block-conflict";
 
@@ -38,6 +41,7 @@ export function LiveScheduleForm({
   mode,
   item,
   expectedChangeId,
+  inquiryId,
   date,
   open,
   onSaved,
@@ -48,6 +52,8 @@ export function LiveScheduleForm({
   mode: "visit" | "block" | "change" | "cancel";
   item?: ScheduleItem;
   expectedChangeId?: number;
+  /** 접수 상세에서 들어온 문의. 있으면 고객 정보를 채우고 예약에 문의를 연결합니다. (프론트 3) */
+  inquiryId?: number;
   date: string;
   open: (mode: "visit" | "block") => void;
   onSaved: (date: string, message: string) => void;
@@ -59,11 +65,25 @@ export function LiveScheduleForm({
     LoadResult<FormDataFromServer>
   > => {
     try {
-      if (mode === "visit")
+      if (mode === "visit") {
+        const [work, booking] = await Promise.all([
+          getWorkTypes(token, AbortSignal.timeout(8000)),
+          inquiryId
+            ? fetchBookingPrefillLive(
+                token,
+                String(inquiryId),
+                AbortSignal.timeout(8000),
+              )
+            : undefined,
+        ]);
         return {
           ok: true,
-          data: await getWorkTypes(token, AbortSignal.timeout(8000)),
+          data: {
+            ...work,
+            booking: booking ? (booking.ok ? booking.data : null) : undefined,
+          },
         };
+      }
       if (mode === "block") return { ok: true, data: {} };
       const reservation = await ownerScheduleRequest<ScheduleDetail>(
         token,
@@ -82,7 +102,7 @@ export function LiveScheduleForm({
       onError(error);
       return { ok: false, code: "LOAD_FAILED" };
     }
-  }, [mode, reservationId, token, onError]);
+  }, [mode, reservationId, inquiryId, token, onError]);
   const { result, reload } = useLoad(formData);
   const [day, setDay] = useState(item ? scheduleDate(item.startAt) : date);
   const [start, setStart] = useState(
@@ -93,6 +113,8 @@ export function LiveScheduleForm({
   const [query, setQuery] = useState("");
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [address, setAddress] = useState<Address | null>(null);
+  // 문의에서 채운 주소를 사장님이 고치기 시작하면 더 이상 쓰지 않습니다.
+  const [addressEdited, setAddressEdited] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchMessage, setSearchMessage] = useState("");
   const search = useRef<AbortController | null>(null);
@@ -117,6 +139,15 @@ export function LiveScheduleForm({
       )
     : undefined;
   const current = result?.ok ? result.data.reservation : undefined;
+  const booking = result?.ok ? result.data.booking : undefined;
+  const bookingBlocked =
+    !!booking && (booking.closed || booking.hasReservation);
+  const shownQuery = addressEdited ? query : (booking?.address ?? query);
+  const pickedAddress =
+    address ?? (addressEdited ? null : (booking?.location ?? null));
+  const bookingWorkTypeId = options?.find(
+    (work) => work.workCategory === booking?.workCategory,
+  )?.workTypeId;
   const requestChanged =
     !!current &&
     expectedChangeId !== undefined &&
@@ -124,7 +155,8 @@ export function LiveScheduleForm({
       current.activeChange?.status !== "REQUESTED");
   const editable = current?.status === "CONFIRMED" && !requestChanged;
   const canSubmit =
-    mode === "block" || (mode === "visit" ? !!options?.length : editable);
+    mode === "block" ||
+    (mode === "visit" ? !!options?.length && !bookingBlocked : editable);
 
   function clearMessage() {
     setConfirmation(null);
@@ -133,6 +165,7 @@ export function LiveScheduleForm({
   }
 
   async function searchAddress() {
+    const query = shownQuery;
     if (!query.trim()) {
       setSearchMessage("도로명이나 지번을 입력해 주세요.");
       return;
@@ -270,7 +303,7 @@ export function LiveScheduleForm({
       const workTypeId = Number(value("workTypeId"));
       if (
         !/^010\d{8}$/.test(customerPhone) ||
-        !address ||
+        !pickedAddress ||
         !options?.some((work) => work.workTypeId === workTypeId)
       ) {
         setMessage(
@@ -281,8 +314,9 @@ export function LiveScheduleForm({
       const body = {
         customerPhone,
         customerName: value("name") || null,
-        ...address,
+        ...pickedAddress,
         workTypeId,
+        ...(inquiryId ? { inquiryId } : {}),
         startAt,
         acknowledgeOutsideHours: confirmation === "outside" && confirmed,
       };
@@ -355,7 +389,7 @@ export function LiveScheduleForm({
         if (!uncertain) clearMessage();
       }}
     >
-      {!item && (mode === "visit" || mode === "block") && (
+      {!item && !inquiryId && (mode === "visit" || mode === "block") && (
         <div className={styles.formSwitch} aria-label="일정 추가 유형">
           <button
             type="button"
@@ -392,6 +426,37 @@ export function LiveScheduleForm({
               다시 불러오기
             </button>
           </p>
+        )}
+        {inquiryId && mode === "visit" && result?.ok && (
+          <div className={auth.info} role="status">
+            {booking === null ? (
+              <p>
+                문의 정보를 불러오지 못했어요. 고객 정보를 직접 입력해 주세요.
+              </p>
+            ) : booking?.closed ? (
+              <p>종료된 문의라 예약을 잡을 수 없어요.</p>
+            ) : booking?.hasReservation ? (
+              <p>
+                이 문의에는 이미 예약이 있어요.{" "}
+                <Link href={`/owner/inquiries/${inquiryId}`}>
+                  접수 상세 보기
+                </Link>
+              </p>
+            ) : (
+              <p>
+                접수 내용으로 고객 정보를 채웠어요. 저장 전에 확인해 주세요.
+              </p>
+            )}
+            {booking?.requestedTime && (
+              <p>
+                <strong>고객 희망 · {booking.requestedTime}</strong>
+              </p>
+            )}
+            <p>
+              고객 희망 시간과 다르면 채팅으로 먼저 확인해 주세요.{" "}
+              <Link href={`/owner/inquiries/${inquiryId}/chat`}>대화 보기</Link>
+            </p>
+          </div>
         )}
         {current && (
           <p className={auth.info}>
@@ -459,10 +524,11 @@ export function LiveScheduleForm({
             <label className={auth.field}>
               <span className={auth.label}>작업 종류</span>
               <select
+                key={result ? "loaded" : "loading"}
                 required
                 className={auth.input}
                 name="workTypeId"
-                defaultValue=""
+                defaultValue={bookingWorkTypeId ?? ""}
               >
                 <option value="" disabled>
                   작업 종류를 선택해 주세요
@@ -483,28 +549,37 @@ export function LiveScheduleForm({
             )}
             <label className={auth.field}>
               <span className={auth.label}>고객 이름 (선택)</span>
-              <input className={auth.input} name="name" maxLength={50} />
+              <input
+                key={result ? "loaded" : "loading"}
+                className={auth.input}
+                name="name"
+                maxLength={50}
+                defaultValue={booking?.name ?? ""}
+              />
             </label>
             <label className={auth.field}>
               <span className={auth.label}>고객 휴대전화번호</span>
               <input
+                key={result ? "loaded" : "loading"}
                 className={auth.input}
                 name="phone"
                 type="tel"
                 autoComplete="off"
                 maxLength={20}
                 required
+                defaultValue={booking?.phone ?? ""}
               />
             </label>
             <label className={auth.field}>
               <span className={auth.label}>방문 주소</span>
               <input
                 className={auth.input}
-                value={query}
+                value={shownQuery}
                 maxLength={100}
                 onChange={(e) => {
                   search.current?.abort();
                   setSearching(false);
+                  setAddressEdited(true);
                   setQuery(e.target.value);
                   setAddress(null);
                   setAddresses([]);
@@ -537,7 +612,9 @@ export function LiveScheduleForm({
                 key={`${match.address}:${match.lat}:${match.lng}`}
                 type="button"
                 onClick={() => {
+                  setQuery(shownQuery);
                   setAddress(match);
+                  setAddressEdited(true);
                   setAddresses([]);
                   clearMessage();
                 }}
@@ -545,9 +622,14 @@ export function LiveScheduleForm({
                 {match.address}
               </button>
             ))}
-            {address && (
+            {pickedAddress && (
               <p className={auth.info} role="status">
-                선택한 주소 · {address.address}
+                선택한 주소 · {pickedAddress.address}
+              </p>
+            )}
+            {booking?.addressDetail && !addressEdited && (
+              <p className={auth.hint}>
+                상세 주소 · {booking.addressDetail} (고객 접수 내용)
               </p>
             )}
           </>

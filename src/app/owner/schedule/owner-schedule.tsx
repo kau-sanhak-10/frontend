@@ -166,7 +166,15 @@ function Schedule({ source }: { source: InquirySource }) {
     mode: Mode;
     item?: Item;
     expectedChangeId?: number;
-  } | null>(() => (params.get("add") === "visit" ? { mode: "visit" } : null));
+    /** 접수 상세 '이 문의로 예약 잡기'에서 들어온 문의 (프론트 3) */
+    inquiryId?: number;
+  } | null>(() => {
+    if (params.get("add") !== "visit") return null;
+    const inquiryId = Number(params.get("inquiryId"));
+    return Number.isSafeInteger(inquiryId) && inquiryId > 0
+      ? { mode: "visit", inquiryId }
+      : { mode: "visit" };
+  });
   const [feedback, setFeedback] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const previousMode = useRef<Mode | null>(null);
@@ -366,10 +374,11 @@ function Schedule({ source }: { source: InquirySource }) {
           </section>
         ) : token && view.mode !== "detail" && view.mode !== "correct" ? (
           <LiveScheduleForm
-            key={`${view.mode}:${view.item?.id ?? date}`}
+            key={`${view.mode}:${view.item?.id ?? date}:${view.inquiryId ?? ""}`}
             token={token}
             mode={view.mode}
             item={view.item}
+            inquiryId={view.inquiryId}
             expectedChangeId={view.expectedChangeId}
             date={date}
             open={(mode) => setView({ mode })}
