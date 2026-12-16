@@ -100,7 +100,9 @@ export function HandlingPanel({
     kind: "idle",
   });
   const [confirmingClose, setConfirmingClose] = useState(false);
+  const [managing, setManaging] = useState(false);
   const actions = handlingActionsOf(inquiry);
+  const booked = !inquiry.closed && inquiry.reservation?.status === "CONFIRMED";
   const knownBlockers = resumeBlockersOf(inquiry);
   const working = switchState.kind === "working";
 
@@ -145,7 +147,9 @@ export function HandlingPanel({
       message:
         action === "TAKE_OVER"
           ? "직접 응대를 시작했어요. 덕구의 자동 답변과 자동 예약을 멈췄어요."
-          : "덕구에게 다시 맡겼어요. 덕구가 고객에게 전환을 안내하고 이어서 접수해요.",
+          : booked
+            ? "직접 응대를 마쳤어요. 방문 예약은 그대로 유지돼요."
+            : "덕구에게 다시 맡겼어요. 덕구가 고객에게 전환을 안내하고 이어서 접수해요.",
     });
     await refresh();
   }
@@ -177,7 +181,7 @@ export function HandlingPanel({
         </p>
       ) : null}
 
-      {actions.canTakeOver ? (
+      {actions.canTakeOver && !booked ? (
         <div className={styles.handlingBlock}>
           <p className={auth.hint}>
             직접 응대를 시작하면 덕구의 자동 답변과 자동 예약이 멈춰요.
@@ -195,7 +199,21 @@ export function HandlingPanel({
         </div>
       ) : null}
 
-      {actions.canResume || actions.canClose ? (
+      {booked && (
+        <button
+          type="button"
+          className={`${styles.headerAction} ${styles.headerActionOutlined}`}
+          aria-expanded={managing}
+          disabled={working}
+          onClick={() => {
+            setManaging(!managing);
+            setConfirmingClose(false);
+          }}
+        >
+          응대 관리
+        </button>
+      )}
+      {(!booked || managing) && (actions.canResume || actions.canClose) ? (
         <div className={styles.handlingBlock}>
           {actions.canResume ? (
             <>
@@ -217,7 +235,9 @@ export function HandlingPanel({
               >
                 {working && switchState.action === "RESUME"
                   ? WORKING_LABEL.RESUME
-                  : "덕구에게 다시 맡기기"}
+                  : booked
+                    ? "직접 응대 마치기"
+                    : "덕구에게 다시 맡기기"}
               </button>
             </>
           ) : null}
@@ -278,7 +298,7 @@ export function HandlingPanel({
           ) : null}
         </div>
       ) : null}
-      {actions.canReply ? (
+      {actions.canReply || booked ? (
         <ReplyComposer
           key={inquiry.id}
           source={source}
@@ -318,6 +338,20 @@ function ReplyComposer({
 
   async function deliver(item: Outgoing) {
     update(item.clientMsgId, { status: "SENDING", error: undefined });
+    // 확정 예약은 대화를 열 때가 아니라 첫 메시지를 보낼 때 직접 응대로 전환한다.
+    if (inquiry.handler !== "OWNER") {
+      const result = await startOwnerHandling(source, inquiry.id);
+      if (!result.ok || result.data.handler !== "OWNER") {
+        update(item.clientMsgId, {
+          status: "FAILED",
+          error: result.ok
+            ? SWITCH_FAILED.TAKE_OVER
+            : failureMessage("TAKE_OVER", result),
+        });
+        await refresh();
+        return;
+      }
+    }
     // 다시 보낼 때도 같은 clientMsgId를 써서 서버가 중복 저장하지 않게 합니다.
     const res = await sendReply(source, inquiry.id, {
       clientMsgId: item.clientMsgId,
@@ -326,9 +360,15 @@ function ReplyComposer({
     if (!res.ok) {
       update(item.clientMsgId, {
         status: "FAILED",
-        error: SEND_FAILED[res.code] ?? "연결을 확인하고 다시 보내 주세요.",
+        error:
+          (inquiry.handler !== "OWNER" ? "직접 응대로 전환됐어요. " : "") +
+          (SEND_FAILED[res.code] ?? "연결을 확인하고 다시 보내 주세요."),
       });
-      if (res.code === "NOT_OWNER_MODE" || res.code === "CLOSED") {
+      if (
+        inquiry.handler !== "OWNER" ||
+        res.code === "NOT_OWNER_MODE" ||
+        res.code === "CLOSED"
+      ) {
         await refresh();
       }
       return;
@@ -339,7 +379,7 @@ function ReplyComposer({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!trimmed || tooLong) return;
+    if (!trimmed || tooLong || sending) return;
     const item: Outgoing = {
       clientMsgId: newClientMsgId(),
       text: trimmed,
@@ -350,6 +390,7 @@ function ReplyComposer({
     void deliver(item);
   }
 
+  const sending = pending.some((item) => item.status === "SENDING");
   return (
     <div className={styles.handlingBlock}>
       {pending.length ? (
@@ -371,6 +412,7 @@ function ReplyComposer({
                   <button
                     type="button"
                     className={styles.retryButton}
+                    disabled={sending}
                     onClick={() => void deliver(o)}
                   >
                     다시 보내기
@@ -404,7 +446,7 @@ function ReplyComposer({
           type="submit"
           className={styles.send}
           aria-label="보내기"
-          disabled={!trimmed || tooLong}
+          disabled={!trimmed || tooLong || sending}
         />
       </form>
       <span

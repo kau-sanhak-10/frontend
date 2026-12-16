@@ -508,7 +508,15 @@ await page.route(`${api}/**`, async (route) => {
   return respond(null, 404, "NOT_FOUND");
 });
 try {
-  const open = () => page.goto(`${base}/customer/${link}`);
+  // 탭을 닫고 업체 링크로 새로 들어가는 경로. 같은 탭 재방문은 상담을 자동 복구한다.
+  const open = async () => {
+    if (page.url().startsWith(base))
+      await page.evaluate(
+        (key) => sessionStorage.removeItem(key),
+        `ilro.customer.inquiry.${link}`,
+      );
+    return page.goto(`${base}/customer/${link}`);
+  };
   const openVisit = async () => {
     await click("접수");
     await seen("접수 화면으로 넘어갈까요?");
@@ -602,7 +610,7 @@ try {
   );
   assert.ok(
     await page
-      .getByRole("button", { name: "상담 계속하기", exact: true })
+      .getByRole("button", { name: "상담 이어서 하기", exact: true })
       .isEnabled(),
   );
   assert.equal(slotReads, 0);
@@ -627,7 +635,7 @@ try {
   );
   assert.ok(
     await page
-      .getByRole("button", { name: "상담 계속하기", exact: true })
+      .getByRole("button", { name: "희망 방문시간 전달하기", exact: true })
       .isEnabled(),
   );
   await seen("사장님이 방문시간을 확인할 예정이에요.");
@@ -635,6 +643,7 @@ try {
   await click("상담으로 돌아가기");
   ownerReview = false;
   emptySlots = true;
+  verified = true; // 이미 인증한 고객이 희망 시간만 전달하는 경우
   await openVisit();
   await click("방문시간 선택");
   await click("상담에서 사장님께 문의하기");
@@ -645,12 +654,9 @@ try {
   await page.getByLabel("원하는 시간대").selectOption("오후");
   await click("희망 시간 전달");
   await seen("사장님 상담은 요청됐지만");
-  assert.equal(
-    await page.getByText("희망 시간을 전달했어요", { exact: true }).count(),
-    0,
-  );
+  assert.equal(await page.getByText("요청 완료", { exact: true }).count(), 0);
   await click("희망 시간 전달");
-  await seen("희망 시간을 전달했어요");
+  await seen("요청 완료");
   assert.deepEqual(handoffCalls, [null, null]);
   assert.deepEqual(preferenceCalls, [
     {
@@ -665,6 +671,7 @@ try {
   await openVisit();
   await seen("사장님이 방문시간을 확인할 예정이에요.");
   emptySlots = false;
+  verified = false; // 새 예약은 아래에서 인증 실패·재시도를 검증한다.
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 850 });
     assert.ok(
@@ -735,7 +742,7 @@ try {
   await seen("문자·알림 발송은 다시 확인");
   assert.equal(keys.length, 2);
   assert.equal(keys[0], keys[1]);
-  await click("문의로 가기");
+  await click("사장님과 채팅");
   const input = page.getByRole("textbox", { name: "메시지", exact: true });
   const readOnly = page.getByRole("heading", {
     name: "문의 내역",
@@ -773,6 +780,36 @@ try {
   ownerHandling = true;
   await direct.waitFor({ timeout: 10000 });
   assert.ok(await input.isEditable());
+  await input.fill("네! 화요일 오후 2시 괜찮습니다.");
+  await click("메시지 보내기");
+  await seen("네! 화요일 오후 2시 괜찮습니다.");
+  const proposedDay = new Date(Date.now() + 3 * 86400_000)
+    .toISOString()
+    .slice(0, 10);
+  currentChange = {
+    changeId: 13,
+    status: "PROPOSED",
+    expiresAt: expires,
+    proposed: {
+      startAt: `${proposedDay}T14:00:00+09:00`,
+      endAt: `${proposedDay}T15:00:00+09:00`,
+    },
+  };
+  await page.getByRole("button", { name: /사장님이 제안한 시간/ }).click();
+  await seen("사장님이 새 시간을 제안했어요");
+  await seen("10:00");
+  assert.equal(adjustedSlot, null);
+  await click("제안 시간 수락");
+  await seen("예약 시간이 변경됐어요");
+  await click("사장님과 채팅");
+  await direct.waitFor();
+  await click("내 예약");
+  await seen("14:00");
+  await click("접수 내용 확인·수정");
+  await page.getByRole("button", { name: "추가·수정" }).waitFor();
+  await click("내 예약");
+  await seen("14:00");
+  adjustedSlot = null; // 아래부터는 별도의 주소 변경·만료 시나리오
   ownerHandling = false;
   await open();
   await click("내 문의");
@@ -1023,7 +1060,13 @@ try {
   await page.clock.runFor(4000);
   await direct.waitFor();
   assert.equal(await page.locator('img[src*="deokgu"]').count(), 0);
-  assert.ok(await page.locator('img[src*="shop-active"]').isVisible());
+  assert.ok(
+    await page
+      .getByRole("status")
+      .filter({ hasText: "사장님과 직접 상담 중" })
+      .locator('img[src*="shop-active"]')
+      .isVisible(),
+  );
   directRequested = ownerHandling = ownerReview = false;
   await page.clock.runFor(4000);
   await page.getByRole("heading", { name: "덕구와 상담" }).waitFor();
@@ -1047,6 +1090,8 @@ try {
   const reply = page.getByText(completedReply);
   for (const width of [320, 1440, 390]) {
     await page.setViewportSize({ width, height: width === 320 ? 360 : 850 });
+    // 마지막 말풍선 뒤에 응대 전환 구분선이 있어 작은 화면에서는 위로 스크롤한다.
+    await reply.scrollIntoViewIfNeeded();
     const bubble = await reply.boundingBox();
     const header = await page.locator("main > header").boundingBox();
     assert.ok(bubble.y >= header.y + header.height);

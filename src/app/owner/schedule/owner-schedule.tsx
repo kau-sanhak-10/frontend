@@ -29,6 +29,8 @@ import { sourceKey, type InquirySource } from "@/lib/owner-inquiries/source";
 import type { LoadResult } from "@/lib/owner-inquiries/types";
 import {
   loadOwnerSchedule,
+  ownerScheduleRequest,
+  type ScheduleDetail,
   scheduleIssue,
   scheduleDate as keyOf,
   scheduleClock as formatClock,
@@ -40,8 +42,8 @@ import {
 import { emptyVisitInfo, validateVisitInfo } from "@/lib/customer-intake";
 import { createClientId } from "@/lib/customer-consultation";
 import { MINUTE, checkSchedule } from "@/lib/owner-inquiries/schedule";
-import { LiveScheduleForm } from "./live-schedule-form";
-import { OwnerChangeList } from "./owner-change-list";
+import { LiveScheduleForm, type Proposal } from "./live-schedule-form";
+import { getOwnerChanges, OwnerChangeList } from "./owner-change-list";
 
 type Mode =
   "visit" | "block" | "detail" | "change" | "cancel" | "correct" | "requests";
@@ -166,9 +168,13 @@ function Schedule({ source }: { source: InquirySource }) {
     mode: Mode;
     item?: Item;
     expectedChangeId?: number;
+    changeReservationId?: number;
     /** 접수 상세 '이 문의로 예약 잡기'에서 들어온 문의 (프론트 3) */
     inquiryId?: number;
   } | null>(() => {
+    const change = Number(params.get("change"));
+    if (token && Number.isSafeInteger(change) && change > 0)
+      return { mode: "change", changeReservationId: change };
     if (params.get("add") !== "visit") return null;
     const inquiryId = Number(params.get("inquiryId"));
     return Number.isSafeInteger(inquiryId) && inquiryId > 0
@@ -176,9 +182,85 @@ function Schedule({ source }: { source: InquirySource }) {
       : { mode: "visit" };
   });
   const [feedback, setFeedback] = useState("");
+  const [pending, setPending] = useState<
+    (Proposal & {
+      id: number;
+      date: string;
+    })[]
+  >([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousMode = useRef<Mode | null>(null);
   const mode = view?.mode ?? null;
+  // 같은 변경 건도 다른 기기에서 다시 제안할 수 있으므로 시간과 주소 반영 여부까지 대조한다.
+  useEffect(() => {
+    if (!pending.length || !token || mode) return;
+    const controller = new AbortController();
+    let checking = false;
+    const check = async () => {
+      if (document.hidden || checking || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const signal = AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(5000),
+        ]);
+        const { changes } = await getOwnerChanges(token, signal);
+        if (signal.aborted || !Array.isArray(changes)) return;
+        const byId = new Map(
+          changes.map((change) => [change.changeId, change]),
+        );
+        const waiting = pending.filter((p) => {
+          const change = byId.get(p.changeId);
+          return change?.status === "PROPOSED" || change?.status === "ACCEPTED";
+        });
+        if (waiting.length === pending.length) return;
+        const applied = pending.find((p) => {
+          const change = byId.get(p.changeId);
+          return (
+            p.date === date &&
+            change?.status === "APPLIED" &&
+            change.reservationId === p.id &&
+            Date.parse(change.proposedStartAt ?? "") === p.startAt &&
+            change.addressChangeApplied === p.addressChange
+          );
+        });
+        const current =
+          applied &&
+          (await ownerScheduleRequest<ScheduleDetail>(
+            token,
+            `reservations/${applied.id}`,
+            { signal },
+          ));
+        if (signal.aborted) return;
+        setPending(waiting);
+        setFeedback("");
+        if (
+          applied &&
+          current?.reservationId === applied.id &&
+          current.status === "CONFIRMED" &&
+          Date.parse(current.startAt) === applied.startAt
+        ) {
+          const updatedDate = keyOf(applied.startAt);
+          select(updatedDate);
+          setWeek(weekStart(updatedDate));
+          setFeedback("새 방문 시간이 확정됐어요.");
+          if (weekStart(updatedDate) !== first) return;
+        }
+        void reload();
+      } catch (error) {
+        if (!controller.signal.aborted) handleError(error);
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(check, 5000);
+    window.addEventListener("focus", check);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [pending, token, mode, reload, handleError, date, first]);
   useEffect(() => {
     if (mode || previousMode.current) heading.current?.focus();
     previousMode.current = mode;
@@ -262,7 +344,16 @@ function Schedule({ source }: { source: InquirySource }) {
     setView(null);
   }
 
-  function savedLive(savedDate: string, message: string) {
+  function savedLive(savedDate: string, message: string, proposal?: Proposal) {
+    if (view?.mode === "change") {
+      const id = view.item?.serverId ?? view.changeReservationId;
+      if (id && proposal)
+        setPending((items) => [
+          { ...proposal, id, date: savedDate },
+          ...items.filter((p) => p.id !== id),
+        ]);
+      if (view.changeReservationId) router.replace("/owner/schedule");
+    }
     setFeedback(message);
     setView(null);
     select(savedDate);
@@ -281,6 +372,7 @@ function Schedule({ source }: { source: InquirySource }) {
             aria-label="일정으로 돌아가기"
             disabled={saving}
             onClick={() => {
+              if (view.changeReservationId) router.replace("/owner/schedule");
               setView(null);
               if (token) void reload();
             }}
@@ -353,6 +445,14 @@ function Schedule({ source }: { source: InquirySource }) {
               view.item.status === "변경 요청" ||
               view.item.status === "변경 제안" ? (
               <>
+                {view.item.inquiryId && (
+                  <Link
+                    className={styles.secondary}
+                    href={`/owner/inquiries/${view.item.inquiryId}/chat`}
+                  >
+                    고객 채팅
+                  </Link>
+                )}
                 <button
                   className={styles.secondary}
                   onClick={() => setView({ mode: "change", item: view.item })}
@@ -380,6 +480,7 @@ function Schedule({ source }: { source: InquirySource }) {
             item={view.item}
             inquiryId={view.inquiryId}
             expectedChangeId={view.expectedChangeId}
+            changeReservationId={view.changeReservationId}
             date={date}
             open={(mode) => setView({ mode })}
             onSaved={savedLive}

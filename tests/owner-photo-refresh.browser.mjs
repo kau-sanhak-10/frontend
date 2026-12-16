@@ -77,6 +77,11 @@ try {
   );
   let hasPhoto = false;
   let handlerMode = "AI";
+  let reservation = null;
+  const sent = [];
+  let takeovers = 0;
+  let failFirst = true;
+  let failedMessageId;
   let failRead = false;
   let detailReads = 0;
   let photoReads = 0;
@@ -92,7 +97,7 @@ try {
     assert.equal(origin, api, "No external requests");
     const headers = {
       "access-control-allow-origin": base,
-      "access-control-allow-methods": "GET, OPTIONS",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
       "access-control-allow-headers": "authorization, content-type",
     };
     if (request.method() === "OPTIONS")
@@ -141,13 +146,13 @@ try {
       };
       return reply({
         inquiryId: 14,
-        status: "COLLECTING",
+        status: reservation ? "BOOKED" : "COLLECTING",
         handlerMode,
         safetyFlag: false,
         ownerCheckReason: null,
         version: 1,
         visitInfo: null,
-        reservation: null,
+        reservation,
         aiSummary: null,
         createdAt,
         fields: [
@@ -183,6 +188,36 @@ try {
         photos: hasPhoto ? [{ photoId: 9, messageId: 2 }] : [],
       });
     }
+    if (pathname === "/api/v1/owner/inquiries/14/takeover") {
+      takeovers++;
+      if (failFirst) {
+        failFirst = false;
+        return reply(null, 503);
+      }
+      handlerMode = "OWNER";
+      return reply({ inquiryId: 14, handlerMode, status: "BOOKED" });
+    }
+    if (
+      pathname === "/api/v1/owner/inquiries/14/messages" &&
+      request.method() === "POST"
+    ) {
+      assert.equal(handlerMode, "OWNER");
+      if (!failedMessageId) {
+        failedMessageId = request.postDataJSON().clientMsgId;
+        return reply(null, 503);
+      }
+      assert.equal(request.postDataJSON().clientMsgId, failedMessageId);
+      const message = {
+        messageId: 3,
+        sender: "OWNER",
+        content: request.postDataJSON().content,
+        photoIds: [],
+        createdAt,
+        deliveryStatus: "SENT",
+      };
+      sent.push(message);
+      return reply(message);
+    }
     if (pathname === "/api/v1/owner/inquiries/14/messages")
       return reply({
         messages: [
@@ -193,6 +228,7 @@ try {
             photoIds: hasPhoto ? [9] : [],
             createdAt,
           },
+          ...sent,
         ],
         hasMore: false,
       });
@@ -296,6 +332,43 @@ try {
   assert.ok(await feed.evaluate((el) => el.scrollTop > 0));
   assert.deepEqual(await profile.boundingBox(), top);
   await page.screenshot({ path: path.join(output, "owner-chat-scrolled.png") });
+  handlerMode = "AI";
+  reservation = {
+    reservationId: 71,
+    status: "CONFIRMED",
+    startAt: new Date(Date.now() + 86400000).toISOString(),
+    endAt: new Date(Date.now() + 90000000).toISOString(),
+  };
+  await page.goto(`${base}/owner/inquiries/14`);
+  await page.getByRole("link", { name: "고객 채팅" }).click();
+  const composer = page.getByLabel("고객에게 보낼 답장");
+  await composer.fill("화요일 오후 2시에 방문드려도 괜찮을까요?");
+  assert.equal(takeovers, 0);
+  const manage = page.getByRole("button", { name: "응대 관리" });
+  await manage.click();
+  await page.getByRole("button", { name: "문의 종료" }).waitFor();
+  await manage.click();
+  await page.getByRole("button", { name: "보내기", exact: true }).click();
+  await page.getByText(/전송 실패/).waitFor();
+  assert.equal(sent.length, 0);
+  await page.getByRole("button", { name: "다시 보내기" }).click();
+  await page.getByText(/직접 응대로 전환됐어요/).waitFor();
+  await manage.click();
+  await page.getByRole("button", { name: "직접 응대 마치기" }).waitFor();
+  await manage.click();
+  await page.getByRole("button", { name: "다시 보내기" }).click();
+  await page
+    .getByRole("list", { name: "대화 내용" })
+    .getByText("화요일 오후 2시에 방문드려도 괜찮을까요?", { exact: true })
+    .waitFor();
+  assert.equal(sent.length, 1);
+  assert.equal(
+    await page
+      .getByRole("link", { name: "변경 시간 제안" })
+      .getAttribute("href"),
+    "/owner/schedule?change=71",
+  );
+  await page.screenshot({ path: path.join(output, "booked-chat.png") });
   await page.goto(base);
   const readsBeforeUnmountWait = detailReads;
   await delay(5500);

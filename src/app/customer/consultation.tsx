@@ -65,6 +65,8 @@ type Props = {
   // 보낸 메시지에 덕구 답이 올 때까지 대화 맨 아래에 고민 중 표시
   thinking?: boolean;
   canContinue?: boolean;
+  hasReservation?: boolean;
+  proposalTime?: string;
   textOnly?: boolean;
   photosEnabled?: boolean;
   liveNotice?: string;
@@ -89,6 +91,8 @@ export default function CustomerConsultation({
   visitPromptId,
   thinking = false,
   canContinue = false,
+  hasReservation = false,
+  proposalTime,
   textOnly = false,
   photosEnabled = !textOnly,
   liveNotice,
@@ -393,10 +397,10 @@ export default function CustomerConsultation({
             type="button"
             className={base.textButton}
             disabled={visitDisabled}
-            aria-haspopup="dialog"
-            onClick={showIntake}
+            aria-haspopup={hasReservation ? undefined : "dialog"}
+            onClick={hasReservation ? onContinue : showIntake}
           >
-            접수
+            {hasReservation ? "내 예약" : "접수"}
           </button>
         )}
         {view === "chat" && phoneActions}
@@ -558,6 +562,16 @@ export default function CustomerConsultation({
                 </button>
               )}
             </div>
+          )}
+          {proposalTime && hasReservation && (
+            <button
+              type="button"
+              className={base.callout}
+              disabled={visitDisabled}
+              onClick={onContinue}
+            >
+              사장님이 제안한 시간 · {proposalTime} 확인
+            </button>
           )}
           <div ref={feed} className={styles.feed}>
             {liveNotice && (
