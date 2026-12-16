@@ -72,6 +72,10 @@ const visitMeridiem = new Intl.DateTimeFormat("ko-KR", {
   hour12: true,
 });
 const visitPeriods = ["오전", "오후", "시간 무관"];
+// 희망 시간은 오늘부터 14일 뒤까지만 받습니다.
+const REQUEST_DAYS = 14;
+const lastRequestDate = (now: number) =>
+  kstDate(new Date(now + REQUEST_DAYS * 86_400_000));
 
 function visitRange({ startAt, endAt }: VisitSlot) {
   const time = (value: string) => {
@@ -266,7 +270,13 @@ export default function CustomerBooking({
     }, true);
   }
   function requestVisitTime() {
-    if (!onRequestVisitTime || requestedDate < kstDate() || !requestedPeriod)
+    if (
+      !onRequestVisitTime ||
+      requestedDate < kstDate() ||
+      requestedDate > lastRequestDate(Date.now()) ||
+      !requestedPeriod ||
+      (requestOnly && !verified)
+    )
       return;
     const key = (preferenceKey.current ??= createClientId());
     setRequestError("");
@@ -411,6 +421,7 @@ export default function CustomerBooking({
                     type="date"
                     required
                     min={kstDate(new Date(now))}
+                    max={lastRequestDate(now)}
                     disabled={busy}
                     value={requestedDate}
                     onChange={(event) => {
@@ -449,6 +460,16 @@ export default function CustomerBooking({
                 </p>
               </div>
             </div>
+            {requestOnly && !verified && renderVerification && (
+              <div className={styles.group}>
+                <h3>휴대전화 인증</h3>
+                <p className={base.hint}>
+                  인증해 두면 나중에 문자 링크로 들어와도 이 문의를 다시 볼 수
+                  있어요.
+                </p>
+                {renderVerification(() => setVerified(true))}
+              </div>
+            )}
             {requestError && (
               <p className={base.error} role="alert">
                 {requestError}
@@ -458,8 +479,8 @@ export default function CustomerBooking({
         ) : request === "sent" ? (
           <>
             <div className={styles.title}>
-              <h2>희망 시간을 전달했어요</h2>
-              <p>사장님이 방문 가능한 시간을 확인할 거예요.</p>
+              <h2>요청 완료</h2>
+              <p>사장님이 방문시간을 확정하면 문자로 알려드려요.</p>
             </div>
             <section className={styles.summary} aria-label="희망 방문시간">
               <p className={styles.requestBadge}>시간 상담 접수</p>
@@ -472,7 +493,7 @@ export default function CustomerBooking({
             </section>
             <div className={`${styles.notice} ${styles.warn}`}>
               <strong>아직 방문 예약은 확정되지 않았어요.</strong>
-              <p>사장님 답변은 이 상담에서 확인할 수 있어요.</p>
+              <p>사장님이 다른 시간을 제안하면 이 상담에서 확인할 수 있어요.</p>
             </div>
           </>
         ) : conflict ? (
@@ -772,7 +793,9 @@ export default function CustomerBooking({
               busy ||
               !requestedDate ||
               requestedDate < kstDate(new Date(now)) ||
-              !requestedPeriod
+              requestedDate > lastRequestDate(now) ||
+              !requestedPeriod ||
+              (requestOnly && !verified)
             }
             onClick={requestVisitTime}
           >

@@ -372,6 +372,10 @@ export default function CustomerVisit({
     snapshot.coordinates &&
     snapshot.visit.phone;
   const refresh = () => setAttempt((v) => v + 1);
+  const openRequest = () => {
+    setRequestOnly(true);
+    setShowBooking(true);
+  };
   return (
     <CustomerInquiryReview
       inquiryId={inquiryId}
@@ -409,25 +413,27 @@ export default function CustomerVisit({
                     ? "전달한 희망 시간을 보고 사장님이 방문시간을 확인할 예정이에요."
                     : "사장님이 방문시간을 확인할 예정이에요. 원하는 날짜와 시간대를 미리 전달할 수 있어요."
                   : collecting
-                    ? "상담에서 덕구의 질문에 답해 주세요."
+                    ? sentRequest
+                      ? "희망 시간을 전달했어요. 사장님이 방문시간을 확정하면 문자로 알려드려요."
+                      : "상담에서 덕구의 질문에 답해 주세요."
                     : canSelectTime
                       ? "아래 내용이 사장님께 그대로 전달돼요. 내용이 맞으면 원하는 방문시간을 선택해 주세요."
                       : "아래 내용이 사장님께 그대로 전달돼요. 빠진 정보가 있으면 추가해 주세요."}
             </p>
           )}
-          {waitForOwner && (
+          {collecting && (
             <button
               type="button"
               className={styles.textButton}
-              onClick={() => {
-                setRequestOnly(true);
-                setShowBooking(true);
-              }}
+              onClick={openRequest}
             >
-              {sentRequest
-                ? "전달한 희망 방문시간 보기"
-                : "희망 방문시간 전달하기"}
+              {sentRequest ? "전달한 희망 시간 보기" : "희망 시간만 남기기"}
             </button>
+          )}
+          {collecting && !sentRequest && (
+            <p className={styles.hint}>
+              희망 시간을 남기면 덕구 상담이 멈추고 사장님께 연결돼요.
+            </p>
           )}
           {(loadError || collecting || waitForOwner) && (
             <button
@@ -442,16 +448,27 @@ export default function CustomerVisit({
       }
       onBack={() => onBack(draft)}
       onVisit={snapshot ? () => setEditing(true) : undefined}
+      primaryLabel={
+        !loadError && waitForOwner
+          ? sentRequest
+            ? "전달한 희망 시간 보기"
+            : "희망 방문시간 전달하기"
+          : !loadError && collecting
+            ? "상담 이어서 하기"
+            : undefined
+      }
       onBooking={
-        !loadError &&
-        bookingEnabled &&
-        snapshot &&
-        (snapshot.reservationId || canSelectTime)
-          ? () =>
-              snapshot.reservationId
-                ? setManageId(snapshot.reservationId)
-                : setShowBooking(true)
-          : undefined
+        !loadError && waitForOwner
+          ? openRequest
+          : !loadError &&
+              bookingEnabled &&
+              snapshot &&
+              (snapshot.reservationId || canSelectTime)
+            ? () =>
+                snapshot.reservationId
+                  ? setManageId(snapshot.reservationId)
+                  : setShowBooking(true)
+            : undefined
       }
     />
   );
