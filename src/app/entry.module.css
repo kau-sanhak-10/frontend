@@ -1,0 +1,259 @@
+.home,
+.guide {
+  max-width: none;
+  padding: 0;
+  color: #242527;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+}
+
+.home ::selection,
+.guide ::selection {
+  color: #242527;
+  background: #ffe0af;
+}
+
+.bar,
+.intro,
+.features {
+  width: min(1120px, 90%);
+  margin-inline: auto;
+}
+
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 80px;
+}
+
+.bar a,
+.help a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.bar a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.bar a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.hero {
+  background: #fff4e4;
+  overflow: clip;
+}
+
+.intro {
+  display: grid;
+  grid-template-columns: 54% 46%;
+  align-items: center;
+}
+
+.copy {
+  padding-block: clamp(48px, 6vw, 84px);
+}
+
+.copy h1 {
+  font-size: clamp(2rem, 4.85vw, 3.875rem);
+  line-height: 1.24;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+
+.copy span {
+  color: #d35400;
+}
+
+.copy p {
+  margin: 22px 0 32px;
+  font-size: clamp(1rem, 1.65vw, 1.25rem);
+  color: #52473a;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #ff9200;
+  border: none;
+  border-radius: 12px;
+  color: inherit;
+  padding: 0 24px;
+  min-height: 56px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.125rem;
+  text-decoration: none;
+  transition: background-color 160ms ease-out;
+}
+
+.action:hover {
+  background: #ffab36;
+}
+
+.action:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.action img {
+  transform: rotate(180deg);
+}
+
+.mascot {
+  align-self: end;
+  width: 100%;
+  height: auto;
+  margin: 26px 0 -2%;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(24px, 4vw, 56px);
+  padding-block: clamp(44px, 6vw, 76px);
+}
+
+.features article {
+  display: flex;
+  flex-direction: column;
+}
+
+.home h2 {
+  font-size: 1.625rem;
+  margin: 0;
+}
+
+.features small {
+  margin-left: 12px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.features p {
+  margin: 8px 0 24px;
+  color: #56595c;
+  text-wrap: pretty;
+}
+
+.example {
+  position: relative;
+  aspect-ratio: 1.48;
+  margin-top: auto;
+}
+
+.example img {
+  object-fit: contain;
+}
+
+.help {
+  padding: 40px 20px;
+  background: #f7f7f8;
+  text-align: center;
+}
+
+.help p {
+  margin: 4px 0;
+}
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  max-width: 460px;
+  min-height: 100svh;
+  padding: 20px;
+}
+
+.guide > a {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  min-height: 44px;
+}
+
+.message {
+  text-align: center;
+  margin-block: auto;
+  padding: 28px 0 72px;
+}
+
+.message > img {
+  background: url("/customer/deokgu-background.svg") center / contain no-repeat;
+}
+
+.message h1 {
+  margin: 18px 0 12px;
+  font-size: clamp(1.375rem, 6.2vw, 1.75rem);
+}
+
+.message p {
+  margin: 8px 0;
+  color: #56595c;
+  text-wrap: balance;
+}
+
+.message p + p {
+  font-size: 0.875rem;
+}
+
+.message .action {
+  width: 100%;
+  margin-top: 24px;
+}
+
+@media (max-width: 740px) {
+  .bar {
+    min-height: 64px;
+  }
+
+  .bar img {
+    width: 50px;
+    height: auto;
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .copy {
+    padding: 44px 0 0;
+  }
+
+  .copy h1 {
+    font-size: clamp(1.75rem, 8.6vw, 2.875rem);
+  }
+
+  .copy p {
+    margin: 16px 0 24px;
+  }
+
+  .mascot {
+    align-self: center;
+    width: min(90%, 340px);
+    margin-top: 24px;
+  }
+
+  .features {
+    max-width: 400px;
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+
+  .features article + article {
+    border-top: 1px solid #e4e4e4;
+    padding-top: 32px;
+  }
+}

@@ -72,6 +72,45 @@ try {
     }
     return route.continue();
   });
+  await page.goto(`${base}/customer`);
+  await page.getByRole("link", { name: "일로 홈으로 가기" }).click();
+  await page.waitForURL(`${base}/`);
+  await page.getByRole("link", { name: "접수 방법 보기" }).click();
+  await page.getByRole("button", { name: "이전 화면으로 돌아가기" }).click();
+  await page.waitForURL(`${base}/`);
+  results.push("접수 링크 누락 시 새 탭 홈 이동·메인에서 진입 시 뒤로 가기");
+
+  const legacy = await context.newPage();
+  await legacy.addInitScript(() =>
+    Object.defineProperty(window, "navigation", { value: undefined }),
+  );
+  await legacy.goto(`${base}/customer`);
+  await legacy.getByRole("link", { name: "일로 홈", exact: true }).click();
+  await legacy.waitForURL(`${base}/`);
+  await legacy.goBack();
+  await legacy.getByRole("link", { name: "일로 홈으로 가기" }).waitFor();
+  await legacy.close();
+  results.push(
+    "Navigation API 없이 첫 화면으로 복귀해도 앞으로 갈 기록을 이전 화면으로 오인하지 않음",
+  );
+
+  const referral = await context.newPage();
+  const source = `http://localhost:${port}/business`;
+  await referral.route(source, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<a href="${base}/customer">문의</a>`,
+    }),
+  );
+  await referral.goto(source);
+  await referral.getByRole("link", { name: "문의" }).click();
+  await referral
+    .getByRole("button", { name: "이전 화면으로 돌아가기" })
+    .click();
+  await referral.waitForURL(source);
+  await referral.close();
+  results.push("외부 업체 페이지에서 같은 탭으로 들어오면 원래 페이지로 복귀");
+
   async function open(query = "") {
     await page.goto(`${base}/customer/preview${query}`);
     await page.getByRole("heading", { level: 1 }).waitFor();
