@@ -222,6 +222,13 @@ try {
       return reply({
         messages: [
           {
+            messageId: 1,
+            sender: "AI",
+            content: "안녕하세요. 보일러에 어떤 문제가 있는지 알려 주세요.",
+            photoIds: [],
+            createdAt,
+          },
+          {
             messageId: 2,
             sender: "CUSTOMER",
             content: "온수가 안 나와요",
@@ -316,6 +323,11 @@ try {
   await page.setViewportSize({ width: 320, height: 480 });
   const profile = page.locator('main > [role="status"]');
   await profile.getByText("덕구가 응대 중").waitFor();
+  const composer = page.getByLabel("고객에게 보낼 답장");
+  const manage = page.getByRole("button", { name: "응대 메뉴" });
+  const takeover = page.getByRole("button", { name: "직접 응대하기" });
+  await takeover.waitFor();
+  assert.equal(await composer.count(), 0);
   const top = await profile.boundingBox();
   assert.equal(
     await page.getByAltText("고객 사진 1", { exact: true }).count(),
@@ -327,9 +339,17 @@ try {
     .getByAltText("고객 사진 1", { exact: true })
     .waitFor({ timeout: 12_000 });
   await profile.getByText("사장님이 응대 중").waitFor();
+  await composer.waitFor();
+  assert.equal(await takeover.count(), 0);
+  await manage.click();
+  await page.getByRole("button", { name: "덕구에게 다시 맡기기" }).waitFor();
+  await page.keyboard.press("Escape");
   const feed = page.getByRole("list", { name: "대화 내용" }).locator("..");
+  await feed.evaluate((el) => (el.scrollTop = 0));
+  const inputPosition = await composer.boundingBox();
   await feed.evaluate((el) => (el.scrollTop = el.scrollHeight));
   assert.ok(await feed.evaluate((el) => el.scrollTop > 0));
+  assert.deepEqual(await composer.boundingBox(), inputPosition);
   assert.deepEqual(await profile.boundingBox(), top);
   await page.screenshot({ path: path.join(output, "owner-chat-scrolled.png") });
   handlerMode = "AI";
@@ -341,13 +361,23 @@ try {
   };
   await page.goto(`${base}/owner/inquiries/14`);
   await page.getByRole("link", { name: "고객 채팅" }).click();
-  const composer = page.getByLabel("고객에게 보낼 답장");
   await composer.fill("화요일 오후 2시에 방문드려도 괜찮을까요?");
+  assert.equal(await takeover.count(), 0);
   assert.equal(takeovers, 0);
-  const manage = page.getByRole("button", { name: "응대 관리" });
   await manage.click();
-  await page.getByRole("button", { name: "문의 종료" }).waitFor();
-  await manage.click();
+  await page.getByRole("button", { name: "문의 종료" }).click();
+  const confirm = page.getByRole("group", { name: "문의 종료 확인" });
+  await confirm.getByText(/방문 예약은 취소되지 않고/).waitFor();
+  assert.ok(
+    await page
+      .getByRole("button", { name: "보내기", exact: true })
+      .isDisabled(),
+  );
+  await confirm.getByRole("button", { name: "취소" }).click();
+  assert.equal(
+    await composer.inputValue(),
+    "화요일 오후 2시에 방문드려도 괜찮을까요?",
+  );
   await page.getByRole("button", { name: "보내기", exact: true }).click();
   await page.getByText(/전송 실패/).waitFor();
   assert.equal(sent.length, 0);
@@ -355,13 +385,14 @@ try {
   await page.getByText(/직접 응대로 전환됐어요/).waitFor();
   await manage.click();
   await page.getByRole("button", { name: "직접 응대 마치기" }).waitFor();
-  await manage.click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "다시 보내기" }).click();
   await page
     .getByRole("list", { name: "대화 내용" })
     .getByText("화요일 오후 2시에 방문드려도 괜찮을까요?", { exact: true })
     .waitFor();
   assert.equal(sent.length, 1);
+  assert.equal(takeovers, 2, "전환 실패 후 한 번만 재시도");
   assert.equal(
     await page
       .getByRole("link", { name: "변경 시간 제안" })
