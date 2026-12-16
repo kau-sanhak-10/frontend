@@ -194,6 +194,7 @@ export type InquirySummary = {
 /** 접수 상세 */
 export type InquiryDetail = InquirySummary & {
   visitAddress?: string;
+  hasVisitInfo?: boolean;
   maskedPhone?: string;
   workCategory?: BookingPrefill["workCategory"];
   requestedTime?: string;

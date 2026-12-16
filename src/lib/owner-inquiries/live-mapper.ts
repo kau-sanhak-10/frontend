@@ -100,6 +100,7 @@ export type ServerDetail = {
     phone?: string | null;
     address: string | null;
     addressDetail?: string | null;
+    accessNote?: string | null;
     lat?: number | null;
     lng?: number | null;
     workCategory: ServerWorkCategory | null;
@@ -562,6 +563,13 @@ export function mapDetail(
     maskedPhone:
       phone && /^01\d{8,9}$/.test(phone) ? maskPhone(phone) : undefined,
     workCategory,
+    hasVisitInfo: !!(
+      detail.visitInfo?.name &&
+      detail.visitInfo.phone &&
+      address &&
+      Number.isFinite(detail.visitInfo.lat) &&
+      Number.isFinite(detail.visitInfo.lng)
+    ),
     requestedTime,
     customerDescription: firstCustomer?.content ?? "",
     visitAddress: address

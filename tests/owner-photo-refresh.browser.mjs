@@ -78,6 +78,7 @@ try {
   let hasPhoto = false;
   let handlerMode = "AI";
   let reservation = null;
+  let workCategory = null;
   const sent = [];
   let takeovers = 0;
   let failFirst = true;
@@ -97,7 +98,7 @@ try {
     assert.equal(origin, api, "No external requests");
     const headers = {
       "access-control-allow-origin": base,
-      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
       "access-control-allow-headers": "authorization, content-type",
     };
     if (request.method() === "OPTIONS")
@@ -117,6 +118,51 @@ try {
           result,
         },
       });
+    if (pathname === "/api/v1/owner/reservations/71")
+      return reply({
+        ...reservation,
+        version: 1,
+        workCategory: "REPAIR",
+        activeChange: null,
+      });
+    if (pathname === "/api/v1/owner/booking-settings")
+      return reply({
+        businessHours: Array.from({ length: 7 }, (_, i) => ({
+          dayOfWeek: i + 1,
+          openTime: "09:00",
+          closeTime: "17:00",
+          isClosed: false,
+        })),
+        lunchStart: "12:00",
+        lunchEnd: "13:00",
+        maxDailyVisits: null,
+        bufferMinutes: 0,
+        autoBookingEnabled: true,
+        travelMode: "CAR",
+      });
+    if (pathname === "/api/v1/owner/schedule") {
+      const q = new URL(request.url()).searchParams;
+      const from = q.get("from"),
+        to = q.get("to");
+      return reply({
+        from,
+        to,
+        days: [
+          {
+            date: from,
+            blocks: [
+              {
+                blockId: 2,
+                reason: null,
+                startAt: from + "T14:00:00+09:00",
+                endAt: from + "T15:00:00+09:00",
+              },
+            ],
+            visits: [],
+          },
+        ],
+      });
+    }
     if (pathname === "/api/v1/owner/me")
       return reply({
         ...owner,
@@ -125,7 +171,27 @@ try {
         autoBookingEnabled: false,
         intakePaused: false,
       });
+    if (pathname === "/api/v1/owner/work-types")
+      return reply({
+        workTypes: ["REPAIR", "INSPECTION", "REPLACEMENT"].map(
+          (workCategory, i) => ({
+            workTypeId: i + 1,
+            workCategory,
+            durationMinutes: [60, 30, 120][i],
+            isActive: true,
+            autoBookingAllowed: false,
+          }),
+        ),
+      });
     if (pathname === "/api/v1/owner/inquiries/14") {
+      if (request.method() === "PATCH") {
+        const { version, visitInfo } = request.postDataJSON();
+        assert.equal(version, 1);
+        assert.equal(visitInfo.phone, "01000002418");
+        assert.equal(visitInfo.addressDetail, "가동 302호");
+        assert.equal(visitInfo.accessNote, "경비실");
+        workCategory = visitInfo.workCategory;
+      }
       detailReads++;
       if (failRead) {
         failRead = false;
@@ -146,12 +212,28 @@ try {
       };
       return reply({
         inquiryId: 14,
-        status: reservation ? "BOOKED" : "COLLECTING",
+        status: reservation
+          ? "BOOKED"
+          : handlerMode === "AI" && !workCategory
+            ? "OWNER_CHECK"
+            : "COLLECTING",
         handlerMode,
         safetyFlag: false,
-        ownerCheckReason: null,
-        version: 1,
-        visitInfo: null,
+        ownerCheckReason:
+          reservation || workCategory || handlerMode === "OWNER"
+            ? null
+            : "REQUIRED_INFO_MISSING",
+        version: workCategory ? 2 : 1,
+        visitInfo: {
+          name: "김예시",
+          phone: "01000002418",
+          address: "경기 고양시 덕양구 화전로 24",
+          addressDetail: "가동 302호",
+          lat: 37.6,
+          lng: 126.9,
+          accessNote: "경비실",
+          workCategory,
+        },
         reservation,
         aiSummary: null,
         createdAt,
@@ -178,7 +260,7 @@ try {
             ...field,
             fieldKey: "symptom",
             required: true,
-            value: "온수가 안 나와요",
+            value: "온수 고장 문의",
             source: "CUSTOMER",
             status: "CONFIRMED",
             unconfirmedReason: null,
@@ -263,17 +345,32 @@ try {
     .getByRole("button", { name: "닫기" })
     .click();
   assert.equal(takeovers, 0);
+  await tools.getByRole("button", { name: "시간 변경" }).click();
+  const unbooked = page.getByRole("dialog", { name: "시간 변경" });
+  await unbooked
+    .getByText("아직 확정된 예약이 없어요.")
+    .waitFor({ timeout: 3500 });
+  await unbooked.getByRole("link", { name: "이 문의로 예약 잡기" }).waitFor();
+  await unbooked.getByRole("button", { name: "닫기" }).click();
+  assert.equal(await page.getByText(/처음 받은 값|고치기 전/).count(), 0);
+  await page.getByRole("button", { name: /제조사/ }).click();
   assert.equal(
     await page.getByText("처음 받은 값: 귀뚜라미", { exact: true }).count(),
     1,
     "A customer correction must not be attributed to the owner",
   );
+  const closeInfo = page
+    .getByRole("dialog", { name: "접수 정보 상세" })
+    .getByRole("button", { name: "닫기" });
+  await closeInfo.click();
+  await page.getByRole("button", { name: /조절기 모델/ }).click();
   assert.equal(
     await page
       .getByText("사장님이 고친 값이에요 · 고치기 전: RC-700", { exact: true })
       .count(),
     1,
   );
+  await closeInfo.click();
   hasPhoto = true;
   await page
     .getByAltText("고객 사진 1", { exact: true })
@@ -318,6 +415,15 @@ try {
     path: path.join(output, "detail-mobile.png"),
     fullPage: true,
   });
+  await page.setViewportSize({ width: 390, height: 940 });
+  await page.screenshot({ path: path.join(output, "receipt.png") });
+  await tools.getByRole("button", { name: "작업 확인" }).click();
+  const taskPanel = page.getByRole("dialog", { name: "작업 확인" });
+  await taskPanel.getByRole("radio", { name: /수리/ }).check({ timeout: 4500 });
+  await page.screenshot({ path: path.join(output, "work.png") });
+  await taskPanel.getByRole("button", { name: "작업 유형 저장" }).click();
+  await taskPanel.waitFor({ state: "hidden", timeout: 4500 });
+  assert.equal(workCategory, "REPAIR");
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({
     path: path.join(output, "detail-desktop.png"),
@@ -363,17 +469,48 @@ try {
   assert.deepEqual(await profile.boundingBox(), top);
   await page.screenshot({ path: path.join(output, "owner-chat-scrolled.png") });
   handlerMode = "AI";
+  const tomorrow = new Date(Date.now() + 33 * 3600000)
+    .toISOString()
+    .slice(0, 10);
   reservation = {
     reservationId: 71,
     status: "CONFIRMED",
-    startAt: new Date(Date.now() + 86400000).toISOString(),
-    endAt: new Date(Date.now() + 90000000).toISOString(),
+    startAt: tomorrow + "T10:00:00+09:00",
+    endAt: tomorrow + "T11:00:00+09:00",
   };
   await page.goto(`${base}/owner/inquiries/14`);
   assert.equal(
     await tools.getByRole("link", { name: "시간 변경" }).getAttribute("href"),
-    "/owner/schedule?change=71",
+    "/owner/schedule?change=71&receipt=14",
   );
+  await page.locator("aside img").evaluate((img) => img.decode());
+  await page.screenshot({ path: path.join(output, "detail-small.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: path.join(output, "detail-booked.png") });
+  await tools.getByRole("link", { name: "시간 변경" }).click();
+  const slot = (name) => page.getByRole("button", { name, exact: true });
+  await slot("10:00").waitFor({ timeout: 5500 });
+  await slot("30분 단위").click();
+  for (const time of ["10:00", "11:30", "12:00", "14:00", "변경 시간 제안"])
+    assert.ok(await slot(time).isDisabled(), time);
+  await slot("간단히 보기").click();
+  await slot("15:00").click();
+  assert.ok(await slot("변경 시간 제안").isEnabled());
+  await page.screenshot({ path: path.join(output, "time-mobile.png") });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.screenshot({ path: path.join(output, "time-desktop.png") });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole("button", { name: /요일/ }).last().click();
+  await slot("10:00").waitFor();
+  assert.ok(await slot("변경 시간 제안").isDisabled());
+  assert.ok(await slot("10:00").isEnabled());
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await slot("취소").click();
+  await page.getByRole("heading", { name: "접수 #14" }).waitFor();
   await page.getByRole("link", { name: "직접 상담" }).click();
   await profile.getByText("덕구", { exact: true }).waitFor();
   await page.getByRole("link", { name: "변경 시간 제안" }).waitFor();
@@ -416,7 +553,7 @@ try {
     await page
       .getByRole("link", { name: "변경 시간 제안" })
       .getAttribute("href"),
-    "/owner/schedule?change=71",
+    "/owner/schedule?change=71&receipt=14&from=chat",
   );
   await page.screenshot({ path: path.join(output, "booked-chat.png") });
   await page.goto(base);

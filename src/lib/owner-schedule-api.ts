@@ -66,6 +66,7 @@ type Visit = Period & {
 };
 
 export type ScheduleDetail = {
+  workCategory?: WorkCategory | null;
   reservationId: number;
   customerName?: string | null;
   version: number;
