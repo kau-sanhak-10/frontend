@@ -155,6 +155,19 @@
   background: #fff5f5;
 }
 
+/* 알림함 전체 탭에서 안전 확인 요청을 구분하는 표시 */
+.safetyTag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #c62828;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
 .toggleRow {
   display: flex;
   align-items: center;
