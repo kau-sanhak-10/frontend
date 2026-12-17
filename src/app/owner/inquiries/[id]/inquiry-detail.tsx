@@ -4,6 +4,7 @@ import type { InquirySource } from "@/lib/owner-inquiries/source";
 
 import { getWorkTypes } from "@/lib/owner-settings-api";
 import { updateInquiryFieldsLive } from "@/lib/owner-inquiries/live-api";
+import { ownerGuideLines } from "@/lib/owner-inquiries/live-mapper";
 import { useLoad } from "../../_components/use-load";
 import { Fragment, useCallback, useRef, useState } from "react";
 import Image from "next/image";
@@ -821,6 +822,23 @@ function SummaryRow({
                   제조사 자료실
                 </a>
               </p>
+            </details>
+          ) : field.aiManualGuide ? (
+            // 공식 설명이 없을 때만: 덕구가 AI 매뉴얼 표에서 찾은 안내를 '참고'로 보여 줍니다.
+            <details className={styles.evidence}>
+              <summary>
+                덕구 매뉴얼 안내 (참고)
+                {field.aiManualGuide.model
+                  ? ` · ${field.aiManualGuide.model}`
+                  : ""}
+              </summary>
+              {ownerGuideLines(field.aiManualGuide.text).map((line, index) => (
+                <p key={index}>{line}</p>
+              ))}
+              {field.aiManualGuide.sources ? (
+                <p>근거 · {field.aiManualGuide.sources}</p>
+              ) : null}
+              <p>제조사 공식 설명과 다를 수 있어요. 현장에서 확인해 주세요.</p>
             </details>
           ) : (
             "공식 설명 미확인"

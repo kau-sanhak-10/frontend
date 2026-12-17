@@ -5,6 +5,7 @@
 import { maskPhone } from "../owner-auth/phone.ts";
 import { QUIET_WHEN_MISSING } from "./rules.ts";
 import type {
+  AiManualGuide,
   BookingPrefill,
   EditableFieldKey,
   FieldHistoryItem,
@@ -112,6 +113,8 @@ export type ServerDetail = {
     summary: string | null;
     decidedAt: string | null;
     conflicts?: unknown;
+    /** AI 해석. ERROR_CODE_TABLE은 AI 매뉴얼 표에서 찾은 오류코드 안내입니다. */
+    interpretations?: unknown;
     nextAction?: string | null;
     nextActionReason?: string | null;
   } | null;
@@ -198,6 +201,7 @@ const FIELD_KEY: Record<string, { key: SummaryField["key"]; label: string }> = {
 export const SERVER_FIELD_KEY: Record<EditableFieldKey, string> = {
   manufacturer: "manufacturer",
   model: "model",
+  controllerModel: "controller_model",
   errorCode: "error_code",
   symptom: "symptom",
 };
@@ -496,6 +500,75 @@ function activeHandoffOf(
   };
 }
 
+/** 표 코드와 고객 표기를 같은 키로: E003·03·E0 03 → "3" (AI manual_guide.normalize_code와 같은 규칙) */
+export function errorCodeKey(code: string): string {
+  const key = code
+    .normalize("NFKC")
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, "")
+    .replace(/^(?:ER|E)(?=\d+$)/, "");
+  return /^\d+$/.test(key) ? key.replace(/^0+/, "") || "0" : key;
+}
+
+const modelKey = (model: string) =>
+  model
+    .normalize("NFKC")
+    .toUpperCase()
+    .replace(/[\s()/._·-]/g, "");
+
+/**
+ * AI가 보낸 오류코드 안내 중 지금 오류코드(와 본체 모델)에 맞는 것 하나를 고릅니다.
+ * - 사장님이 오류코드나 본체 모델을 고쳐 덕구가 찾은 때와 달라졌으면 보여 주지 않습니다.
+ */
+export function pickAiManualGuide(
+  interpretations: unknown,
+  errorCode: string,
+  model?: string | null,
+): AiManualGuide | undefined {
+  if (!Array.isArray(interpretations)) return undefined;
+  const code = errorCodeKey(errorCode);
+  for (const item of [...interpretations].reverse()) {
+    if (!item || typeof item !== "object") continue;
+    const { kind, text, reference } = item as {
+      kind?: unknown;
+      text?: unknown;
+      reference?: { model?: unknown; sources?: unknown } | null;
+    };
+    if (kind !== "ERROR_CODE_TABLE" || typeof text !== "string") continue;
+    const shown = /설명서를 보면 (.+?) 표시는/.exec(text)?.[1];
+    if (!shown || errorCodeKey(shown) !== code) continue;
+    const guideModel =
+      typeof reference?.model === "string" ? reference.model : "";
+    if (
+      model &&
+      guideModel &&
+      !modelKey(model).startsWith(modelKey(guideModel))
+    )
+      continue;
+    return {
+      text: text.trim(),
+      model: guideModel,
+      sources: typeof reference?.sources === "string" ? reference.sources : "",
+    };
+  }
+  return undefined;
+}
+
+/**
+ * 고객에게 보낸 안내 문장을 사장님 화면용 줄로 바꿉니다.
+ * - "사장님께 문의하세요"로 끝나는 줄은 사장님에게는 필요 없어 뺍니다.
+ * - "먼저 이렇게 해 보세요."는 고객에게 안내한 조치라는 걸 알 수 있게 바꿉니다.
+ */
+export function ownerGuideLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !/사장님께 문의하세요\.?$/.test(line))
+    .map((line) =>
+      line === "먼저 이렇게 해 보세요." ? "고객에게 안내한 조치" : line,
+    );
+}
+
 /** 상세 + 대화 → 접수 상세 */
 export function mapDetail(
   detail: ServerDetail,
@@ -510,6 +583,16 @@ export function mapDetail(
         mapped.officialErrorCode = mapOfficialErrorCode(
           mapped.state === "CONFIRMED" ? detail.officialErrorCode : null,
         );
+        if (mapped.officialErrorCode?.status !== "MATCHED") {
+          const model = detail.fields.find(
+            (m) => m.fieldKey === "model" && m.status === "CONFIRMED",
+          )?.value;
+          mapped.aiManualGuide = pickAiManualGuide(
+            detail.aiSummary?.interpretations,
+            mapped.value,
+            model,
+          );
+        }
       }
       return mapped;
     })

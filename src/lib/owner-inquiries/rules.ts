@@ -204,9 +204,22 @@ export const EDITABLE_FIELDS: {
   key: EditableFieldKey;
   label: string;
   placeholder: string;
+  /** 어디서 보는지 알려 주는 짧은 안내 (두 모델명을 헷갈리지 않게) */
+  where?: string;
 }[] = [
   { key: "manufacturer", label: "제조사", placeholder: "예: 경동나비엔" },
-  { key: "model", label: "모델명", placeholder: "예: NCB353" },
+  {
+    key: "model",
+    label: "본체 모델명",
+    placeholder: "예: NCB353",
+    where: "보일러 본체 옆이나 아래 명판에 적혀 있어요.",
+  },
+  {
+    key: "controllerModel",
+    label: "조절기 모델명",
+    placeholder: "예: NR-40S",
+    where: "실내 온도조절기 아래쪽에 적혀 있어요.",
+  },
   { key: "errorCode", label: "오류코드", placeholder: "예: 03" },
   { key: "symptom", label: "증상", placeholder: "예: 온수가 나오지 않아요" },
 ];
@@ -222,6 +235,7 @@ export function initialDraft(summary: SummaryField[]): EditDraft {
   return {
     manufacturer: valueOf("manufacturer"),
     model: valueOf("model"),
+    controllerModel: valueOf("controllerModel"),
     errorCode: valueOf("errorCode"),
     symptom: valueOf("symptom"),
   };

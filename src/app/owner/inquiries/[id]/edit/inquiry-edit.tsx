@@ -198,7 +198,7 @@ function EditForm({
         </p>
       ) : null}
 
-      {EDITABLE_FIELDS.map(({ key, label, placeholder }) => {
+      {EDITABLE_FIELDS.map(({ key, label, placeholder, where }) => {
         const id = `edit-${key}`;
         const error = errors[key];
         return (
@@ -206,6 +206,11 @@ function EditForm({
             <label htmlFor={id} className={auth.label}>
               {label}
             </label>
+            {where ? (
+              <p id={`${id}-where`} className={auth.hint}>
+                {where}
+              </p>
+            ) : null}
             <input
               id={id}
               className={auth.input}
@@ -213,7 +218,7 @@ function EditForm({
               placeholder={placeholder}
               maxLength={MAX_FIELD_LENGTH + 20}
               aria-invalid={error ? "true" : undefined}
-              aria-describedby={`${id}-now${error ? ` ${id}-error` : ""}`}
+              aria-describedby={`${where ? `${id}-where ` : ""}${id}-now${error ? ` ${id}-error` : ""}`}
               disabled={saving}
               onChange={(e) =>
                 setDraft((d) => ({ ...d, [key]: e.target.value }))

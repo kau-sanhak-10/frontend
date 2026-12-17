@@ -55,6 +55,16 @@ export type OfficialErrorCode =
       };
     };
 
+/** AI가 보낸 오류코드 해석 (aiSummary.interpretations 중 ERROR_CODE_TABLE) */
+export type AiManualGuide = {
+  /** 고객에게 안내한 문장 그대로 (여러 줄) */
+  text: string;
+  /** 표에서 찾은 본체 모델 (예: NCB353) */
+  model: string;
+  /** 근거 매뉴얼 파일과 쪽 (예: NCB353_user_manual_REV02_231129.pdf p.28) */
+  sources: string;
+};
+
 export type SummaryField = {
   key:
     | "manufacturer"
@@ -77,6 +87,11 @@ export type SummaryField = {
   evidence?: SummaryEvidence;
   /** 오류코드를 읽은 근거(사진·대화)와 별개인 제조사 공식 설명 */
   officialErrorCode?: OfficialErrorCode;
+  /**
+   * 덕구가 분석할 때 AI 매뉴얼 표에서 찾은 오류코드 안내 (참고용).
+   * 공식 설명(백엔드 표)이 없을 때만 붙입니다. 공식 원문이 아니므로 화면에 '참고'로 표시합니다.
+   */
+  aiManualGuide?: AiManualGuide;
   conflict?: {
     value: string;
     source: "CUSTOMER" | "PHOTO" | "OWNER";
@@ -97,8 +112,14 @@ export type FieldHistoryItem = {
  * 사장님이 고칠 수 있는 항목 (B-14)
  * 백엔드 PATCH /api/v1/owner/inquiries/{id} 의 fieldKey와 맞춥니다.
  */
+/**
+ * 사장님이 접수 정보 수정에서 고칠 수 있는 항목.
+ * 모델명은 사진 종류에 따라 두 곳으로 나뉩니다.
+ * - 본체 모델(model): 보일러 본체 명판. 공식 매뉴얼 설명을 찾을 때도 씁니다.
+ * - 조절기 모델(controllerModel → controller_model): 실내 온도조절기 아래쪽.
+ */
 export type EditableFieldKey =
-  "manufacturer" | "model" | "errorCode" | "symptom";
+  "manufacturer" | "model" | "controllerModel" | "errorCode" | "symptom";
 
 export type FieldChange = { key: EditableFieldKey; value: string };
 

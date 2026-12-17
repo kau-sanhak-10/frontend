@@ -833,3 +833,16 @@ test("상세 사진은 같은 ID의 주소만 붙이고, 한 장이 실패해도
     calls.some((c) => c.path === "/api/v1/owner/inquiries/12/photos/8/url"),
   );
 });
+
+test("접수 정보 수정의 본체·조절기 모델명은 서버 model·controller_model로 나뉘어 저장된다", async () => {
+  const { SERVER_FIELD_KEY } =
+    await import("../src/lib/owner-inquiries/live-mapper.ts");
+  const { EDITABLE_FIELDS } =
+    await import("../src/lib/owner-inquiries/rules.ts");
+  assert.equal(SERVER_FIELD_KEY.model, "model");
+  assert.equal(SERVER_FIELD_KEY.controllerModel, "controller_model");
+  assert.deepEqual(
+    EDITABLE_FIELDS.map((f) => f.label),
+    ["제조사", "본체 모델명", "조절기 모델명", "오류코드", "증상"],
+  );
+});
