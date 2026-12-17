@@ -55,6 +55,16 @@ export type OfficialErrorCode =
       };
     };
 
+/** AI가 보낸 오류코드 해석 (aiSummary.interpretations 중 ERROR_CODE_TABLE) */
+export type AiManualGuide = {
+  /** 고객에게 안내한 문장 그대로 (여러 줄) */
+  text: string;
+  /** 표에서 찾은 본체 모델 (예: NCB353) */
+  model: string;
+  /** 근거 매뉴얼 파일과 쪽 (예: NCB353_user_manual_REV02_231129.pdf p.28) */
+  sources: string;
+};
+
 export type SummaryField = {
   key:
     | "manufacturer"
@@ -77,6 +87,11 @@ export type SummaryField = {
   evidence?: SummaryEvidence;
   /** 오류코드를 읽은 근거(사진·대화)와 별개인 제조사 공식 설명 */
   officialErrorCode?: OfficialErrorCode;
+  /**
+   * 덕구가 분석할 때 AI 매뉴얼 표에서 찾은 오류코드 안내 (참고용).
+   * 공식 설명(백엔드 표)이 없을 때만 붙입니다. 공식 원문이 아니므로 화면에 '참고'로 표시합니다.
+   */
+  aiManualGuide?: AiManualGuide;
   conflict?: {
     value: string;
     source: "CUSTOMER" | "PHOTO" | "OWNER";
