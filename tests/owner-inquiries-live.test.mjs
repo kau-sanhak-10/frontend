@@ -525,7 +525,7 @@ test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮
   assert.equal(byKey.symptom.history[0].value, "온수가 안 나와요");
 
   // 참고 항목 미확인은 표시만 (확인 필요로 보내지 않음)
-  assert.deepEqual(d.unconfirmedLabels, ["본체 모델명", "보일러 종류"]);
+  assert.deepEqual(d.unconfirmedLabels, ["본체 모델명"]);
   assert.equal(needsOwnerCheck(d), false);
 
   assert.equal(d.reservation.address, "화정동 ○○아파트");

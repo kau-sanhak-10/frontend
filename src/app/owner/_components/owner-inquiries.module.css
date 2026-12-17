@@ -627,7 +627,7 @@
   display: grid;
   grid-template-columns: 34% minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 .reading {
   grid-template-columns: 1fr 1.32fr;
@@ -652,8 +652,16 @@
   width: 100%;
   scroll-snap-align: start;
 }
+/* 사진은 옆 기기 정보 줄 높이만큼 세로로 늘리고, 비율은 cover로 지켜 가장자리만 잘라요. */
+.readings .photoGallery {
+  min-height: 132px;
+}
+.readings .photoLink > .photoThumb {
+  flex: 1 1 0;
+}
 .readings .photoThumb {
-  height: 132px;
+  height: auto;
+  min-height: 132px;
   border-radius: 12px;
   object-position: 50% 39%;
   color: var(--sub);

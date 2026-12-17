@@ -5,7 +5,7 @@ import type { InquirySource } from "@/lib/owner-inquiries/source";
 import { getWorkTypes } from "@/lib/owner-settings-api";
 import { updateInquiryFieldsLive } from "@/lib/owner-inquiries/live-api";
 import { useLoad } from "../../_components/use-load";
-import { useCallback, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import Image from "next/image";
 import { workCategories } from "@/lib/owner-settings";
 import { Chevron, InquiryIcon } from "../../_components/inquiry-icon";
@@ -225,6 +225,17 @@ function DetailContent({
     );
   };
   const edit = `/owner/inquiries/${inquiry.id}/edit`;
+  const boilerType = field("boilerType");
+  // 사진 옆 기기 정보 순서. 보일러 종류는 가스보일러만 받으므로 값이 있을 때만 보여 줍니다.
+  const deviceRows: [SummaryField["key"], string][] = [
+    ["manufacturer", "제조사"],
+    ["model", "본체 모델"],
+    ["controllerModel", "조절기 모델"],
+    ["errorCode", "오류코드"],
+    ...(boilerType?.value || boilerType?.conflict?.length
+      ? ([["boilerType", "종류"]] as [SummaryField["key"], string][])
+      : []),
+  ];
   const symptom = field("symptom");
   const quote = inquiry.customerDescription || symptom?.value;
   const addressField = field("address");
@@ -320,27 +331,13 @@ function DetailContent({
               <span className={styles.photoThumb}>사진 없음</span>
             )}
           </section>
+          {/* 사진 옆에 기기 정보를 한 줄씩 모아 글자 시작 위치를 맞춥니다. 사진은 줄 높이만큼 세로로 늘어나요. */}
           <div>
-            {reading("manufacturer", "제조사")}
-            {reading("controllerModel", "조절기 모델")}
-            {reading("errorCode", "오류코드")}
+            {deviceRows.map(([key, label]) => (
+              <Fragment key={key}>{reading(key, label)}</Fragment>
+            ))}
           </div>
         </div>
-        {field("model")?.value ||
-        field("boilerType")?.value ||
-        field("model")?.conflict ||
-        field("boilerType")?.conflict ? (
-          <>
-            {reading("model", "본체 모델")}
-            {reading("boilerType", "종류")}
-          </>
-        ) : (
-          <p className={styles.aux}>
-            {photos.length
-              ? "보일러 본체 정보 없음"
-              : "고객이 보낸 사진이 없어요"}
-          </p>
-        )}
       </section>
 
       <section className={styles.receiptBlock}>

@@ -157,6 +157,13 @@ export function splitSummary(fields: SummaryField[]): {
 }
 
 /**
+ * 사장님에게 '미확인'으로 알리지 않는 항목.
+ * 보일러 종류는 가정용 가스보일러만 받기 때문에 따로 확인할 필요가 없습니다.
+ * 값이 있거나 사진에서 읽은 값은 그대로 보여 주고, 비어 있을 때만 숨깁니다.
+ */
+export const QUIET_WHEN_MISSING: SummaryField["key"][] = ["boilerType"];
+
+/**
  * 접수 상세 카드에서 '아직 못 받은 정보'를 한 줄로 묶습니다.
  * - 근거·충돌·이전 값이 없는 단순 미확인만 묶고, 나머지는 원래 줄로 보여 줍니다.
  * - 같은 이유끼리 모아서 이유 문장이 반복되지 않게 합니다.
@@ -176,7 +183,9 @@ export function groupMissing(fields: SummaryField[]): {
     !f.conflict?.length &&
     !f.history?.length;
 
-  const missingFields = fields.filter(isSimpleMissing);
+  const missingFields = fields.filter(
+    (f) => isSimpleMissing(f) && !QUIET_WHEN_MISSING.includes(f.key),
+  );
   const reasons: { reason: string; labels: string[] }[] = [];
   for (const f of missingFields) {
     if (!f.reason) continue;

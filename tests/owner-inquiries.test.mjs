@@ -376,16 +376,41 @@ test("접수 상세는 단순 미확인 항목만 '아직 못 받은 정보'로 
     rows.map((r) => r.key),
     ["manufacturer", "errorCode"],
   );
-  assert.deepEqual(missing.labels, [
-    "본체 모델명",
-    "보일러 종류",
-    "조절기 모델명",
-  ]);
+  // 보일러 종류는 가스보일러만 받으므로 비어 있어도 '못 받은 정보'로 알리지 않는다
+  assert.deepEqual(missing.labels, ["본체 모델명", "조절기 모델명"]);
   assert.deepEqual(missing.reasons, [
     {
       reason: "아직 고객이 알려 주지 않았어요.",
-      labels: ["본체 모델명", "보일러 종류"],
+      labels: ["본체 모델명"],
     },
     { reason: "사진에서 읽지 못했어요.", labels: ["조절기 모델명"] },
   ]);
+});
+
+test("보일러 종류는 값이 있으면 그대로 보이고, 비어 있을 때만 '못 받은 정보'에서 빠진다", () => {
+  const f = (key, label, extra = {}) => ({
+    key,
+    label,
+    value: null,
+    source: "AI",
+    state: "UNCONFIRMED",
+    required: false,
+    reason: "아직 고객이 알려 주지 않았어요.",
+    ...extra,
+  });
+  const filled = groupMissing([
+    f("boilerType", "보일러 종류", {
+      value: "가스보일러",
+      state: "CONFIRMED",
+      reason: undefined,
+    }),
+  ]);
+  assert.deepEqual(
+    filled.rows.map((r) => r.key),
+    ["boilerType"],
+  );
+  const empty = groupMissing([f("boilerType", "보일러 종류")]);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.missing.labels, []);
+  assert.deepEqual(empty.missing.reasons, []);
 });
