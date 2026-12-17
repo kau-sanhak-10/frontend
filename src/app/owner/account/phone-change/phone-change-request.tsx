@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { StatusPanel } from "../../_components/status-panel";
+import { useOwnerSession } from "@/lib/owner-auth/use-owner-session";
+import { DetailHeader, Icon } from "../../business/controls";
+import ui from "../../settings/settings.module.css";
+import s from "../../business/business.module.css";
 import styles from "../../_components/owner-auth.module.css";
-import { requestLoginPhoneChange } from "@/lib/owner-auth/mock-api";
+
 import {
   formatPhone,
   isValidPhone,
@@ -14,7 +17,11 @@ import {
 /** 로그인 번호 변경·분실 지원 요청. 번호를 잃어버린 사장님도 쓸 수 있도록 로그인 없이 엽니다. */
 export function PhoneChangeRequestForm() {
   const [newPhone, setNewPhone] = useState("");
-  const [businessName, setBusinessName] = useState("");
+  const state = useOwnerSession();
+  const account = state.status === "active";
+  const back = account ? "/owner/account" : "/owner/login";
+  const [company, setBusinessName] = useState<string | null>(null);
+  const businessName = company ?? (account ? state.session.businessName : "");
   const [memo, setMemo] = useState("");
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [businessError, setBusinessError] = useState<string | null>(null);
@@ -34,66 +41,52 @@ export function PhoneChangeRequestForm() {
 
     setSubmitting(true);
     setSubmitError(null);
+
+    const request = [
+      "로그인 번호 변경 요청",
+      "업체 확인 정보: " + businessName.trim(),
+      "새 번호: " + formatPhone(newPhone),
+      memo.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n");
     try {
-      const res = await requestLoginPhoneChange({
-        newPhone,
-        businessName: businessName.trim(),
-        memo: memo.trim() || undefined,
-      });
-      if (res.ok) setDone(true);
-      else setPhoneError("새 휴대전화번호를 정확히 입력해 주세요.");
+      await navigator.clipboard.writeText(request);
+      setDone(true);
     } catch {
       setSubmitError(
-        "요청을 보내지 못했어요. 입력한 내용은 그대로 있어요. 다시 시도해 주세요.",
+        "복사하지 못했어요. 입력한 내용을 운영 담당자에게 직접 전달해 주세요.",
       );
     } finally {
       setSubmitting(false);
     }
   }
-
-  if (done) {
-    return (
-      <main className={styles.page}>
-        <header className={styles.header}>
-          <h1 className={styles.headerTitle}>요청 접수</h1>
-        </header>
-        <StatusPanel
-          title="운영팀에 요청을 전달했어요."
-          body={
-            "운영팀이 본인·업체 관계를 확인한 뒤 새 번호로 문자 인증을 진행해요.\n처리 전까지는 기존 로그인 번호가 유지돼요."
-          }
-        />
-        <div className={styles.footer}>
-          <Link
-            href="/owner/login"
-            className={`${styles.button} ${styles.primary} ${styles.full}`}
-          >
-            로그인 화면으로
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
-        <Link
-          href="/owner/login"
-          className={styles.backLink}
-          aria-label="뒤로 가기"
-        >
-          ‹
-        </Link>
-        <h1 className={styles.headerTitle}>로그인 번호 변경 요청</h1>
-      </header>
-
-      <p className={styles.description}>
-        로그인 번호는 운영팀이 본인과 업체를 확인한 뒤 바꿔 드려요. 번호를
-        입력하는 것만으로는 바로 바뀌지 않아요.
-      </p>
-
-      <form className={styles.form} onSubmit={handleSubmit} noValidate>
+    <main className={`${styles.page} ${s.page} ${ui.page}`}>
+      <DetailHeader
+        href={back}
+        backLabel="뒤로 가기"
+        title="로그인 번호 변경 요청"
+      />
+      <div className={ui.summary}>
+        <Icon name="phone" />
+        <div>
+          <h2>운영팀 확인 후 변경</h2>
+          <p>
+            요청 내용을 복사해 운영 담당자에게 보내 주세요. 변경 전까지는 기존
+            번호로 로그인해 주세요.
+          </p>
+        </div>
+      </div>
+      <form
+        className={ui.form}
+        onSubmit={handleSubmit}
+        noValidate
+        onChange={() => {
+          setDone(false);
+          setSubmitError(null);
+        }}
+      >
         <div className={styles.field}>
           <label className={styles.label} htmlFor="new-phone">
             새 휴대전화번호
@@ -149,29 +142,35 @@ export function PhoneChangeRequestForm() {
           <label className={styles.label} htmlFor="change-memo">
             요청 사항 (선택)
           </label>
-          <input
+          <textarea
             id="change-memo"
-            className={styles.input}
+            className={ui.textarea}
             placeholder="예: 휴대폰을 바꿔서 번호가 달라졌어요."
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
           />
         </div>
 
-        {submitError && (
-          <p className={styles.error} role="alert">
-            {submitError}
-          </p>
-        )}
+        <footer className={ui.footer}>
+          {done && (
+            <p role="status">
+              복사했어요. 운영 담당자에게 붙여 넣어 보내 주세요.
+            </p>
+          )}
+          {submitError && (
+            <p className={styles.error} role="alert">
+              {submitError}
+            </p>
+          )}
 
-        <button
-          type="submit"
-          className={`${styles.button} ${styles.primary} ${styles.full} ${submitting ? styles.loading : ""}`}
-          disabled={submitting}
-          aria-busy={submitting || undefined}
-        >
-          {submitting ? "보내는 중…" : "변경 요청 보내기"}
-        </button>
+          <Link href={back}>취소</Link>
+          <button
+            type="submit"
+            disabled={submitting || !businessName.trim() || !newPhone}
+          >
+            {submitting ? "복사 중…" : "변경 요청 복사"}
+          </button>
+        </footer>
       </form>
     </main>
   );

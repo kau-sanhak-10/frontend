@@ -142,11 +142,15 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   CANCEL: true,
 };
 
-/** 알림을 누르면 갈 상세 화면 (B-26 ②) */
-export function notificationHref(n: OwnerNotification): string {
-  return n.refType === "RESERVATION"
-    ? `/owner/visits/${encodeURIComponent(n.refId)}`
-    : `/owner/inquiries/${encodeURIComponent(n.refId)}`;
+/** 예약 번호와 문의 번호는 다릅니다. 연결된 문의가 없는 예약만 방문 작업으로 엽니다. */
+export function notificationHref(
+  n: OwnerNotification,
+  linkedInquiryId: string | null = null,
+): string {
+  const inquiryId = n.refType === "INQUIRY" ? n.refId : linkedInquiryId;
+  return inquiryId
+    ? `/owner/inquiries/${encodeURIComponent(inquiryId)}`
+    : `/owner/visits/${encodeURIComponent(n.refId)}`;
 }
 
 /** 안전 확인 요청과 일반 알림을 나눕니다. 각각 최신 것부터 (B-26 ③) */
@@ -159,6 +163,56 @@ export function splitNotifications(list: OwnerNotification[]): {
     safety: recent.filter((n) => n.safety),
     general: recent.filter((n) => !n.safety),
   };
+}
+
+/** 알림함 보기 구분: 전체(시간순) · 안전 확인 요청 · 업무 알림 */
+export type NotificationFilter = "ALL" | "SAFETY" | "WORK";
+
+export const NOTIFICATION_FILTER_LABEL: Record<NotificationFilter, string> = {
+  ALL: "전체",
+  SAFETY: "안전 확인",
+  WORK: "업무",
+};
+
+export function notificationListHref(params: Pick<URLSearchParams, "get">) {
+  const tab = params.get("tab");
+  const query = new URLSearchParams();
+  if (tab === "SAFETY" || tab === "WORK") query.set("tab", tab);
+  if (params.get("unread") === "1") query.set("unread", "1");
+  return "/owner/notifications" + (query.size ? "?" + query : "");
+}
+/** 고른 구분의 알림을 최신 것부터. 전체는 종류를 섞어 시간순으로 보여 줍니다. */
+export function filterNotifications(
+  list: OwnerNotification[],
+  filter: NotificationFilter,
+): OwnerNotification[] {
+  return [...list]
+    .filter((n) =>
+      filter === "ALL" ? true : filter === "SAFETY" ? n.safety : !n.safety,
+    )
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** 전체에서 안 읽은 안전 알림은 위에 한 번만 표시합니다. */
+export function notificationRows(
+  list: OwnerNotification[],
+  filter: NotificationFilter,
+  onlyUnread: boolean,
+) {
+  const tab = filterNotifications(list, filter);
+  const unread = tab.filter((n) => n.readAt === null);
+  const priority = filter === "ALL" ? unread.filter((n) => n.safety) : [];
+  const rows = (onlyUnread ? unread : tab).filter(
+    (n) => filter !== "ALL" || !n.safety || n.readAt !== null,
+  );
+  return { unread, priority, rows };
+}
+
+export function countByFilter(
+  list: OwnerNotification[],
+): Record<NotificationFilter, number> {
+  const safety = list.filter((n) => n.safety).length;
+  return { ALL: list.length, SAFETY: safety, WORK: list.length - safety };
 }
 
 export function unreadCount(list: OwnerNotification[]): number {

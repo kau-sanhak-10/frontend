@@ -420,6 +420,8 @@ function toSummary(detail: InquiryDetail): InquirySummary {
     receivedAt: detail.receivedAt,
     status: detail.status,
     ownerCheckReason: detail.ownerCheckReason,
+    handler: detail.handler,
+    safetyFlag: detail.safetyFlag,
     note: detail.note,
     unconfirmedLabels: detail.unconfirmedLabels,
     thumbnailPhotoId: detail.thumbnailPhotoId,
@@ -463,7 +465,8 @@ export async function fetchInquiryDetail(
 
 const FIELD_LABEL: Record<EditableFieldKey, string> = {
   manufacturer: "제조사",
-  model: "모델명",
+  model: "본체 모델명",
+  controllerModel: "조절기 모델명",
   errorCode: "오류코드",
   symptom: "증상",
 };

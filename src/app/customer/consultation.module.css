@@ -35,8 +35,12 @@
 }
 .persona {
   flex: none;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--line);
+  z-index: 1;
+  margin: 4px 12px 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(36 37 39 / 10%);
 }
 .persona strong {
   display: block;
@@ -99,6 +103,8 @@
   color: var(--secondary);
 }
 .persona .caption {
+  margin: 0;
+  color: var(--secondary, #56595c);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -119,6 +125,34 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+/* 덕구 응대가 사장님 응대로 넘어간 자리 */
+.handoffDivider {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 8px 0;
+  text-align: center;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+.handoffDivider strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.handoffLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.handoffLine::before,
+.handoffLine::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed #c4c4c4;
 }
 .assistant,
 .customer {

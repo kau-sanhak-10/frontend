@@ -3,6 +3,7 @@
 import { ApiError, requestApi } from "../api.ts";
 import {
   SERVER_FIELD_KEY,
+  mapBookingPrefill,
   mapDetail,
   mapIntakeLink,
   mapListItem,
@@ -19,6 +20,7 @@ import {
   type ServerPhotoUrl,
 } from "./live-mapper.ts";
 import type {
+  BookingPrefill,
   FieldChange,
   Handler,
   HandlingResult,
@@ -118,6 +120,28 @@ export async function fetchInquiryDetailLive(
   }
 }
 
+/** 문의로 예약 잡기 (프론트 3): 폼에 채울 고객 정보와 희망 시간. 사진 주소는 받지 않습니다. */
+export async function fetchBookingPrefillLive(
+  token: string,
+  inquiryId: string,
+  signal?: AbortSignal,
+): Promise<LoadResult<BookingPrefill>> {
+  try {
+    const [detail, messages] = await Promise.all([
+      requestApi<ServerDetail>(
+        `/api/v1/owner/inquiries/${encodeURIComponent(inquiryId)}`,
+        { headers: auth(token), signal },
+      ),
+      loadMessages(token, inquiryId),
+    ]);
+    if (String(detail?.inquiryId) !== inquiryId)
+      return { ok: false, code: "LOAD_FAILED" };
+    return { ok: true, data: mapBookingPrefill(detail, messages) };
+  } catch (error) {
+    return loadFailure(error);
+  }
+}
+
 /**
  * 사진 보기용 주소를 붙입니다. (BE-06 GET …/photos/{photoId}/url)
  * 주소는 5분 뒤 만료돼 상세를 불러올 때마다 새로 받고, 만료되면 화면이 다시 받습니다.
@@ -170,23 +194,62 @@ export async function fetchIntakeLinkLive(
 export async function updateInquiryFieldsLive(
   token: string,
   inquiryId: string,
-  request: { version: number; changes: FieldChange[] },
+  request:
+    | { version: number; changes: FieldChange[] }
+    | {
+        version: number;
+        workCategory: NonNullable<BookingPrefill["workCategory"]>;
+      },
 ): Promise<SaveResult<InquiryDetail>> {
   try {
-    const saved = await requestApi<ServerDetail>(
-      `/api/v1/owner/inquiries/${encodeURIComponent(inquiryId)}`,
-      {
-        method: "PATCH",
+    const path = `/api/v1/owner/inquiries/${encodeURIComponent(inquiryId)}`;
+    let visitInfo;
+    if ("workCategory" in request) {
+      // 방문 정보는 전체 교체이므로 화면의 마스킹된 연락처나 주소를 보내지 않는다.
+      const detail = await requestApi<ServerDetail>(path, {
         headers: auth(token),
-        body: JSON.stringify({
-          version: request.version,
-          fields: request.changes.map((c) => ({
-            fieldKey: SERVER_FIELD_KEY[c.key],
-            value: c.value,
-          })),
-        }),
-      },
-    );
+      });
+      if (
+        String(detail.inquiryId) !== inquiryId ||
+        detail.version !== request.version
+      )
+        return { ok: false, code: "CONFLICT" };
+      const v = detail.visitInfo;
+      if (
+        !v?.name ||
+        !v.phone ||
+        !v.address ||
+        !Number.isFinite(v.lat) ||
+        !Number.isFinite(v.lng) ||
+        (detail.reservation && detail.reservation.status !== "CANCELED")
+      )
+        return { ok: false, code: "INVALID" };
+      visitInfo = {
+        name: v.name,
+        phone: v.phone,
+        address: v.address,
+        addressDetail: v.addressDetail,
+        lat: v.lat,
+        lng: v.lng,
+        accessNote: v.accessNote,
+        workCategory: request.workCategory,
+      };
+    }
+    const saved = await requestApi<ServerDetail>(path, {
+      method: "PATCH",
+      headers: auth(token),
+      body: JSON.stringify({
+        version: request.version,
+        visitInfo,
+        fields:
+          "changes" in request
+            ? request.changes.map((c) => ({
+                fieldKey: SERVER_FIELD_KEY[c.key],
+                value: c.value,
+              }))
+            : undefined,
+      }),
+    });
     // 수정 화면은 저장 응답의 값과 버전을 씁니다. 상세 화면은 열 때 대화·사진을 조회합니다.
     return { ok: true, data: mapDetail(saved, []) };
   } catch (error) {

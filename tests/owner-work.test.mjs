@@ -238,15 +238,17 @@ test("안전 확인 요청은 일반 알림과 따로 나누고, 다른 업체 �
   assert.equal(unreadCount(res.data), 3);
 });
 
-test("알림은 해당 문의·예약 상세로 이동한다", () => {
+test("알림은 접수 상세로 이동하고, 연결된 문의가 없는 예약만 방문 작업을 연다", () => {
   assert.equal(
     notificationHref({ refType: "INQUIRY", refId: "inq-102" }),
     "/owner/inquiries/inq-102",
   );
+  const reservation = { refType: "RESERVATION", refId: "v-101" };
   assert.equal(
-    notificationHref({ refType: "RESERVATION", refId: "v-101" }),
-    "/owner/visits/v-101",
+    notificationHref(reservation, "inq-204"),
+    "/owner/inquiries/inq-204",
   );
+  assert.equal(notificationHref(reservation, null), "/owner/visits/v-101");
 });
 
 test("읽음 표시는 처음 읽은 시각을 유지하고 다른 업체 알림은 못 바꾼다", async () => {

@@ -31,10 +31,24 @@ try {
     status: "ACTIVE",
   };
   let visit;
+  let otherVisit;
+  let earlierVisits = [];
+  const visits = () => [visit, otherVisit, ...earlierVisits].filter(Boolean);
+  const inquiry = {
+    inquiryId: 14,
+    status: "OWNER_CHECK",
+    ownerCheckReason: "CUSTOMER_REQUEST",
+    handlerMode: "OWNER",
+    safetyFlag: false,
+    symptom: "온수 문의",
+    createdAt: now.toISOString(),
+  };
+  let otherChange;
   let block;
   let version = 1;
   let proposal;
   let changeStatus = "REQUESTED";
+  let proposedStartAt = null;
   let dropsManualResponse = true;
   let manualKey;
   let reloaded = 0;
@@ -95,7 +109,7 @@ try {
             {
               date: "2026-11-26",
               blocks: block ? [block] : [],
-              visits: visit ? [visit] : [],
+              visits: visits(),
             },
           ],
         });
@@ -154,9 +168,24 @@ try {
         return reply({ reservationId: 11 });
       }
       case "GET /api/v1/owner/change-requests":
+        if (searchParams.get("status") === "REQUESTED")
+          return reply({
+            changes:
+              changeStatus === "REQUESTED"
+                ? [
+                    {
+                      changeId: 92,
+                      reservationId: 12,
+                      status: "REQUESTED",
+                      requestNote: "오후 방문 희망",
+                    },
+                  ]
+                : [],
+          });
         assert.ok(searchParams.get("status").includes("APPLIED"));
         return reply({
           changes: [
+            ...(otherChange ? [otherChange] : []),
             {
               changeId: 91,
               reservationId: 11,
@@ -166,10 +195,7 @@ try {
               prevStartAt: "2026-11-26T14:00:00+09:00",
               prevEndAt: "2026-11-26T15:00:00+09:00",
               prevAddress: "서울시 가상로 1",
-              proposedStartAt:
-                changeStatus === "REQUESTED"
-                  ? null
-                  : "2026-11-26T16:00:00+09:00",
+              proposedStartAt,
               proposedAddress: null,
               addressChangeApplied: false,
               expiresAt:
@@ -179,13 +205,65 @@ try {
             },
           ],
         });
+      case "GET /api/v1/owner/home":
+        return reply({ todayVisits: visits() });
+      case "GET /api/v1/owner/notifications":
+        return reply({ content: [], isLast: true });
+      case "GET /api/v1/owner/inquiries":
+        return reply({ content: [inquiry], isLast: true });
+      case "GET /api/v1/owner/inquiries/14":
+        return reply({
+          ...inquiry,
+          status: otherVisit ? "BOOKED" : inquiry.status,
+          ownerCheckReason: otherVisit ? null : inquiry.ownerCheckReason,
+          version: 1,
+          photos: [],
+          fields: [],
+          reservation: otherVisit,
+        });
+      case "GET /api/v1/owner/inquiries/14/messages":
+        return reply({
+          messages: [
+            {
+              messageId: 2,
+              sender: "CUSTOMER",
+              content: "온수가 안 나와요",
+              photoIds: [],
+              createdAt: now.toISOString(),
+            },
+          ],
+          hasMore: false,
+        });
+      case "GET /api/v1/owner/reservations/11/work-note":
+      case "GET /api/v1/owner/reservations/12/work-note":
+        return reply({
+          reservationId: Number(pathname.split("/").at(-2)),
+          content: "도착 전 연락",
+          updatedAt: now.toISOString(),
+        });
+      case "GET /api/v1/owner/reservations/12":
+        return reply(otherVisit);
+      case "POST /api/v1/owner/reservations/12/proposals":
+        otherChange = {
+          changeId: 92,
+          reservationId: 12,
+          status: "PROPOSED",
+          proposedStartAt: request.postDataJSON().proposedStartAt,
+          addressChangeApplied: false,
+        };
+        otherVisit.activeChange = otherChange;
+        return reply(otherChange);
       case "GET /api/v1/owner/reservations/11":
         return reply({ ...visit, version, activeChange: proposal ?? null });
       case "POST /api/v1/owner/reservations/11/proposals": {
         const body = request.postDataJSON();
         assert.equal(body.baseVersion, version);
-        assert.equal(body.changeId, 91);
-        assert.equal(body.proposedStartAt, "2026-11-26T16:00:00+09:00");
+        assert.equal(body.changeId, proposal?.changeId ?? null);
+        assert.equal(
+          body.proposedStartAt,
+          proposal ? "2026-11-26T16:00:00+09:00" : "2026-11-27T14:00:00+09:00",
+        );
+        proposedStartAt = body.proposedStartAt;
         proposal = { changeId: 91, status: "PROPOSED", proposed: null };
         changeStatus = "PROPOSED";
         visit.activeChange = proposal;
@@ -248,16 +326,125 @@ try {
   await button("같은 예약 요청 다시 확인").click();
   await page.getByText("방문 예약을 저장했어요.").waitFor();
   await page.getByText("예상 이동 18분 · 2.4km", { exact: true }).waitFor();
-  const savedVisit = page.getByRole("button", { name: /가상 예약.*작업/ });
-  await button("예약 변경 요청과 이력").click();
+  const savedVisit = page.getByRole("button", { name: /가상 예약.*수리/ });
+  await savedVisit.getByText("다음 방문").waitFor();
+  await savedVisit.click();
+  await heading("방문 상세").waitFor();
+  await page.getByText("도착 전 연락").waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: /고객 채팅|고객 접수 보기/ }).count(),
+    0,
+  );
+  await page.getByRole("link", { name: "작업 정보 보기" }).click();
+  await heading("방문 작업").waitFor();
+  await page.getByRole("link", { name: "일정으로 돌아가기" }).click();
+  await page.waitForURL("**/owner/schedule?date=2026-11-26");
+  // 기준 시각은 서울 09:00. 막 끝난 예약과 확정 전 요청도 목록에는 남긴다.
+  earlierVisits = [
+    {
+      ...visit,
+      reservationId: 21,
+      startAt: "2026-11-26T08:00:00+09:00",
+      endAt: "2026-11-26T09:00:00+09:00",
+    },
+    {
+      ...visit,
+      reservationId: 22,
+      status: "REQUESTED",
+      startAt: "2026-11-26T10:00:00+09:00",
+      endAt: "2026-11-26T11:00:00+09:00",
+    },
+  ];
+  await page.reload();
+  await page.getByText("남은 방문 1건").waitFor();
+  assert.equal(await savedVisit.count(), 3);
+  await savedVisit
+    .filter({ hasText: "14:00" })
+    .getByText("다음 방문")
+    .waitFor();
+  await page.goto(base + "/owner");
+  await page.getByRole("link", { name: "남은 1곳" }).waitFor();
+  assert.equal(await page.locator('a[href*="&visit="]').count(), 3);
+  const next = page.getByRole("link", { name: /다음 방문/ });
+  assert.equal(
+    await next.getAttribute("href"),
+    "/owner/schedule?date=2026-11-26&visit=11&from=home",
+  );
+  await next.click();
+  await heading("방문 상세").waitFor();
+  assert.equal(
+    await page
+      .getByRole("link", { name: "작업 정보 보기" })
+      .getAttribute("href"),
+    "/owner/visits/11?from=schedule&date=2026-11-26",
+  );
+  await button("예약 취소").click();
+  await button("방문 상세로 돌아가기").click();
+  await button("홈으로 돌아가기").click();
+  await page.getByRole("link", { name: "전체 보기" }).click();
+  await page
+    .getByRole("tab", { name: "확인 필요 1", selected: true })
+    .waitFor();
+  await page.getByRole("link", { name: /온수 문의/ }).click();
+  await button("시간 변경").click();
+  await page.getByRole("link", { name: "이 문의로 예약 잡기" }).click();
+  await button("접수 상세로 돌아가기").waitFor();
+  await button("취소").click();
+  await heading("접수 #14").waitFor();
+  earlierVisits = [];
+  otherVisit = {
+    ...visit,
+    reservationId: 12,
+    inquiryId: 14,
+    version: 1,
+    isManual: false,
+    customerName: "연결 예약",
+    startAt: "2026-11-27T14:00:00+09:00",
+    endAt: "2026-11-27T15:00:00+09:00",
+    activeChange: { status: "REQUESTED", changeId: 92 },
+  };
+  await page.reload();
+  await button("작업 확인").click();
+  await page.getByRole("link", { name: "예약 확인" }).click();
+  await page.waitForURL(
+    "**/owner/schedule?date=2026-11-27&visit=12&from=inquiry",
+  );
+  await heading("방문 상세").waitFor();
+  await button("변경 시간 제안").click();
+  await button("방문 상세로 돌아가기").click();
+  await button("접수 상세로 돌아가기").click();
+  await heading("접수 #14").waitFor();
+  // 날짜가 달라진 예약의 오래된 링크는 다른 예약을 열지 않는다.
+  await page.goto(base + "/owner/schedule?date=2026-11-27&visit=11&from=home");
+  for (const [name, path, title] of [
+    ["고객 접수 보기", "inquiries/14", "접수 #14"],
+    ["고객 채팅", "inquiries/14/chat", "고객과 대화"],
+    ["작업 정보 보기", "visits/12", "방문 작업"],
+  ]) {
+    await page.getByRole("button", { name: /연결 예약/ }).click();
+    await page.getByText("온수가 안 나와요").waitFor();
+    await page.getByText("오후 방문 희망").waitFor();
+    await button("변경 시간 제안").waitFor();
+    await page.getByRole("link", { name }).click();
+    await page.waitForURL(`**/owner/${path}?from=schedule&date=2026-11-27`);
+    await heading(title).waitFor();
+    await page.getByRole("link", { name: "일정으로 돌아가기" }).click();
+    await page
+      .getByRole("button", { name: "11월 27일 금요일", pressed: true })
+      .waitFor();
+  }
+  otherVisit = undefined;
+  await page.goto(base + "/owner/schedule");
+  await button("변경 요청 1건").click();
   await heading("가상 예약 · 고객 변경 요청").waitFor();
   await page.getByText(/16시 이후 부탁드립니다/).waitFor();
   await button("새 시간 제안하기").click();
   await page.getByText(/이 요청의 상태가 바뀌었어요/).waitFor();
   assert.equal(await button("변경 시간 제안").isDisabled(), true);
+  await button("변경 이력으로 돌아가기").click();
   await button("일정으로 돌아가기").click();
   proposal = { changeId: 91, status: "REQUESTED", proposed: null };
-  await button("예약 변경 요청과 이력").click();
+  await button("변경 요청 1건").click();
   await button("새 시간 제안하기").click();
   await page.getByLabel("시작 시간", { exact: true }).fill("16:00");
   await button("변경 시간 제안").click();
@@ -307,6 +494,53 @@ try {
   await blockButton.click();
   await button("차단 시간 해제").click();
   await page.getByText("차단 시간을 해제했어요.").waitFor();
+  // 고객 요청 없이 채팅에서 들어와 다음 날로 제안하는 경우
+  otherVisit = {
+    ...visit,
+    reservationId: 12,
+    customerName: "두번째 고객",
+    version: 1,
+    startAt: "2026-11-26T09:00:00+09:00",
+    endAt: "2026-11-26T10:00:00+09:00",
+  };
+  await page.goto(`${base}/owner/schedule?change=11`);
+  await heading("변경 시간 제안").waitFor();
+  await button("변경 시간 제안").click();
+  await page
+    .getByText("현재 예약과 다른 날짜나 시간을 선택해 주세요.")
+    .waitFor();
+  await page.getByLabel("날짜", { exact: true }).fill("2026-11-27");
+  await page.getByLabel("시작 시간", { exact: true }).fill("14:00");
+  await button("변경 시간 제안").click();
+  await page.getByText("변경 제안 · 예약 유지", { exact: true }).waitFor();
+  assert.match(await savedVisit.innerText(), /16:00/);
+  const other = page.getByRole("button", { name: /두번째 고객.*수리/ });
+  await other.click();
+  await button("변경 시간 제안").click();
+  await page.getByLabel("시작 시간", { exact: true }).fill("11:00");
+  await button("변경 시간 제안").click();
+  await other.getByText("변경 제안 · 예약 유지").waitFor();
+  // 다른 기기에서 바꾼 시간이 수락돼도 내 제안이 확정됐다고 알리지 않는다.
+  otherChange.status = "APPLIED";
+  otherVisit.activeChange = null;
+  otherVisit.startAt = otherChange.proposedStartAt =
+    "2026-11-26T12:00:00+09:00";
+  otherVisit.endAt = "2026-11-26T13:00:00+09:00";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await other.getByText(/12:00/).first().waitFor({ timeout: 12000 });
+  assert.equal(await page.getByText("새 방문 시간이 확정됐어요.").count(), 0);
+  // 먼저 보낸 제안도 계속 확인한다.
+  visit.startAt = "2026-11-27T14:00:00+09:00";
+  visit.endAt = "2026-11-27T15:00:00+09:00";
+  changeStatus = "APPLIED";
+  visit.activeChange = proposal = null;
+  version++;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page
+    .getByText("새 방문 시간이 확정됐어요.")
+    .waitFor({ timeout: 12000 });
+  await savedVisit.waitFor();
+  assert.match(await savedVisit.innerText(), /14:00/);
   await savedVisit.click();
   await button("예약 취소").click();
   await page.getByLabel("취소 사유").fill("검증용 취소");

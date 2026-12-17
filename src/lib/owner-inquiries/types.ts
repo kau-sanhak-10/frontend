@@ -40,6 +40,31 @@ export type SummaryEvidence =
   | { type: "PHOTO"; photoId: string }
   | { type: "MANUAL"; title: string; location: string };
 
+export type OfficialErrorCode =
+  | { status: "UNCONFIRMED" }
+  | {
+      status: "MATCHED";
+      title: string;
+      description: string | null;
+      manual: {
+        productName: string;
+        documentName: string;
+        documentVersion: string;
+        page: number;
+        sourceUrl: string;
+      };
+    };
+
+/** AI가 보낸 오류코드 해석 (aiSummary.interpretations 중 ERROR_CODE_TABLE) */
+export type AiManualGuide = {
+  /** 고객에게 안내한 문장 그대로 (여러 줄) */
+  text: string;
+  /** 표에서 찾은 본체 모델 (예: NCB353) */
+  model: string;
+  /** 근거 매뉴얼 파일과 쪽 (예: NCB353_user_manual_REV02_231129.pdf p.28) */
+  sources: string;
+};
+
 export type SummaryField = {
   key:
     | "manufacturer"
@@ -60,6 +85,13 @@ export type SummaryField = {
   /** 미확인·해석일 때 사장님에게 보여 줄 이유 */
   reason?: string;
   evidence?: SummaryEvidence;
+  /** 오류코드를 읽은 근거(사진·대화)와 별개인 제조사 공식 설명 */
+  officialErrorCode?: OfficialErrorCode;
+  /**
+   * 덕구가 분석할 때 AI 매뉴얼 표에서 찾은 오류코드 안내 (참고용).
+   * 공식 설명(백엔드 표)이 없을 때만 붙입니다. 공식 원문이 아니므로 화면에 '참고'로 표시합니다.
+   */
+  aiManualGuide?: AiManualGuide;
   conflict?: {
     value: string;
     source: "CUSTOMER" | "PHOTO" | "OWNER";
@@ -80,8 +112,14 @@ export type FieldHistoryItem = {
  * 사장님이 고칠 수 있는 항목 (B-14)
  * 백엔드 PATCH /api/v1/owner/inquiries/{id} 의 fieldKey와 맞춥니다.
  */
+/**
+ * 사장님이 접수 정보 수정에서 고칠 수 있는 항목.
+ * 모델명은 사진 종류에 따라 두 곳으로 나뉩니다.
+ * - 본체 모델(model): 보일러 본체 명판. 공식 매뉴얼 설명을 찾을 때도 씁니다.
+ * - 조절기 모델(controllerModel → controller_model): 실내 온도조절기 아래쪽.
+ */
 export type EditableFieldKey =
-  "manufacturer" | "model" | "errorCode" | "symptom";
+  "manufacturer" | "model" | "controllerModel" | "errorCode" | "symptom";
 
 export type FieldChange = { key: EditableFieldKey; value: string };
 
@@ -164,6 +202,8 @@ export type InquirySummary = {
   receivedAt: number;
   status: InquiryStatus;
   ownerCheckReason?: OwnerCheckReason;
+  handler?: Handler;
+  safetyFlag?: boolean;
   /** 목록 카드에 한 줄로 보여 줄 안내 */
   note: string;
   /** 참고정보 중 미확인인 항목 이름 (표시만 하고 확인 필요로 보내지 않음) */
@@ -175,6 +215,10 @@ export type InquirySummary = {
 /** 접수 상세 */
 export type InquiryDetail = InquirySummary & {
   visitAddress?: string;
+  hasVisitInfo?: boolean;
+  maskedPhone?: string;
+  workCategory?: BookingPrefill["workCategory"];
+  requestedTime?: string;
   customerDescription: string;
   summary: SummaryField[];
   /** 요약 생성에 실패했으면 null. 대화·사진은 그대로 보여 줍니다. */
@@ -194,6 +238,23 @@ export type InquiryDetail = InquirySummary & {
   safetyFlag: boolean;
   /** 아직 끝나지 않은 고객의 사람 응대 요청 */
   activeHandoff?: HandoffRequestInfo;
+};
+
+/** 문의로 수동 예약을 잡을 때 폼에 미리 채울 값 (프론트 3). 전화번호는 화면에 보여 주지 않습니다. */
+export type BookingPrefill = {
+  inquiryId: number;
+  closed: boolean;
+  /** 취소되지 않은 예약이 이미 있음 */
+  hasReservation: boolean;
+  name?: string;
+  phone?: string;
+  address?: string;
+  addressDetail?: string;
+  /** 좌표까지 있으면 주소를 다시 검색하지 않아도 됩니다. */
+  location?: { address: string; lat: number; lng: number };
+  workCategory?: "INSPECTION" | "REPAIR" | "LEAK" | "REPLACEMENT";
+  /** 고객이 남긴 희망 시간 (예: 12월 18일 (금) 오후) */
+  requestedTime?: string;
 };
 
 /** 업체 전용 접수 링크 (B-11, QR 제외) */

@@ -28,6 +28,7 @@ import { OwnerGate } from "../_components/owner-gate";
 import { StatusPanel } from "../_components/status-panel";
 import { useLoad } from "../_components/use-load";
 import common from "../_components/owner-auth.module.css";
+import { Chevron } from "../_components/inquiry-icon";
 import SettingsForm from "./settings-form";
 
 export default function OwnerSettings() {
@@ -57,11 +58,11 @@ function SettingsStatus({
     <main className={common.page}>
       <header className={common.header}>
         <Link
-          href="/owner/account"
+          href="/owner/business"
           className={common.backLink}
-          aria-label="내 계정으로"
+          aria-label="업체 운영으로"
         >
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={common.headerTitle}>업체 설정</h1>
       </header>
@@ -72,20 +73,20 @@ function SettingsStatus({
   );
 }
 
-function currentSessionMatches(token: string) {
+export function currentSessionMatches(token: string) {
   const current = snapshotToState(getSessionSnapshot());
   return current.status === "active" && current.session.accessToken === token;
 }
 
-function LiveSettings({ token }: { token: string }) {
+export function useOwnerSettings(token: string | null) {
   const router = useRouter();
-  const params = useSearchParams();
   const expire = useCallback(() => {
-    if (!currentSessionMatches(token)) return;
+    if (!token || !currentSessionMatches(token)) return;
     clearSession();
     router.replace("/owner/login?reason=expired");
   }, [token, router]);
   const load = useCallback(async (): Promise<LoadResult<SettingsData>> => {
+    if (!token) return { ok: false, code: "LOAD_FAILED" };
     const signal = AbortSignal.timeout(8000);
     try {
       const [business, booking, work, regions, me] = await Promise.all([
@@ -117,7 +118,7 @@ function LiveSettings({ token }: { token: string }) {
     draft: SettingsData,
     saved: SettingsData,
   ) {
-    if (!currentSessionMatches(token))
+    if (!token || !currentSessionMatches(token))
       throw new Error("로그인 상태가 바뀌었어요. 다시 로그인해 주세요.");
     try {
       return await saveOwnerSettingsSection(
@@ -147,10 +148,34 @@ function LiveSettings({ token }: { token: string }) {
     }
   }
 
+  return { result, load, reload, save, expire };
+}
+
+function LiveSettings({ token }: { token: string }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const { result, load, reload, save, expire } = useOwnerSettings(token);
+  const section = params.get("section");
   if (result?.ok)
     return (
       <SettingsForm
-        initialSection={params.get("section") === "hours" ? "hours" : null}
+        key={section}
+        token={token}
+        expire={expire}
+        initialSection={
+          section === "intake" ||
+          section === "hours" ||
+          section === "business" ||
+          section === "work" ||
+          section === "regions"
+            ? section
+            : null
+        }
+        onBack={
+          params.get("from") === "business"
+            ? () => router.replace("/owner/business")
+            : undefined
+        }
         initialData={result.data}
         onSave={save}
         onSearchLocation={async (kind, input, signal) => {

@@ -72,15 +72,15 @@ export function kindOf(eventType: string): NotificationKind {
 }
 
 const TITLE: Record<string, string> = {
-  NEW_RESERVATION: "새 방문 예약이 들어왔어요",
-  RESERVATION_CONFIRMED: "고객이 방문 예약을 확정했어요",
-  NEEDS_CHECK: "사장님 확인이 필요한 문의가 있어요",
-  CHANGE: "방문시간 변경 요청이 있어요",
-  CHANGE_PROPOSED: "방문시간 변경 제안이 있어요",
-  CHANGE_APPLIED: "방문시간 변경이 확정됐어요",
-  CANCEL: "고객이 예약을 취소했어요",
-  RESERVATION_CANCELED: "예약이 취소됐어요",
-  RESULT: "처리 결과 알림이 있어요",
+  NEW_RESERVATION: "새 방문 예약",
+  RESERVATION_CONFIRMED: "방문 예약 확정",
+  NEEDS_CHECK: "문의 확인 요청",
+  CHANGE: "방문 시간 변경 요청",
+  CHANGE_PROPOSED: "방문 시간 변경 제안",
+  CHANGE_APPLIED: "방문 시간 변경 확정",
+  CANCEL: "예약 취소",
+  RESERVATION_CANCELED: "예약 취소",
+  RESULT: "처리 결과",
 };
 
 /** 알림 제목. 모르는 유형이 와도 빈칸으로 두지 않습니다. */
@@ -92,9 +92,7 @@ export function notificationTitle(eventType: string): string {
 
 /** 알림 부제. 고객 정보는 서버가 보내지 않으므로 어디로 이동하는지만 알려 줍니다. */
 export function notificationBody(refType: string, refId: number): string {
-  return refType === "RESERVATION"
-    ? `예약 ${refId}번 · 눌러서 예약 내용을 확인하세요.`
-    : `문의 ${refId}번 · 눌러서 문의 내용을 확인하세요.`;
+  return refType === "RESERVATION" ? `예약 ${refId}번` : `문의 ${refId}번`;
 }
 
 function toTime(value: string | null): number | null {
@@ -111,6 +109,9 @@ export function mapNotification(n: ServerNotification): OwnerNotification {
     // 서버가 로그인한 업체 알림만 돌려줘서 화면에서는 업체를 따로 구분하지 않습니다.
     businessId: "",
     event: kindOf(n.eventType),
+    confirmed:
+      n.eventType === "RESERVATION_CONFIRMED" ||
+      n.eventType === "CHANGE_APPLIED",
     safety:
       n.refType === "INQUIRY" &&
       n.eventType === "NEEDS_CHECK" &&

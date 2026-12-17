@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { getCustomerReservation } from "@/lib/customer-booking-api";
+import { formatVisit } from "@/lib/customer-booking";
 import {
   createCustomerInquiry,
   createCustomerPhotoUploader,
@@ -19,6 +21,7 @@ import {
   type SendCustomerInput,
 } from "@/lib/customer-consultation";
 import type { IntakeBusiness, IntakeStatus } from "@/lib/customer-intake";
+import { activeExpiry, validId } from "@/lib/customer-verification";
 import CustomerConsultation from "../consultation";
 import CustomerIntake from "../intake";
 import CustomerDemoVisit from "./demo-visit";
@@ -47,6 +50,49 @@ function linkStatus(error: unknown): IntakeStatus {
   return "error";
 }
 
+// 같은 탭 새로고침 때만 문의를 이어가도록 sessionStorage에 보관합니다. (탭을 닫으면 사라짐)
+// 탭을 닫거나 다른 기기에서 열면 기존처럼 문자 인증(FE-20)으로 복구합니다.
+const inquiryKey = (linkToken: string) => `ilro.customer.inquiry.${linkToken}`;
+
+function loadInquiry(linkToken: string): Inquiry | null {
+  try {
+    const raw = window.sessionStorage.getItem(inquiryKey(linkToken));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<Inquiry> | null;
+    if (
+      v &&
+      validId(v.inquiryId) &&
+      typeof v.inquiryToken === "string" &&
+      /^inq_[A-Za-z0-9_-]+$/.test(v.inquiryToken) &&
+      activeExpiry(v.expiresAt) &&
+      typeof v.photoConsent === "boolean"
+    )
+      return {
+        inquiryId: v.inquiryId,
+        inquiryToken: v.inquiryToken,
+        expiresAt: v.expiresAt,
+        photoConsent: v.photoConsent,
+      };
+    window.sessionStorage.removeItem(inquiryKey(linkToken));
+  } catch {
+    // 저장소를 쓸 수 없거나 값이 깨졌으면 복구하지 않고 처음부터 시작합니다.
+  }
+  return null;
+}
+
+function saveInquiry(linkToken: string, value: Inquiry | null) {
+  try {
+    if (value)
+      window.sessionStorage.setItem(
+        inquiryKey(linkToken),
+        JSON.stringify(value),
+      );
+    else window.sessionStorage.removeItem(inquiryKey(linkToken));
+  } catch {
+    // 저장하지 못해도 현재 화면은 계속 진행합니다.
+  }
+}
+
 export default function CustomerLiveIntake({
   linkToken,
   testMode,
@@ -70,10 +116,14 @@ export default function CustomerLiveIntake({
   );
   const [business, setBusiness] = useState(emptyBusiness);
   const [attempt, setAttempt] = useState(0);
-  // ponytail: 현재 화면에만 문의 토큰을 유지. 새로고침·기기 변경 복구는 FE-20 인증에 연결한다.
   const [inquiry, setInquiry] = useState<Inquiry | null>(null);
   const [showLookup, setShowLookup] = useState(false);
   const startKey = useRef<string | null>(null);
+
+  function keepInquiry(value: Inquiry | null) {
+    saveInquiry(linkToken, value);
+    setInquiry(value);
+  }
 
   useEffect(() => {
     if (!validLink) return;
@@ -83,6 +133,9 @@ export default function CustomerLiveIntake({
         if (controller.signal.aborted) return;
         setBusiness(business);
         setStatus(available ? "ready" : "paused");
+        // 업체 정보를 받은 뒤 복구해야 상담 화면에 업체 이름이 바로 보입니다.
+        const saved = loadInquiry(linkToken);
+        if (saved) setInquiry(saved);
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setStatus(linkStatus(error));
@@ -94,7 +147,7 @@ export default function CustomerLiveIntake({
     return (
       <LiveConsultation
         key={inquiry.inquiryToken}
-        onExit={() => setInquiry(null)}
+        onExit={() => keepInquiry(null)}
         business={business}
         inquiry={inquiry}
         visitDemo={visitDemo}
@@ -113,7 +166,7 @@ export default function CustomerLiveIntake({
         recoveryEnabled={recoveryEnabled}
         onRestore={(value) => {
           setShowLookup(false);
-          setInquiry(value);
+          keepInquiry(value);
         }}
         onBack={() => setShowLookup(false)}
       />
@@ -146,7 +199,7 @@ export default function CustomerLiveIntake({
             startKey.current,
           );
           startKey.current = null;
-          setInquiry({
+          keepInquiry({
             ...created,
             photoConsent: photoDemo && consents.some((c) => c.type === "PHOTO"),
           });
@@ -190,6 +243,7 @@ function LiveConsultation({
     createCustomerPhotoUploader(inquiryId, inquiryToken),
   );
   const [history, setMessages] = useState<CustomerMessage[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
   // 접수에서 추가한 사진은 덕구의 질문/답변 순서를 바꾸지 않는다.
   const messages = history.filter((message) => !message.ownerOnly);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -199,6 +253,47 @@ function LiveConsultation({
   const detailRevision = useRef(0);
   const closed = ended || booked;
   const [showVisit, setShowVisit] = useState(false);
+  const [reservationId, setReservationId] = useState<number | null>(null);
+  const [proposal, setProposal] = useState<{ id: number; time: string } | null>(
+    null,
+  );
+  const proposalTime =
+    proposal?.id === reservationId ? proposal?.time : undefined;
+  // 제안은 안내만 한다. 수락할 때는 상세 화면에서 서버의 최신 시간과 버전을 다시 읽는다.
+  useEffect(() => {
+    if (!bookingEnabled || ended || !reservationId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function check(id: number) {
+      if (!document.hidden) {
+        try {
+          const detail = await getCustomerReservation(
+            id,
+            inquiryToken,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+          );
+          if (controller.signal.aborted) return;
+          const change = detail.activeChange;
+          const time =
+            detail.status === "CONFIRMED" &&
+            change?.status === "PROPOSED" &&
+            change.proposed?.startAt;
+          setProposal(time ? { id, time: formatVisit(time) } : null);
+          if (detail.status !== "CONFIRMED") return;
+        } catch {
+          // 예약 조회가 잠시 끊겨도 채팅은 계속한다.
+          if (controller.signal.aborted) return;
+          setProposal(null);
+        }
+      }
+      timer = setTimeout(() => void check(id), 5000);
+    }
+    void check(reservationId);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [bookingEnabled, ended, inquiryToken, reservationId]);
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
   const [ownerRequested, setOwnerRequested] = useState(false);
   const [callbackRequested, setCallbackRequested] = useState(false);
@@ -278,6 +373,7 @@ function LiveConsultation({
           if (revision === detailRevision.current) {
             setConsultationState({ key: detailKey, value });
             setBooked(value.booked);
+            setReservationId(value.reservationId);
             setOwnerRequested(value.handoffType !== null);
             setCallbackRequested(value.handoffType === "CALLBACK");
             if (value.handlerMode === "OWNER" || value.waitingForOwner)
@@ -358,6 +454,7 @@ function LiveConsultation({
           );
           if (controller.signal.aborted) return;
           addMessages(page.messages);
+          setLoadingHistory(false);
           cursor = page.cursor;
           setLoadFailed(false);
           if (page.hasMore) delay = 0;
@@ -426,6 +523,17 @@ function LiveConsultation({
     ) : (
       <CustomerVisit
         business={business}
+        initialReservationId={bookingEnabled ? reservationId : null}
+        onBooked={(id) => {
+          setReservationId(id);
+          setBooked(true);
+        }}
+        ownerMessage={
+          messages.at(-1)?.role === "OWNER"
+            ? messages.at(-1)?.content
+            : undefined
+        }
+        proposalTime={proposalTime}
         inquiryId={inquiryId}
         inquiryToken={inquiryToken}
         draft={visitDraft}
@@ -443,6 +551,7 @@ function LiveConsultation({
         }
         bookingEnabled={bookingEnabled}
         onBack={(draft) => {
+          setProposal(null);
           setVisitDraft(draft);
           setShowVisit(false);
         }}
@@ -504,8 +613,12 @@ function LiveConsultation({
       onPhotoUnavailable={refreshPhoto}
       textOnly
       canContinue={
-        !ended && messages.some((message) => message.role === "CUSTOMER")
+        !ended &&
+        (!!reservationId ||
+          messages.some((message) => message.role === "CUSTOMER"))
       }
+      hasReservation={bookingEnabled && !!reservationId}
+      proposalTime={proposalTime}
       onContinue={
         !ended
           ? () => {
@@ -527,11 +640,13 @@ function LiveConsultation({
                   ? "보낸 내용은 저장됐어요. 사장님이 확인할 예정이에요."
                   : loadFailed
                     ? "새 답변을 불러오지 못했어요. 연결되면 다시 확인할게요."
-                    : waitingForReply && slowAfter === waitingAfter
-                      ? photoTurn
-                        ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
-                        : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
-                      : undefined
+                    : loadingHistory && !history.length
+                      ? "대화를 불러오고 있어요."
+                      : waitingForReply && slowAfter === waitingAfter
+                        ? photoTurn
+                          ? "사진 확인이 늦어지고 있어요. 기다리지 않고 글로 계속 상담하셔도 돼요."
+                          : "보낸 내용은 저장됐어요. 아직 답변이 도착하지 않았어요."
+                        : undefined
       }
       onSend={closed ? undefined : send}
       phoneActions={

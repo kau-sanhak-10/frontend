@@ -2,9 +2,13 @@
 
 import type { InquirySource } from "@/lib/owner-inquiries/source";
 
+import { ConsultationPersona } from "@/app/customer/consultation-persona";
+import { Chevron } from "../../../_components/inquiry-icon";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useId } from "react";
+import { scheduleReturnHref } from "@/lib/owner-schedule-api";
+import { useEffect, useId, useRef } from "react";
 import { OwnerGate } from "../../../_components/owner-gate";
 import {
   OwnerPhoto,
@@ -15,7 +19,10 @@ import styles from "../../../_components/owner-inquiries.module.css";
 import { DetailError, DetailSkeleton } from "../detail-states";
 import { useInquiryDetail } from "../use-inquiry-detail";
 import { HandlingPanel } from "./handling-panel";
-import { formatReceivedAt } from "@/lib/owner-inquiries/format";
+import {
+  formatReceivedAt,
+  formatVisitRange,
+} from "@/lib/owner-inquiries/format";
 import type { InquiryDetail } from "@/lib/owner-inquiries/types";
 
 const SENDER_LABEL = { CUSTOMER: "고객", DUKGU: "덕구", OWNER: "사장님" };
@@ -44,30 +51,33 @@ function ChatBody({
   inquiryId: string;
   businessName: string;
 }) {
+  const schedule = scheduleReturnHref(useSearchParams());
   const { result, loadedAt, reload, refresh } = useInquiryDetail(
     source,
     inquiryId,
   );
+  const feed = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const last = result?.ok ? result.data.messages.at(-1) : undefined;
+  useEffect(() => {
+    const list = feed.current;
+    if (list && (follow.current || last?.from === "OWNER"))
+      list.scrollTop = list.scrollHeight;
+  }, [last?.id, last?.from]);
 
   return (
-    <main className={`${auth.page} ${styles.ownerDetail}`}>
+    <main
+      className={`${auth.page} ${styles.ownerDetail} ${result?.ok ? styles.chatPage : ""}`}
+    >
       <header className={styles.detailHeader}>
         <Link
-          href={`/owner/inquiries/${inquiryId}`}
+          href={schedule ?? `/owner/inquiries/${inquiryId}`}
           className={auth.backLink}
-          aria-label="접수 상세로 돌아가기"
+          aria-label={schedule ? "일정으로 돌아가기" : "접수 상세로 돌아가기"}
         >
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={auth.headerTitle}>고객과 대화</h1>
-        {result?.ok ? (
-          <Link
-            href={`/owner/inquiries/${inquiryId}`}
-            className={styles.headerAction}
-          >
-            접수
-          </Link>
-        ) : null}
         {result?.ok ? <PhoneMenu inquiry={result.data} /> : null}
       </header>
 
@@ -77,8 +87,24 @@ function ChatBody({
         <DetailError code={result.code} onRetry={() => void reload()} />
       ) : (
         <PhotoRefreshContext.Provider value={() => void refresh()}>
-          <ChatStatus inquiry={result.data} businessName={businessName} />
-          <MessageList inquiry={result.data} now={loadedAt} />
+          <ChatStatus
+            inquiry={result.data}
+            businessName={businessName}
+            now={loadedAt}
+            live={source.kind === "live"}
+          />
+          <div
+            className={styles.chatFeed}
+            ref={feed}
+            onScroll={({ currentTarget: el }) => {
+              follow.current =
+                el.scrollHeight - el.clientHeight - el.scrollTop < 64;
+            }}
+          >
+            <HandoffNote inquiry={result.data} />
+            <MessageList inquiry={result.data} now={loadedAt} />
+          </div>
+          {/* 대화 아래 고정: 직접 응대하기 또는 답장 입력칸 한 줄 */}
           <HandlingPanel
             source={source}
             inquiry={result.data}
@@ -130,72 +156,62 @@ function PhoneMenu({ inquiry }: { inquiry: InquiryDetail }) {
 function ChatStatus({
   inquiry,
   businessName,
+  now,
+  live,
 }: {
   inquiry: InquiryDetail;
   businessName: string;
+  now: number;
+  live: boolean;
 }) {
-  const handoff = inquiry.activeHandoff;
-  const byOwner = !inquiry.closed && inquiry.handler === "OWNER";
-  const name = inquiry.closed
-    ? "종료된 문의"
-    : byOwner
-      ? "사장님이 응대 중"
-      : inquiry.status === "OWNER_CHECK"
-        ? "덕구가 접수를 멈췄어요"
-        : "덕구가 응대 중";
-  const caption = inquiry.closed
-    ? "덕구 응대를 멈췄어요. 대화 기록은 그대로 남아 있어요."
-    : byOwner
-      ? `${businessName} · 덕구 자동 답변·자동 예약은 멈춰 있어요.`
-      : inquiry.status === "OWNER_CHECK"
-        ? "사장님 확인이 필요해요."
-        : `${businessName} AI 접수 도우미`;
-
+  const visit =
+    !inquiry.closed && inquiry.reservation?.status === "CONFIRMED"
+      ? inquiry.reservation
+      : null;
+  const handler = inquiry.closed
+    ? "CLOSED"
+    : inquiry.handler === "OWNER"
+      ? "OWNER"
+      : inquiry.status === "OWNER_CHECK" ||
+          inquiry.activeHandoff?.status === "WAITING"
+        ? "WAITING"
+        : "AI";
   return (
-    <section className={styles.chatStatus} aria-live="polite">
-      <div className={styles.persona}>
-        <span
-          className={`${styles.personaAvatar} ${byOwner ? styles.ownerAvatar : ""}`}
-          aria-hidden="true"
-        >
-          {byOwner ? (
-            "사장님"
-          ) : (
-            <Image
-              src="/owner/common/deokgu-intake.png"
-              width={27}
-              height={30}
-              alt=""
-            />
+    <>
+      <ConsultationPersona handler={handler} businessName={businessName} />
+      {visit && (
+        <div className={styles.chatVisit}>
+          <span>
+            방문 예약 · {formatVisitRange(visit.startAt, visit.endAt, now)}
+          </span>
+          {live && visit.id != null && visit.startAt > now && (
+            <Link
+              className={styles.headerAction}
+              href={`/owner/schedule?change=${visit.id}&receipt=${encodeURIComponent(inquiry.id)}&from=chat`}
+            >
+              변경 시간 제안
+            </Link>
           )}
-        </span>
-        <div>
-          <p className={styles.personaName}>{name}</p>
-          <p className={styles.cardNote}>{caption}</p>
         </div>
-      </div>
-      {handoff ? (
-        <p className={styles.handoffNote}>
-          {handoff.type === "CALLBACK" ? (
-            <>
-              고객이 전화 회신을 요청했어요
-              {handoff.name ? ` · ${handoff.name}` : ""}
-              {handoff.phone ? (
-                <>
-                  {" · "}
-                  <a href={`tel:${handoff.phone}`}>{handoff.phone}</a>
-                </>
-              ) : null}
-            </>
-          ) : handoff.status === "WAITING" ? (
-            "고객이 사장님과 직접 상담을 요청했어요."
-          ) : (
-            "고객의 직접 상담 요청을 처리하고 있어요."
-          )}
-        </p>
-      ) : null}
-    </section>
+      )}
+    </>
   );
+}
+
+function HandoffNote({ inquiry }: { inquiry: InquiryDetail }) {
+  const handoff = inquiry.activeHandoff;
+  return handoff?.type === "CALLBACK" ? (
+    <p className={styles.handoffNote} role="status">
+      고객이 전화 회신을 요청했어요
+      {handoff.name ? ` · ${handoff.name}` : ""}
+      {handoff.phone && (
+        <>
+          {" "}
+          · <a href={`tel:${handoff.phone}`}>{handoff.phone}</a>
+        </>
+      )}
+    </p>
+  ) : null;
 }
 
 function MessageList({

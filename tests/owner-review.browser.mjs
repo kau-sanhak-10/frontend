@@ -80,6 +80,12 @@ try {
     })
     .waitFor();
   await page.getByAltText("보일러 사진 예시").evaluate((el) => el.decode());
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight,
+    ),
+    "상단 안내 아래 대화와 하단 버튼이 한 화면에 들어와야 합니다.",
+  );
   await page.goto(`${base}/owner/inquiries/inq-106?mock=summaryfail`);
   await page
     .getByText(
@@ -118,6 +124,36 @@ try {
   await page.getByRole("button", { name: "다시 시도", exact: true }).click();
   await page.getByAltText("보일러 사진 예시").waitFor();
   await page.getByAltText("보일러 사진 예시").evaluate((el) => el.decode());
+  await page.goto(`${base}/owner/notifications`);
+  await page.getByRole("button", { name: /새 방문 예약/ }).click();
+  await page.waitForURL("**/owner/inquiries/inq-106?from=notifications*");
+  await page.getByRole("link", { name: "알림으로 돌아가기" }).click();
+  await page.getByRole("button", { name: /예약 취소/ }).click();
+  await page.waitForURL("**/owner/visits/v-202?from=notifications*");
+  await page.getByText("취소된 예약은 완료로 바꿀 수 없어요.").waitFor();
+  assert.equal(await page.getByLabel("합계").count(), 0);
+
+  await page.goto(`${base}/owner/visits/v-106`);
+  const amount = page.getByLabel("합계");
+  assert.equal(await amount.innerText(), "85,000원");
+  const parts = page.getByLabel("부품비 (원)");
+  await parts.click();
+  await page.keyboard.type("10000");
+  await parts.blur();
+  assert.equal(await parts.inputValue(), "10,000");
+  assert.equal(await amount.innerText(), "80,000원");
+  await page.getByRole("button", { name: "작업 완료", exact: true }).click();
+  await page.getByRole("button", { name: "완료하기" }).click();
+  await page.getByRole("button", { name: "완료 정정" }).click();
+  const correct = page.getByRole("button", { name: "정정하기" });
+  assert.equal(await correct.isDisabled(), true);
+  await page.getByLabel("정정 사유 (필수)").fill("잘못 선택");
+  await correct.click();
+  await page
+    .getByText("예약 확정 상태로 돌아갔어요.", { exact: true })
+    .waitFor();
+  assert.equal(await amount.innerText(), "80,000원");
+
   await page.goto(`${base}/owner/link`);
   for (const name of ["링크 복사", "링크 공유", "고객 접수 화면 열기"]) {
     assert.equal(
@@ -152,7 +188,7 @@ try {
     .waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: 예시 안내·계정/로그아웃·상세/대화 원본·요약 실패·여러 사진·사진 실패/재시도·예시 링크 차단·4개 화면 폭",
+    "PASS: 예시 안내·계정/로그아웃·상세/대화 원본·요약 실패·여러 사진·사진 실패/재시도·예시 링크 차단·예약 알림·금액 합산·방문 완료와 정정·4개 화면 폭",
   );
 } finally {
   await browser.close();

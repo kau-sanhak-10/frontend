@@ -43,6 +43,10 @@ export default function CustomerVisit({
   attachments,
   onBack,
   bookingEnabled,
+  initialReservationId,
+  onBooked,
+  ownerMessage,
+  proposalTime,
 }: {
   business: IntakeBusiness;
   inquiryId: number;
@@ -51,6 +55,10 @@ export default function CustomerVisit({
   attachments?: ReviewAttachments;
   onBack: (draft: VisitDraft | null) => void;
   bookingEnabled: boolean;
+  initialReservationId: number | null;
+  onBooked: (id: number) => void;
+  ownerMessage?: string;
+  proposalTime?: string;
 }) {
   const [snapshot, setSnapshot] = useState<Awaited<
     ReturnType<typeof getCustomerVisitInfo>
@@ -61,7 +69,13 @@ export default function CustomerVisit({
   );
   const [editing, setEditing] = useState<boolean | null>(null);
   const [showBooking, setShowBooking] = useState(false);
-  const [manageId, setManageId] = useState<number | null>(null);
+  // 사장님 확인 대기 중에는 빈 시간 대신 희망 시간만 전달합니다.
+  const [requestOnly, setRequestOnly] = useState(false);
+  // 방문정보 화면은 상담 중 클라이언트에서만 열리므로 처음 값에서 바로 읽습니다.
+  const [sentRequest, setSentRequest] = useState(() =>
+    readSentRequest(inquiryId),
+  );
+  const [manageId, setManageId] = useState(initialReservationId);
   const [detail, setDetail] = useState<Awaited<
     ReturnType<typeof getCustomerReservation>
   > | null>(null);
@@ -103,6 +117,7 @@ export default function CustomerVisit({
     return () => controller.abort();
   }, [inquiryToken, manageId]);
   useEffect(() => {
+    if (manageId) return;
     const controller = new AbortController();
     void getCustomerVisitInfo(inquiryId, inquiryToken, controller.signal).then(
       (data) => {
@@ -116,13 +131,13 @@ export default function CustomerVisit({
       },
     );
     return () => controller.abort();
-  }, [inquiryId, inquiryToken, attempt, initialDraft]);
+  }, [inquiryId, inquiryToken, attempt, initialDraft, manageId]);
 
   const hasVisit = Boolean(
     snapshot?.visit.name && snapshot.visit.phone && snapshot.visit.address,
   );
 
-  if ((editing ?? !hasVisit) && snapshot) {
+  if (!manageId && (editing ?? !hasVisit) && snapshot) {
     // 채팅도 문의 버전을 올린다. 실제 방문정보와 좌표가 바뀐 경우에만 덮어쓰기를 막는다.
     const source = JSON.stringify([snapshot.visit, snapshot.coordinates]);
     const conflict = draft && draft.source !== source;
@@ -236,9 +251,12 @@ export default function CustomerVisit({
     return (
       <ReservationDetails
         detail={detail}
+        ownerMessage={ownerMessage}
+        proposalTime={proposalTime}
         token={inquiryToken}
         businessName={business.name}
         onBack={closeReservation}
+        onReview={reviewInquiry}
         onConsultation={() => onBack(draft)}
         onChange={setDetail}
         onBusy={setManageBusy}
@@ -282,11 +300,21 @@ export default function CustomerVisit({
     return (
       <CustomerBooking
         businessName={business.name}
+        onBooked={onBooked}
+        ownerMessage={ownerMessage}
+        proposalTime={proposalTime}
         visitAddress={snapshot.visit.address}
         phoneVerified={snapshot.phoneVerified}
         onBack={() => {
           setShowBooking(false);
+          setRequestOnly(false);
           setAttempt((value) => value + 1);
+        }}
+        requestOnly={requestOnly}
+        sentRequest={requestOnly ? sentRequest : null}
+        onRequestSent={(value) => {
+          setSentRequest(value);
+          saveSentRequest(inquiryId, value);
         }}
         onConsultation={() => onBack(draft)}
         onRequestVisitTime={async (date, period, key, signal) => {
@@ -338,6 +366,11 @@ export default function CustomerVisit({
     );
 
   function closeReservation() {
+    if (initialReservationId) return onBack(draft);
+    reviewInquiry();
+  }
+
+  function reviewInquiry() {
     setManageId(null);
     setDetail(null);
     setManageError("");
@@ -359,6 +392,10 @@ export default function CustomerVisit({
     snapshot.coordinates &&
     snapshot.visit.phone;
   const refresh = () => setAttempt((v) => v + 1);
+  const openRequest = () => {
+    setRequestOnly(true);
+    setShowBooking(true);
+  };
   return (
     <CustomerInquiryReview
       inquiryId={inquiryId}
@@ -392,12 +429,30 @@ export default function CustomerVisit({
               {snapshot.reservationId
                 ? "방문 일정은 내 예약에서 확인해 주세요."
                 : waitForOwner
-                  ? "사장님이 방문시간을 확인할 예정이에요."
+                  ? sentRequest
+                    ? "전달한 희망 시간을 보고 사장님이 방문시간을 확인할 예정이에요."
+                    : "사장님이 방문시간을 확인할 예정이에요. 원하는 날짜와 시간대를 미리 전달할 수 있어요."
                   : collecting
-                    ? "상담에서 덕구의 질문에 답해 주세요."
+                    ? sentRequest
+                      ? "희망 시간을 전달했어요. 사장님이 방문시간을 확정하면 문자로 알려드려요."
+                      : "상담에서 덕구의 질문에 답해 주세요."
                     : canSelectTime
                       ? "아래 내용이 사장님께 그대로 전달돼요. 내용이 맞으면 원하는 방문시간을 선택해 주세요."
                       : "아래 내용이 사장님께 그대로 전달돼요. 빠진 정보가 있으면 추가해 주세요."}
+            </p>
+          )}
+          {collecting && (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={openRequest}
+            >
+              {sentRequest ? "전달한 희망 시간 보기" : "희망 시간만 남기기"}
+            </button>
+          )}
+          {collecting && !sentRequest && (
+            <p className={styles.hint}>
+              희망 시간을 남기면 덕구 상담이 멈추고 사장님께 연결돼요.
             </p>
           )}
           {(loadError || collecting || waitForOwner) && (
@@ -413,17 +468,58 @@ export default function CustomerVisit({
       }
       onBack={() => onBack(draft)}
       onVisit={snapshot ? () => setEditing(true) : undefined}
+      primaryLabel={
+        !loadError && waitForOwner
+          ? sentRequest
+            ? "전달한 희망 시간 보기"
+            : "희망 방문시간 전달하기"
+          : !loadError && collecting
+            ? "상담 이어서 하기"
+            : undefined
+      }
       onBooking={
-        !loadError &&
-        bookingEnabled &&
-        snapshot &&
-        (snapshot.reservationId || canSelectTime)
-          ? () =>
-              snapshot.reservationId
-                ? setManageId(snapshot.reservationId)
-                : setShowBooking(true)
-          : undefined
+        !loadError && waitForOwner
+          ? openRequest
+          : !loadError &&
+              bookingEnabled &&
+              snapshot &&
+              (snapshot.reservationId || canSelectTime)
+            ? () =>
+                snapshot.reservationId
+                  ? setManageId(snapshot.reservationId)
+                  : setShowBooking(true)
+            : undefined
       }
     />
   );
+}
+
+// 이 기기에서 전달한 희망 시간을 기억합니다. 저장이 막힌 브라우저에서는 기억하지 않습니다.
+type SentRequest = { date: string; period: string };
+const sentRequestKey = (inquiryId: number) => `ilro:visit-request:${inquiryId}`;
+
+function readSentRequest(inquiryId: number): SentRequest | null {
+  try {
+    const raw = sessionStorage.getItem(sentRequestKey(inquiryId));
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    return value &&
+      typeof value === "object" &&
+      "date" in value &&
+      "period" in value &&
+      typeof value.date === "string" &&
+      typeof value.period === "string"
+      ? { date: value.date, period: value.period }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSentRequest(inquiryId: number, value: SentRequest) {
+  try {
+    sessionStorage.setItem(sentRequestKey(inquiryId), JSON.stringify(value));
+  } catch {
+    /* 저장하지 못해도 전달은 끝났으므로 화면만 유지합니다. */
+  }
 }

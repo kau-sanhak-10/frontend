@@ -15,6 +15,9 @@ import {
   displayValue,
   initialDraft,
   needsOwnerCheck,
+  filterByTab,
+  countByTab,
+  splitSafety,
 } from "../src/lib/owner-inquiries/rules.ts";
 
 const listItem = (over = {}) => ({
@@ -187,6 +190,46 @@ test("목록은 이름을 가리고, 확인 필요는 서버 이유가 있을 �
   assert.equal(needsOwnerCheck(safety), true);
   assert.equal(safety.title, "수리 문의");
   assert.match(safety.note, /안전/);
+});
+
+test("안전 문의는 건별 집계하고 직접 인수한 건만 처리 중으로 옮긴다", () => {
+  const safety = {
+    status: "OWNER_CHECK",
+    ownerCheckReason: "SAFETY",
+    safetyFlag: true,
+  };
+  const list = [
+    { ...safety, inquiryId: 8 },
+    { ...safety, inquiryId: 7, ownerCheckReason: null },
+    { ...safety, inquiryId: 6, handlerMode: "OWNER" },
+    { ...safety, inquiryId: 5, status: "CLOSED" },
+    { ...safety, inquiryId: 4, status: "BOOKED" },
+    {
+      inquiryId: 3,
+      status: "OWNER_CHECK",
+      ownerCheckReason: "CUSTOMER_REQUEST",
+    },
+  ].map((item) => mapListItem(listItem(item)));
+  assert.deepEqual(countByTab(list), {
+    ALL: 6,
+    OWNER_CHECK: 3,
+    IN_PROGRESS: 1,
+  });
+  const { safety: waiting, regular } = splitSafety(
+    filterByTab(list, "OWNER_CHECK"),
+  );
+  assert.deepEqual(
+    waiting.map((i) => i.id),
+    ["8", "7"],
+  );
+  assert.deepEqual(
+    regular.map((i) => i.id),
+    ["3"],
+  );
+  assert.deepEqual(
+    splitSafety(filterByTab(list, "IN_PROGRESS")).safety.map((i) => i.id),
+    ["6"],
+  );
 });
 
 test("카드 설명은 확인 단계면 사장님이 할 일을, 아니면 보낸 사람과 미리보기를 보여 준다", () => {
@@ -402,9 +445,62 @@ test("미확인 이유는 서버 코드 대신 한글 문장으로 보여 준다
   assert.equal(reasonOf("SOMETHING_NEW"), "아직 확인하지 못했어요.");
 });
 
+test("공식 설명은 오류코드의 사진과 별개이며 매칭 실패나 잘못된 출처는 미확인이다", () => {
+  const manual = {
+    productName: "거꾸로 ECO 콘덴싱 L20 가스보일러",
+    documentName: "사용·설치 설명서",
+    documentVersion: "S 260911",
+    page: 28,
+    sourceUrl: "https://krb.co.kr/download",
+  };
+  const matched = {
+    status: "MATCHED",
+    title: "과열센서 이상",
+    description: null,
+    manual,
+  };
+  const fields = [
+    field({ fieldKey: "manufacturer", value: "귀뚜라미", status: "CONFIRMED" }),
+    field({ fieldKey: "model", value: "L20-22HFN", status: "CONFIRMED" }),
+    field({
+      fieldKey: "error_code",
+      value: "396",
+      status: "CONFIRMED",
+      source: "PHOTO",
+      photoId: 7,
+    }),
+  ];
+  const mapped = (officialErrorCode) =>
+    mapDetail({ ...detail, fields, officialErrorCode }, messages);
+  const [maker, model, code] = mapped(matched).summary;
+  assert.equal(maker.officialErrorCode, undefined);
+  assert.equal(model.officialErrorCode, undefined);
+  assert.equal(code.value, "396");
+  assert.deepEqual(code.evidence, { type: "PHOTO", photoId: "7" });
+  assert.deepEqual(code.officialErrorCode, matched);
+
+  for (const info of [
+    null,
+    { status: "UNCONFIRMED", reason: "LOOKUP_FAILED" },
+    { ...matched, manual: null },
+    {
+      ...matched,
+      manual: { ...manual, sourceUrl: "https:krb.co.kr/download" },
+    },
+    { ...matched, manual: { ...manual, sourceUrl: "javascript:alert(1)" } },
+  ]) {
+    const inquiry = mapped(info);
+    assert.equal(inquiry.summary[2].officialErrorCode.status, "UNCONFIRMED");
+    assert.equal(inquiry.status, "RESERVED");
+  }
+});
+
 test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮긴다", () => {
   const d = mapDetail(detail, messages);
   assert.equal(d.version, 3);
+  assert.equal(d.workCategory, "REPAIR");
+  assert.equal(d.maskedPhone, "010-••••-5678");
+  assert.ok(!JSON.stringify(d).includes(detail.visitInfo.phone));
   assert.equal(d.status, "RESERVED");
   const byKey = Object.fromEntries(d.summary.map((f) => [f.key, f]));
 
@@ -429,7 +525,7 @@ test("상세 항목의 출처·미확인 이유·근거·이력을 그대로 옮
   assert.equal(byKey.symptom.history[0].value, "온수가 안 나와요");
 
   // 참고 항목 미확인은 표시만 (확인 필요로 보내지 않음)
-  assert.deepEqual(d.unconfirmedLabels, ["본체 모델명", "보일러 종류"]);
+  assert.deepEqual(d.unconfirmedLabels, ["본체 모델명"]);
   assert.equal(needsOwnerCheck(d), false);
 
   assert.equal(d.reservation.address, "화정동 ○○아파트");
@@ -735,5 +831,18 @@ test("상세 사진은 같은 ID의 주소만 붙이고, 한 장이 실패해도
   assert.equal(res.data.photos[1].url, "");
   assert.ok(
     calls.some((c) => c.path === "/api/v1/owner/inquiries/12/photos/8/url"),
+  );
+});
+
+test("접수 정보 수정의 본체·조절기 모델명은 서버 model·controller_model로 나뉘어 저장된다", async () => {
+  const { SERVER_FIELD_KEY } =
+    await import("../src/lib/owner-inquiries/live-mapper.ts");
+  const { EDITABLE_FIELDS } =
+    await import("../src/lib/owner-inquiries/rules.ts");
+  assert.equal(SERVER_FIELD_KEY.model, "model");
+  assert.equal(SERVER_FIELD_KEY.controllerModel, "controller_model");
+  assert.deepEqual(
+    EDITABLE_FIELDS.map((f) => f.label),
+    ["제조사", "본체 모델명", "조절기 모델명", "오류코드", "증상"],
   );
 });

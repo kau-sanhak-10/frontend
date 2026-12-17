@@ -321,6 +321,7 @@ test("수정 화면은 실제로 바뀐 항목만 저장하고 값을 지우면 
   const draft = initialDraft(res.data.summary);
   // 미확인 모델명은 빈칸으로 시작한다.
   assert.equal(draft.model, "");
+  assert.equal(draft.controllerModel, "");
   assert.equal(draft.manufacturer, "경동나비엔");
 
   // 아무것도 안 바꾸면 보낼 것이 없다. 미확인을 비워 둬도 오류가 아니다.
@@ -330,9 +331,10 @@ test("수정 화면은 실제로 바뀐 항목만 저장하고 값을 지우면 
   });
 
   // 바꾼 항목만 보낸다. 앞뒤 공백은 지운다.
-  const edited = { ...draft, model: " NCB353 " };
+  const edited = { ...draft, model: " NCB353 ", controllerModel: " NR-40S " };
   assert.deepEqual(collectChanges(res.data.summary, edited).changes, [
     { key: "model", value: "NCB353" },
+    { key: "controllerModel", value: "NR-40S" },
   ]);
 
   // 값이 있던 항목을 지우면 저장하지 않고 이유를 알려 준다.
@@ -376,16 +378,41 @@ test("접수 상세는 단순 미확인 항목만 '아직 못 받은 정보'로 
     rows.map((r) => r.key),
     ["manufacturer", "errorCode"],
   );
-  assert.deepEqual(missing.labels, [
-    "본체 모델명",
-    "보일러 종류",
-    "조절기 모델명",
-  ]);
+  // 보일러 종류는 가스보일러만 받으므로 비어 있어도 '못 받은 정보'로 알리지 않는다
+  assert.deepEqual(missing.labels, ["본체 모델명", "조절기 모델명"]);
   assert.deepEqual(missing.reasons, [
     {
       reason: "아직 고객이 알려 주지 않았어요.",
-      labels: ["본체 모델명", "보일러 종류"],
+      labels: ["본체 모델명"],
     },
     { reason: "사진에서 읽지 못했어요.", labels: ["조절기 모델명"] },
   ]);
+});
+
+test("보일러 종류는 값이 있으면 그대로 보이고, 비어 있을 때만 '못 받은 정보'에서 빠진다", () => {
+  const f = (key, label, extra = {}) => ({
+    key,
+    label,
+    value: null,
+    source: "AI",
+    state: "UNCONFIRMED",
+    required: false,
+    reason: "아직 고객이 알려 주지 않았어요.",
+    ...extra,
+  });
+  const filled = groupMissing([
+    f("boilerType", "보일러 종류", {
+      value: "가스보일러",
+      state: "CONFIRMED",
+      reason: undefined,
+    }),
+  ]);
+  assert.deepEqual(
+    filled.rows.map((r) => r.key),
+    ["boilerType"],
+  );
+  const empty = groupMissing([f("boilerType", "보일러 종류")]);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.missing.labels, []);
+  assert.deepEqual(empty.missing.reasons, []);
 });

@@ -2,7 +2,11 @@
 // 화면 코드는 목업과 같은 타입만 보면 되도록, 서버 이름·구조 차이는 이 파일에서만 다룹니다.
 // 서버 형식 출처: backend OwnerInquiryListResponse · OwnerInquiryDetailResponse ·
 // MessagesResponse · OwnerHomeResponse · IntakeLinkResponse (develop, 11/9 기준)
+import { maskPhone } from "../owner-auth/phone.ts";
+import { QUIET_WHEN_MISSING } from "./rules.ts";
 import type {
+  AiManualGuide,
+  BookingPrefill,
   EditableFieldKey,
   FieldHistoryItem,
   HandoffRequestInfo,
@@ -12,6 +16,7 @@ import type {
   InquiryStatus,
   InquirySummary,
   IntakeLink,
+  OfficialErrorCode,
   OwnerCheckReason,
   SummaryField,
   SummarySource,
@@ -93,15 +98,23 @@ export type ServerDetail = {
   version: number;
   visitInfo: {
     name: string | null;
+    /** 예약 폼을 채울 때만 씁니다. 화면에는 보여 주지 않습니다. */
+    phone?: string | null;
     address: string | null;
     addressDetail?: string | null;
+    accessNote?: string | null;
+    lat?: number | null;
+    lng?: number | null;
     workCategory: ServerWorkCategory | null;
   } | null;
   fields: ServerFieldDetail[];
+  officialErrorCode?: OfficialErrorCode | null;
   aiSummary: {
     summary: string | null;
     decidedAt: string | null;
     conflicts?: unknown;
+    /** AI 해석. ERROR_CODE_TABLE은 AI 매뉴얼 표에서 찾은 오류코드 안내입니다. */
+    interpretations?: unknown;
     nextAction?: string | null;
     nextActionReason?: string | null;
   } | null;
@@ -188,6 +201,7 @@ const FIELD_KEY: Record<string, { key: SummaryField["key"]; label: string }> = {
 export const SERVER_FIELD_KEY: Record<EditableFieldKey, string> = {
   manufacturer: "manufacturer",
   model: "model",
+  controllerModel: "controller_model",
   errorCode: "error_code",
   symptom: "symptom",
 };
@@ -282,6 +296,8 @@ export function mapListItem(item: ServerListItem): InquirySummary {
     title: titleOf(item.symptom, item.workCategory),
     receivedAt: time(item.createdAt),
     status,
+    handler: item.handlerMode,
+    safetyFlag: item.safetyFlag,
     ownerCheckReason: item.ownerCheckReason ?? undefined,
     note: listNote(item),
     // 목록 응답에는 항목별 확인 여부가 없습니다. 상세에서 보여 줍니다.
@@ -337,6 +353,33 @@ export function mergeTodayVisits(
 
 function sourceOf(source: ServerFieldSource | null): SummarySource {
   return source ?? "NONE";
+}
+
+function mapOfficialErrorCode(
+  info: ServerDetail["officialErrorCode"],
+): OfficialErrorCode {
+  const unknown = { status: "UNCONFIRMED" } as const;
+  if (info?.status !== "MATCHED" || !info.manual) return unknown;
+  const { productName, documentName, documentVersion, page, sourceUrl } =
+    info.manual;
+  if (
+    ![info.title, productName, documentName, documentVersion].every(
+      (s) => typeof s === "string" && s.trim(),
+    ) ||
+    (info.description != null && typeof info.description !== "string") ||
+    !Number.isInteger(page) ||
+    page < 1 ||
+    typeof sourceUrl !== "string" ||
+    !/^https:\/\//i.test(sourceUrl)
+  )
+    return unknown;
+  try {
+    const url = new URL(sourceUrl);
+    if (url.username || url.password) return unknown;
+    return { ...info, manual: { ...info.manual, sourceUrl: url.href } };
+  } catch {
+    return unknown;
+  }
 }
 
 function mapField(
@@ -457,6 +500,98 @@ function activeHandoffOf(
   };
 }
 
+/** 표 코드와 고객 표기를 같은 키로: E003·03·E0 03 → "3" (AI manual_guide.normalize_code와 같은 규칙) */
+export function errorCodeKey(code: string): string {
+  const key = code
+    .normalize("NFKC")
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, "")
+    .replace(/^(?:ER|E)(?=\d+$)/, "");
+  return /^\d+$/.test(key) ? key.replace(/^0+/, "") || "0" : key;
+}
+
+const modelKey = (model: string) =>
+  model
+    .normalize("NFKC")
+    .toUpperCase()
+    .replace(/[\s()/._·-]/g, "");
+
+/**
+ * AI가 보낸 오류코드 안내 중 지금 오류코드(와 본체 모델)에 맞는 것 하나를 고릅니다.
+ * - 사장님이 오류코드나 본체 모델을 고쳐 덕구가 찾은 때와 달라졌으면 보여 주지 않습니다.
+ */
+export function pickAiManualGuide(
+  interpretations: unknown,
+  errorCode: string,
+  model?: string | null,
+): AiManualGuide | undefined {
+  if (!Array.isArray(interpretations)) return undefined;
+  const code = errorCodeKey(errorCode);
+  for (const item of [...interpretations].reverse()) {
+    if (!item || typeof item !== "object") continue;
+    const { kind, text, reference } = item as {
+      kind?: unknown;
+      text?: unknown;
+      reference?: { model?: unknown; sources?: unknown } | null;
+    };
+    if (kind !== "ERROR_CODE_TABLE" || typeof text !== "string") continue;
+    const shown = /설명서를 보면 (.+?) 표시는/.exec(text)?.[1];
+    if (!shown || errorCodeKey(shown) !== code) continue;
+    const guideModel =
+      typeof reference?.model === "string" ? reference.model : "";
+    if (
+      model &&
+      guideModel &&
+      !modelKey(model).startsWith(modelKey(guideModel))
+    )
+      continue;
+    return {
+      text: text.trim(),
+      model: guideModel,
+      sources: typeof reference?.sources === "string" ? reference.sources : "",
+    };
+  }
+  return undefined;
+}
+
+/**
+ * 덕구가 고객에게 보낸 메시지에서 오류코드 안내를 찾습니다. (pickAiManualGuide의 보조)
+ * 서버는 '가장 최근' 분석 결과의 해석만 내려 주는데, AI는 안내를 처음 보낸 차례에만 해석을 붙입니다.
+ * 그 뒤 고객이 더 말하면 해석이 비므로, 대화에 남은 안내 문장으로 대신 보여 줍니다.
+ * 메시지에는 근거 매뉴얼 쪽이 없어서 sources는 비워 둡니다.
+ */
+export function pickAiManualGuideFromMessages(
+  messages: ServerMessage[],
+  errorCode: string,
+): AiManualGuide | undefined {
+  const code = errorCodeKey(errorCode);
+  for (const message of [...messages].reverse()) {
+    if (message.sender !== "AI" || !message.content) continue;
+    const start = message.content.indexOf("설명서를 보면 ");
+    if (start < 0) continue;
+    const block = message.content.slice(start).split("\n\n")[0].trim();
+    const shown = /^설명서를 보면 (.+?) 표시는/.exec(block)?.[1];
+    if (!shown || errorCodeKey(shown) !== code) continue;
+    return { text: block, model: "", sources: "" };
+  }
+  return undefined;
+}
+
+/**
+ * 고객에게 보낸 안내 문장을 사장님 화면용 줄로 바꿉니다.
+ * - "사장님께 문의하세요"로 끝나는 줄은 사장님에게는 필요 없어 뺍니다.
+ * - "먼저 이렇게 해 보세요."는 고객에게 안내한 조치라는 걸 알 수 있게 바꿉니다.
+ */
+export function ownerGuideLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !/사장님께 문의하세요\.?$/.test(line))
+    .map((line) =>
+      line === "먼저 이렇게 해 보세요." ? "고객에게 안내한 조치" : line,
+    );
+}
+
 /** 상세 + 대화 → 접수 상세 */
 export function mapDetail(
   detail: ServerDetail,
@@ -467,6 +602,22 @@ export function mapDetail(
     .map((f) => {
       const mapped = mapField(f, messages);
       if (mapped) mapped.conflict = mapConflict(f, detail, messages);
+      if (mapped?.key === "errorCode" && mapped.value) {
+        mapped.officialErrorCode = mapOfficialErrorCode(
+          mapped.state === "CONFIRMED" ? detail.officialErrorCode : null,
+        );
+        if (mapped.officialErrorCode?.status !== "MATCHED") {
+          const model = detail.fields.find(
+            (m) => m.fieldKey === "model" && m.status === "CONFIRMED",
+          )?.value;
+          mapped.aiManualGuide =
+            pickAiManualGuide(
+              detail.aiSummary?.interpretations,
+              mapped.value,
+              model,
+            ) ?? pickAiManualGuideFromMessages(messages, mapped.value);
+        }
+      }
       return mapped;
     })
     .filter((f): f is SummaryField => f !== null);
@@ -486,6 +637,10 @@ export function mapDetail(
     alt: `고객 사진 ${i + 1}`,
   }));
   const address = detail.visitInfo?.address ?? null;
+  const { phone, workCategory, requestedTime } = mapBookingPrefill(
+    detail,
+    messages,
+  );
 
   return {
     id: String(detail.inquiryId),
@@ -501,7 +656,12 @@ export function mapDetail(
         ? (detail.aiSummary.nextActionReason ?? "")
         : ""),
     unconfirmedLabels: summary
-      .filter((f) => !f.required && f.state === "UNCONFIRMED")
+      .filter(
+        (f) =>
+          !f.required &&
+          f.state === "UNCONFIRMED" &&
+          !QUIET_WHEN_MISSING.includes(f.key),
+      )
       .map((f) => f.label),
     thumbnailPhotoId: photos[0]?.id,
     reservation: detail.reservation
@@ -513,6 +673,17 @@ export function mapDetail(
           address: address ?? "주소 미확인",
         }
       : undefined,
+    maskedPhone:
+      phone && /^01\d{8,9}$/.test(phone) ? maskPhone(phone) : undefined,
+    workCategory,
+    hasVisitInfo: !!(
+      detail.visitInfo?.name &&
+      detail.visitInfo.phone &&
+      address &&
+      Number.isFinite(detail.visitInfo.lat) &&
+      Number.isFinite(detail.visitInfo.lng)
+    ),
+    requestedTime,
     customerDescription: firstCustomer?.content ?? "",
     visitAddress: address
       ? [address, detail.visitInfo?.addressDetail].filter(Boolean).join(" ")
@@ -527,6 +698,72 @@ export function mapDetail(
     closed: detail.status === "CLOSED",
     safetyFlag: detail.safetyFlag,
     activeHandoff: activeHandoffOf(detail.handoffRequests),
+  };
+}
+
+/** 고객이 남긴 희망 방문시간 메시지의 머리말 (고객 화면 visit.tsx와 같아야 합니다) */
+export const VISIT_REQUEST_PREFIX = "방문시간 상담 요청:";
+
+const requestDay = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+  weekday: "short",
+});
+
+/** "2026-12-18 · 오후" → "12월 18일 (금) 오후". 모양이 다르면 받은 글자를 그대로 둡니다. */
+export function formatVisitRequest(text: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:\s*·\s*(.+))?$/.exec(text.trim());
+  const time = match ? Date.parse(`${match[1]}T12:00:00+09:00`) : NaN;
+  if (!match || !Number.isFinite(time)) return text.trim();
+  const parts = requestDay.formatToParts(time);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  const day = `${part("month")} ${part("day")}일 (${part("weekday")})`;
+  return match[2] ? `${day} ${match[2].trim()}` : day;
+}
+
+/**
+ * 문의 → 수동 예약 폼 미리 채우기 (프론트 3)
+ * 희망 시간은 날짜칸에 넣지 않고 글자로만 보여 줍니다. 최종 시간은 사장님이 고릅니다.
+ */
+export function mapBookingPrefill(
+  detail: ServerDetail,
+  messages: ServerMessage[],
+): BookingPrefill {
+  const info = detail.visitInfo;
+  const text = (value: string | null | undefined) =>
+    value?.trim() ? value.trim() : undefined;
+  const coordinate = (value: number | null | undefined) =>
+    typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  const request = [...messages]
+    .reverse()
+    .find(
+      (m) =>
+        m.sender === "CUSTOMER" &&
+        m.content?.trim().startsWith(VISIT_REQUEST_PREFIX),
+    );
+  const lat = coordinate(info?.lat);
+  const lng = coordinate(info?.lng);
+  const address = text(info?.address);
+  return {
+    inquiryId: detail.inquiryId,
+    closed: detail.status === "CLOSED" || detail.status === "UNSERVICEABLE",
+    hasReservation:
+      !!detail.reservation && detail.reservation.status !== "CANCELED",
+    name: text(info?.name),
+    phone: text(info?.phone)?.replace(/[ -]/g, ""),
+    address,
+    addressDetail: text(info?.addressDetail),
+    location:
+      address && lat !== undefined && lng !== undefined
+        ? { address, lat, lng }
+        : undefined,
+    workCategory: info?.workCategory ?? undefined,
+    requestedTime: request?.content
+      ? formatVisitRequest(
+          request.content.trim().slice(VISIT_REQUEST_PREFIX.length),
+        )
+      : undefined,
   };
 }
 

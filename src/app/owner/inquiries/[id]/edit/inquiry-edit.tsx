@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OwnerGate } from "../../../_components/owner-gate";
 import auth from "../../../_components/owner-auth.module.css";
+import { Chevron } from "../../../_components/inquiry-icon";
 import styles from "../../../_components/owner-inquiries.module.css";
 import { DetailError, DetailSkeleton } from "../detail-states";
 import { useInquiryDetail } from "../use-inquiry-detail";
@@ -61,7 +62,7 @@ function EditBody({
           className={auth.backLink}
           aria-label="접수 상세로 돌아가기"
         >
-          ‹
+          <Chevron back />
         </Link>
         <h1 className={auth.headerTitle}>접수 정보 수정</h1>
       </header>
@@ -197,7 +198,7 @@ function EditForm({
         </p>
       ) : null}
 
-      {EDITABLE_FIELDS.map(({ key, label, placeholder }) => {
+      {EDITABLE_FIELDS.map(({ key, label, placeholder, where }) => {
         const id = `edit-${key}`;
         const error = errors[key];
         return (
@@ -205,6 +206,11 @@ function EditForm({
             <label htmlFor={id} className={auth.label}>
               {label}
             </label>
+            {where ? (
+              <p id={`${id}-where`} className={auth.hint}>
+                {where}
+              </p>
+            ) : null}
             <input
               id={id}
               className={auth.input}
@@ -212,7 +218,7 @@ function EditForm({
               placeholder={placeholder}
               maxLength={MAX_FIELD_LENGTH + 20}
               aria-invalid={error ? "true" : undefined}
-              aria-describedby={`${id}-now${error ? ` ${id}-error` : ""}`}
+              aria-describedby={`${where ? `${id}-where ` : ""}${id}-now${error ? ` ${id}-error` : ""}`}
               disabled={saving}
               onChange={(e) =>
                 setDraft((d) => ({ ...d, [key]: e.target.value }))

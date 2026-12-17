@@ -17,23 +17,43 @@ export type InquiryTab = "ALL" | "OWNER_CHECK" | "IN_PROGRESS";
 export type InquiryGroup =
   "OWNER_CHECK" | "AI_INTAKE" | "OWNER_HANDLING" | "RESERVED" | "COMPLETED";
 
-/**
- * 사장님 확인이 필요한 문의인지 판단합니다.
- * 서버가 OWNER_CHECK와 사유를 함께 줄 때만 확인 필요로 봅니다.
- * 참고정보 미확인(unconfirmedLabels)은 판단에 쓰지 않습니다. (10/26 기준)
- */
-export function needsOwnerCheck(inquiry: InquirySummary): boolean {
-  return (
-    inquiry.status === "OWNER_CHECK" && inquiry.ownerCheckReason !== undefined
-  );
+export function isSafety(inquiry: InquirySummary): boolean {
+  return inquiry.safetyFlag === true || inquiry.ownerCheckReason === "SAFETY";
 }
 
-/** 문의가 어느 묶음에 들어가는지 */
+/** 서버의 진행 단계는 인수 후에도 그대로일 수 있어 안전 문의는 응대 주체까지 확인합니다. */
 export function groupOf(inquiry: InquirySummary): InquiryGroup {
-  if (needsOwnerCheck(inquiry)) return "OWNER_CHECK";
-  // 사유 없이 OWNER_CHECK가 오면 잘못된 값이므로 덕구 접수로 둡니다.
-  if (inquiry.status === "OWNER_CHECK") return "AI_INTAKE";
-  return inquiry.status;
+  if (inquiry.status !== "OWNER_CHECK") return inquiry.status;
+  if (isSafety(inquiry)) {
+    return inquiry.handler === "OWNER" ? "OWNER_HANDLING" : "OWNER_CHECK";
+  }
+  return inquiry.ownerCheckReason ? "OWNER_CHECK" : "AI_INTAKE";
+}
+
+export function needsOwnerCheck(inquiry: InquirySummary): boolean {
+  return groupOf(inquiry) === "OWNER_CHECK";
+}
+
+/** 탭 건수를 센 뒤에만 사용합니다. 각 목록의 최신순은 그대로 유지합니다. */
+export function splitSafety(items: InquirySummary[]) {
+  const safety: InquirySummary[] = [];
+  const regular: InquirySummary[] = [];
+  for (const item of items) (isSafety(item) ? safety : regular).push(item);
+  return { safety, regular };
+}
+
+/**
+ * 접수 상세에서 '이 문의로 예약 잡기'를 보여 줄지 (프론트 3)
+ * 사장님이 맡은 문의(확인 필요·직접 응대)이고, 종료되지 않았고, 살아 있는 예약이 없을 때만입니다.
+ * 덕구가 상담 중인 문의는 덕구가 예약을 잡으므로 보여 주지 않습니다.
+ */
+export function canBookFromInquiry(inquiry: InquiryDetail): boolean {
+  return (
+    inquiry.businessId === "live" &&
+    !inquiry.closed &&
+    (inquiry.status === "OWNER_CHECK" || inquiry.status === "OWNER_HANDLING") &&
+    (!inquiry.reservation || inquiry.reservation.status === "CANCELED")
+  );
 }
 
 const IN_PROGRESS: InquiryGroup[] = ["AI_INTAKE", "OWNER_HANDLING"];
@@ -137,6 +157,13 @@ export function splitSummary(fields: SummaryField[]): {
 }
 
 /**
+ * 사장님에게 '미확인'으로 알리지 않는 항목.
+ * 보일러 종류는 가정용 가스보일러만 받기 때문에 따로 확인할 필요가 없습니다.
+ * 값이 있거나 사진에서 읽은 값은 그대로 보여 주고, 비어 있을 때만 숨깁니다.
+ */
+export const QUIET_WHEN_MISSING: SummaryField["key"][] = ["boilerType"];
+
+/**
  * 접수 상세 카드에서 '아직 못 받은 정보'를 한 줄로 묶습니다.
  * - 근거·충돌·이전 값이 없는 단순 미확인만 묶고, 나머지는 원래 줄로 보여 줍니다.
  * - 같은 이유끼리 모아서 이유 문장이 반복되지 않게 합니다.
@@ -152,10 +179,13 @@ export function groupMissing(fields: SummaryField[]): {
     (f.state === "UNCONFIRMED" || f.value === null) &&
     f.state !== "INTERPRETATION" &&
     !f.evidence &&
+    !f.officialErrorCode &&
     !f.conflict?.length &&
     !f.history?.length;
 
-  const missingFields = fields.filter(isSimpleMissing);
+  const missingFields = fields.filter(
+    (f) => isSimpleMissing(f) && !QUIET_WHEN_MISSING.includes(f.key),
+  );
   const reasons: { reason: string; labels: string[] }[] = [];
   for (const f of missingFields) {
     if (!f.reason) continue;
@@ -174,9 +204,22 @@ export const EDITABLE_FIELDS: {
   key: EditableFieldKey;
   label: string;
   placeholder: string;
+  /** 어디서 보는지 알려 주는 짧은 안내 (두 모델명을 헷갈리지 않게) */
+  where?: string;
 }[] = [
   { key: "manufacturer", label: "제조사", placeholder: "예: 경동나비엔" },
-  { key: "model", label: "모델명", placeholder: "예: NCB353" },
+  {
+    key: "model",
+    label: "본체 모델명",
+    placeholder: "예: NCB353",
+    where: "보일러 본체 옆이나 아래 명판에 적혀 있어요.",
+  },
+  {
+    key: "controllerModel",
+    label: "조절기 모델명",
+    placeholder: "예: NR-40S",
+    where: "실내 온도조절기 아래쪽에 적혀 있어요.",
+  },
   { key: "errorCode", label: "오류코드", placeholder: "예: 03" },
   { key: "symptom", label: "증상", placeholder: "예: 온수가 나오지 않아요" },
 ];
@@ -192,6 +235,7 @@ export function initialDraft(summary: SummaryField[]): EditDraft {
   return {
     manufacturer: valueOf("manufacturer"),
     model: valueOf("model"),
+    controllerModel: valueOf("controllerModel"),
     errorCode: valueOf("errorCode"),
     symptom: valueOf("symptom"),
   };

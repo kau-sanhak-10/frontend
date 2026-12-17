@@ -1,47 +1,69 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { scheduleReturnHref } from "@/lib/owner-schedule-api";
 import { useCallback, useState } from "react";
 import { OwnerGate } from "../../_components/owner-gate";
 import { StatusPanel } from "../../_components/status-panel";
 import { useLoad } from "../../_components/use-load";
 import auth from "../../_components/owner-auth.module.css";
+import { Chevron } from "../../_components/inquiry-icon";
 import styles from "../../_components/owner-inquiries.module.css";
 import work from "../../_components/owner-work.module.css";
 import { DetailSkeleton } from "../../inquiries/[id]/detail-states";
 import { VisitCompletion } from "./visit-completion";
+import { VisitFees } from "./visit-fees";
 import { VisitNote } from "./visit-note";
 import { formatVisitRange } from "@/lib/owner-inquiries/format";
-import {
-  displayValue,
-  splitSummary,
-  SOURCE_LABEL,
-} from "@/lib/owner-inquiries/rules";
+import { displayValue } from "@/lib/owner-inquiries/rules";
 import {
   loadInquiryDetail,
   type InquirySource,
 } from "@/lib/owner-inquiries/source";
-import { VISIT_STATUS_LABEL } from "@/lib/owner-work/rules";
+import {
+  VISIT_STATUS_LABEL,
+  notificationListHref,
+} from "@/lib/owner-work/rules";
 import { loadVisit } from "@/lib/owner-work/source";
 import type { Visit } from "@/lib/owner-work/types";
 
 /** 방문 작업 상세 (B-23·B-24·B-25) */
 export function VisitDetailView({ visitId }: { visitId: string }) {
+  const params = useSearchParams();
+  const from = params.get("from");
+  const schedule = scheduleReturnHref(params);
+  const back =
+    schedule ??
+    (from === "notifications"
+      ? notificationListHref(params)
+      : from === "home"
+        ? "/owner"
+        : "/owner/visits");
+  const label = schedule
+    ? "일정으로 돌아가기"
+    : from === "notifications"
+      ? "알림으로 돌아가기"
+      : from === "home"
+        ? "홈으로 돌아가기"
+        : "방문 일정으로 돌아가기";
   return (
     <OwnerGate screenName="방문 작업">
       {({ source }) => (
         <main className={auth.page}>
           <header className={styles.detailHeader}>
-            <Link
-              href="/owner/visits"
-              className={auth.backLink}
-              aria-label="방문 일정으로 돌아가기"
-            >
-              ‹
+            <Link href={back} className={auth.backLink} aria-label={label}>
+              <Chevron back />
             </Link>
             <h1 className={auth.headerTitle}>방문 작업</h1>
           </header>
-          <VisitBody source={source} visitId={visitId} />
+          <VisitBody
+            key={visitId}
+            source={source}
+            visitId={visitId}
+            back={back}
+            label={label}
+          />
         </main>
       )}
     </OwnerGate>
@@ -49,9 +71,13 @@ export function VisitDetailView({ visitId }: { visitId: string }) {
 }
 
 function VisitBody({
+  back,
+  label,
   source,
   visitId,
 }: {
+  back: string;
+  label: string;
   source: InquirySource;
   visitId: string;
 }) {
@@ -71,10 +97,10 @@ function VisitBody({
         body="취소됐거나 볼 수 있는 권한이 없는 예약이에요."
       >
         <Link
-          href="/owner/visits"
+          href={back}
           className={`${auth.button} ${auth.secondary} ${auth.full}`}
         >
-          방문 일정으로 돌아가기
+          {label}
         </Link>
       </StatusPanel>
     ) : (
@@ -97,63 +123,48 @@ function VisitBody({
   const visit = updated?.id === result.data.id ? updated : result.data;
 
   return (
-    <div className={styles.groups}>
-      <section className={auth.section} aria-labelledby="visit-info">
-        <div className={styles.cardTop}>
-          <h2 id="visit-info" className={styles.detailTitle}>
-            {visit.customerLabel} · {visit.workType}
+    <div className={work.visit}>
+      <section aria-labelledby="visit-info">
+        <div className={work.sectionHead}>
+          <h2 id="visit-info" className={auth.title}>
+            {formatVisitRange(visit.startAt, visit.endAt, loadedAt)}
           </h2>
           <span
-            className={`${styles.badge} ${visit.status === "CONFIRMED" ? styles.badgeSuccess : ""}`}
+            className={`${styles.badge} ${visit.status === "CONFIRMED" || visit.status === "COMPLETED" ? styles.badgeSuccess : ""}`}
           >
             {VISIT_STATUS_LABEL[visit.status]}
           </span>
         </div>
-        <dl className={styles.fieldList}>
-          <div className={styles.field}>
-            <dt className={styles.fieldLabel}>방문 시간</dt>
-            <dd className={styles.fieldValue}>
-              {formatVisitRange(visit.startAt, visit.endAt, loadedAt)}
-            </dd>
-          </div>
-          <div className={styles.field}>
-            <dt className={styles.fieldLabel}>주소</dt>
-            <dd className={styles.fieldValue}>
-              {visit.address}
-              {visit.addressDetail ? ` ${visit.addressDetail}` : ""}
-              <span className={work.blockNote}>
-                주소는 예약 변경에서 수정해 주세요.
-              </span>
-            </dd>
-          </div>
-          {visit.accessNote ? (
-            <div className={styles.field}>
-              <dt className={styles.fieldLabel}>출입 안내</dt>
-              <dd className={styles.fieldValue}>{visit.accessNote}</dd>
-            </div>
-          ) : null}
-          <div className={styles.field}>
-            <dt className={styles.fieldLabel}>연락처</dt>
-            <dd className={styles.fieldValue}>
-              {visit.contactPhone ? (
-                <a href={`tel:${visit.contactPhone.replaceAll("-", "")}`}>
-                  {visit.contactPhone}
-                </a>
-              ) : (
-                "아직 없음"
-              )}
-            </dd>
-          </div>
-        </dl>
+        <div className={work.customer}>
+          <strong>
+            {visit.customerLabel} · {visit.workType}
+          </strong>
+          {visit.contactPhone ? (
+            <a
+              href={`tel:${visit.contactPhone.replaceAll("-", "")}`}
+              aria-label={`고객에게 전화 ${visit.contactPhone}`}
+            >
+              전화 {visit.contactPhone}
+            </a>
+          ) : (
+            <span className={auth.hint}>연락처 없음</span>
+          )}
+        </div>
+        <p className={work.address}>
+          {visit.address}
+          {visit.addressDetail ? ` ${visit.addressDetail}` : ""}
+        </p>
+        {visit.accessNote && (
+          <p className={work.access}>
+            출입 안내 · <span>{visit.accessNote}</span>
+          </p>
+        )}
       </section>
 
-      {visit.inquiryId ? (
+      {visit.inquiryId && (
         <InquiryInfo source={source} inquiryId={visit.inquiryId} />
-      ) : (
-        <p className={auth.info}>
-          사장님이 직접 등록한 예약이라 연결된 고객 문의가 없어요.
-        </p>
       )}
+      {visit.status !== "CANCELED" && <VisitFees />}
 
       <VisitNote source={source} visitId={visit.id} />
 
@@ -162,10 +173,7 @@ function VisitBody({
   );
 }
 
-/**
- * 고객 문의의 증상·제품정보·사진 (B-23 ②)
- * 접수 상세와 같은 데이터를 불러와서, 문의에서 고친 최신 정보가 그대로 보입니다.
- */
+// 증상만 먼저 보여 주고 사진 원본과 제품 정보는 접수 상세로 연결합니다.
 function InquiryInfo({
   source,
   inquiryId,
@@ -203,60 +211,26 @@ function InquiryInfo({
   }
 
   const inquiry = result.data;
-  const { product } = splitSummary(inquiry.summary);
   const symptom = inquiry.summary.find((f) => f.key === "symptom");
 
   return (
-    <section className={styles.infoCard} aria-labelledby="visit-inquiry">
-      <div className={styles.cardTop}>
-        <h2 id="visit-inquiry" className={styles.infoCardTitle}>
-          고객 문의
-        </h2>
-        <Link
-          href={`/owner/inquiries/${encodeURIComponent(inquiry.id)}`}
-          className={styles.headerAction}
-        >
+    <section className={work.brief} aria-label="고객 문의">
+      <p>{symptom ? displayValue(symptom) : inquiry.customerDescription}</p>
+      <div className={work.sectionHead}>
+        <Link href={`/owner/inquiries/${encodeURIComponent(inquiry.id)}`}>
           접수 상세
+          {inquiry.photos.length > 0 &&
+            ` · 사진 ${inquiry.photos.length}장`}{" "}
+          <Chevron />
         </Link>
+        {!inquiry.closed && inquiry.reservation?.status === "CONFIRMED" && (
+          <Link
+            href={`/owner/inquiries/${encodeURIComponent(inquiry.id)}/chat`}
+          >
+            고객 채팅
+          </Link>
+        )}
       </div>
-      <dl className={styles.fieldList}>
-        <div className={styles.field}>
-          <dt className={styles.fieldLabel}>증상</dt>
-          <dd className={styles.fieldValue}>
-            {symptom ? displayValue(symptom) : inquiry.customerDescription}
-          </dd>
-        </div>
-        {product.map((f) => {
-          const unconfirmed = f.state === "UNCONFIRMED" || f.value === null;
-          return (
-            <div key={f.key} className={styles.field}>
-              <dt className={styles.fieldLabel}>
-                {f.label} · {SOURCE_LABEL[f.source]}
-              </dt>
-              <dd
-                className={`${styles.fieldValue} ${unconfirmed ? styles.unconfirmed : ""}`}
-              >
-                {displayValue(f)}
-                {f.state === "INTERPRETATION" ? (
-                  <span className={styles.interpretTag}>추정</span>
-                ) : null}
-              </dd>
-            </div>
-          );
-        })}
-        <div className={styles.field}>
-          <dt className={styles.fieldLabel}>사진</dt>
-          <dd className={styles.fieldValue}>
-            {inquiry.photos.length > 0 ? (
-              <Link href={`/owner/inquiries/${encodeURIComponent(inquiry.id)}`}>
-                {inquiry.photos.length}장 보기
-              </Link>
-            ) : (
-              "없음"
-            )}
-          </dd>
-        </div>
-      </dl>
     </section>
   );
 }

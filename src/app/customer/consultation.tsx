@@ -1,13 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import {
   createClientId,
   consultationError,
   fieldSources,
   fieldText,
+  ownerHandoffIndex,
   validatePhoto,
   type CustomerMessage,
   type IntakeField,
@@ -15,6 +16,7 @@ import {
   type SendCustomerInput,
 } from "@/lib/customer-consultation";
 import base from "./intake.module.css";
+import { ConsultationPersona } from "./consultation-persona";
 import styles from "./consultation.module.css";
 import { Progress } from "./intake";
 
@@ -64,6 +66,8 @@ type Props = {
   // 보낸 메시지에 덕구 답이 올 때까지 대화 맨 아래에 고민 중 표시
   thinking?: boolean;
   canContinue?: boolean;
+  hasReservation?: boolean;
+  proposalTime?: string;
   textOnly?: boolean;
   photosEnabled?: boolean;
   liveNotice?: string;
@@ -88,6 +92,8 @@ export default function CustomerConsultation({
   visitPromptId,
   thinking = false,
   canContinue = false,
+  hasReservation = false,
+  proposalTime,
   textOnly = false,
   photosEnabled = !textOnly,
   liveNotice,
@@ -169,7 +175,7 @@ export default function CustomerConsultation({
   }, [view]);
   useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
-  }, [view, messages.length, thinking]);
+  }, [view, messages.length, thinking, handler]);
 
   async function choosePhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -365,6 +371,7 @@ export default function CustomerConsultation({
         ? "사장님 확인 대기"
         : "덕구와 상담";
   const hasOwnerMessages = messages.some((message) => message.role === "OWNER");
+  const handoffAfter = ownerHandoffIndex(messages, handler);
   return (
     <main ref={shell} className={`${base.shell} ${styles.shell}`}>
       <header className={base.header}>
@@ -391,10 +398,10 @@ export default function CustomerConsultation({
             type="button"
             className={base.textButton}
             disabled={visitDisabled}
-            aria-haspopup="dialog"
-            onClick={showIntake}
+            aria-haspopup={hasReservation ? undefined : "dialog"}
+            onClick={hasReservation ? onContinue : showIntake}
           >
-            접수
+            {hasReservation ? "내 예약" : "접수"}
           </button>
         )}
         {view === "chat" && phoneActions}
@@ -517,33 +524,7 @@ export default function CustomerConsultation({
       {view === "chat" ? (
         <>
           {onSend && (
-            <div className={styles.persona} role="status">
-              <span className={styles.avatar}>
-                {handler === "OWNER" ? (
-                  <Image
-                    src="/owner/common/shop-active.svg"
-                    width={23}
-                    height={23}
-                    alt=""
-                  />
-                ) : (
-                  <Image
-                    src="/customer/deokgu.png"
-                    width={27}
-                    height={34}
-                    alt=""
-                  />
-                )}
-              </span>
-              <div>
-                <strong>
-                  {handler === "OWNER" ? "사장님과 직접 상담 중" : "덕구"}
-                </strong>
-                <p className={styles.caption}>
-                  {businessName}
-                  {handler === "AI" && " AI 접수 도우미"}
-                </p>
-              </div>
+            <ConsultationPersona handler={handler} businessName={businessName}>
               {canHandoff && (
                 <button
                   type="button"
@@ -555,14 +536,19 @@ export default function CustomerConsultation({
                   직접 문의
                 </button>
               )}
-            </div>
+            </ConsultationPersona>
+          )}
+          {proposalTime && hasReservation && (
+            <button
+              type="button"
+              className={base.callout}
+              disabled={visitDisabled}
+              onClick={onContinue}
+            >
+              사장님이 제안한 시간 · {proposalTime} 확인
+            </button>
           )}
           <div ref={feed} className={styles.feed}>
-            {liveNotice && (
-              <p role="status" className={styles.notice}>
-                {liveNotice}
-              </p>
-            )}
             <div
               role="log"
               aria-label="상담 대화"
@@ -585,58 +571,82 @@ export default function CustomerConsultation({
                   (id) => !previews.some((photo) => photo.id === id),
                 ).length;
                 return (
-                  <div
-                    key={message.id}
-                    className={
-                      message.role === "CUSTOMER"
-                        ? styles.customer
-                        : styles.assistant
-                    }
-                  >
-                    <span
-                      className={showSender ? styles.sender : styles.srOnly}
+                  <Fragment key={message.id}>
+                    <div
+                      className={
+                        message.role === "CUSTOMER"
+                          ? styles.customer
+                          : styles.assistant
+                      }
                     >
-                      {message.role === "CUSTOMER"
-                        ? "고객"
-                        : message.role === "OWNER"
-                          ? "사장님"
-                          : message.role === "SYSTEM"
-                            ? "안내"
-                            : "덕구"}
-                    </span>
-                    {message.content && (
-                      <p className={styles.bubble}>{message.content}</p>
-                    )}
-                    {unknownPhotos > 0 && (
-                      <div className={styles.sentPhoto}>
-                        <div className={styles.photoCaption}>
-                          <strong>사진 {unknownPhotos}장</strong>
-                          <span>전송 완료</span>
+                      <span
+                        className={showSender ? styles.sender : styles.srOnly}
+                      >
+                        {message.role === "CUSTOMER"
+                          ? "고객"
+                          : message.role === "OWNER"
+                            ? "사장님"
+                            : message.role === "SYSTEM"
+                              ? "안내"
+                              : "덕구"}
+                      </span>
+                      {message.content && (
+                        <p className={styles.bubble}>{message.content}</p>
+                      )}
+                      {unknownPhotos > 0 && (
+                        <div className={styles.sentPhoto}>
+                          <div className={styles.photoCaption}>
+                            <strong>사진 {unknownPhotos}장</strong>
+                            <span>전송 완료</span>
+                          </div>
                         </div>
+                      )}
+                      {previews.map((photo) => (
+                        <figure key={photo.id} className={styles.sentPhoto}>
+                          {/* eslint-disable-next-line @next/next/no-img-element -- 사용자 사진·짧은 유효기간 URL은 최적화 캐시에 저장하지 않는다. */}
+                          <img
+                            src={photo.url}
+                            alt={`보낸 사진: ${photo.name}`}
+                            width={86}
+                            height={72}
+                            referrerPolicy="no-referrer"
+                            onError={() => onPhotoUnavailable?.(photo.id)}
+                          />
+                          <figcaption className={styles.photoCaption}>
+                            <strong>사진 1장</strong>
+                            <span>전송 완료</span>
+                          </figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                    {index === handoffAfter && (
+                      <div role="note" className={styles.handoffDivider}>
+                        <span className={styles.handoffLine} aria-hidden="true">
+                          <Image
+                            src="/owner/common/shop-active.svg"
+                            width={16}
+                            height={16}
+                            alt=""
+                          />
+                        </span>
+                        <strong>덕구 상담이 끝났어요</strong>
+                        <span>
+                          {handler === "OWNER"
+                            ? "이제 사장님이 직접 답변해요."
+                            : "사장님이 내용을 확인하면 여기서 답변을 볼 수 있어요."}
+                        </span>
                       </div>
                     )}
-                    {previews.map((photo) => (
-                      <figure key={photo.id} className={styles.sentPhoto}>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- 사용자 사진·짧은 유효기간 URL은 최적화 캐시에 저장하지 않는다. */}
-                        <img
-                          src={photo.url}
-                          alt={`보낸 사진: ${photo.name}`}
-                          width={86}
-                          height={72}
-                          referrerPolicy="no-referrer"
-                          onError={() => onPhotoUnavailable?.(photo.id)}
-                        />
-                        <figcaption className={styles.photoCaption}>
-                          <strong>사진 1장</strong>
-                          <span>전송 완료</span>
-                        </figcaption>
-                      </figure>
-                    ))}
-                  </div>
+                  </Fragment>
                 );
               })}
             </div>
-            {thinking && handler === "AI" && (
+            {liveNotice && (
+              <p role="status" className={styles.notice}>
+                {liveNotice}
+              </p>
+            )}
+            {thinking && handler === "AI" && !liveNotice && (
               <div className={styles.assistant} role="status">
                 <p className={`${styles.bubble} ${styles.thinking}`}>
                   덕구가 맞는 답변을 고민하고 있어요!
@@ -741,7 +751,13 @@ export default function CustomerConsultation({
               <textarea
                 rows={1}
                 aria-label="메시지"
-                placeholder="메시지를 입력해 주세요"
+                placeholder={
+                  onSend
+                    ? "메시지를 입력해 주세요"
+                    : hasReservation
+                      ? "사장님 연락 대기 중"
+                      : "지금은 답장할 수 없어요"
+                }
                 value={text}
                 maxLength={2000}
                 disabled={pending || picking || !onSend}

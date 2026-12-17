@@ -283,6 +283,12 @@
   margin: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.opsStage {
+  margin: 12px 0;
+  font-size: 0.875rem;
 }
 
 /* 접근 기록 목록 (FE-21) */

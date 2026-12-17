@@ -45,6 +45,17 @@ type Props = {
     reservationId?: number,
   ) => Promise<BookingResult & { address?: string }>;
   onManage?: (reservationId: number) => void;
+  onBooked?: (reservationId: number) => void;
+  ownerMessage?: string;
+  proposalTime?: string;
+  /**
+   * 사장님 확인 대기처럼 빈 시간을 고를 수 없을 때, 희망 시간 전달만 보여 줍니다.
+   * 빈 시간 목록은 불러오지 않습니다.
+   */
+  requestOnly?: boolean;
+  /** 이 기기에서 이미 전달한 희망 시간. 있으면 전달 완료 화면부터 보여 줍니다. */
+  sentRequest?: { date: string; period: string } | null;
+  onRequestSent?: (request: { date: string; period: string }) => void;
 };
 
 const visitDayLabel = new Intl.DateTimeFormat("ko-KR", {
@@ -64,6 +75,10 @@ const visitMeridiem = new Intl.DateTimeFormat("ko-KR", {
   hour12: true,
 });
 const visitPeriods = ["오전", "오후", "시간 무관"];
+// 희망 시간은 오늘부터 14일 뒤까지만 받습니다.
+const REQUEST_DAYS = 14;
+const lastRequestDate = (now: number) =>
+  kstDate(new Date(now + REQUEST_DAYS * 86_400_000));
 
 function visitRange({ startAt, endAt }: VisitSlot) {
   const time = (value: string) => {
@@ -120,6 +135,12 @@ export default function CustomerBooking({
   renderVerification,
   onExisting,
   onManage,
+  onBooked,
+  ownerMessage,
+  proposalTime,
+  requestOnly = false,
+  sentRequest = null,
+  onRequestSent,
 }: Props) {
   const [from] = useState(() => kstDate());
   const [now, setNow] = useState(() => Date.now());
@@ -128,9 +149,13 @@ export default function CustomerBooking({
   const [activeDate, setActiveDate] = useState("");
   const [selected, setSelected] = useState<VisitSlot | null>(null);
   const [review, setReview] = useState(false);
-  const [request, setRequest] = useState<"edit" | "sent" | null>(null);
-  const [requestedDate, setRequestedDate] = useState("");
-  const [requestedPeriod, setRequestedPeriod] = useState("");
+  const [request, setRequest] = useState<"edit" | "sent" | null>(
+    sentRequest ? "sent" : requestOnly ? "edit" : null,
+  );
+  const [requestedDate, setRequestedDate] = useState(sentRequest?.date ?? "");
+  const [requestedPeriod, setRequestedPeriod] = useState(
+    sentRequest?.period ?? "",
+  );
   const [requestError, setRequestError] = useState("");
   const preferenceKey = useRef<string | null>(null);
   const [verified, setVerified] = useState(phoneVerified);
@@ -160,6 +185,7 @@ export default function CustomerBooking({
     heading.current?.focus();
   }, [review, confirmed, request, issue?.slot]);
   useEffect(() => {
+    if (requestOnly) return;
     const controller = new AbortController();
     void onLoad(from, controller.signal)
       .then((result) => {
@@ -170,7 +196,7 @@ export default function CustomerBooking({
         if (!controller.signal.aborted) setIssue(bookingIssue(error));
       });
     return () => controller.abort();
-  }, [from, attempt, onLoad]);
+  }, [from, attempt, onLoad, requestOnly]);
 
   function refresh() {
     setAvailable(null);
@@ -245,12 +271,19 @@ export default function CustomerBooking({
       );
       if (!signal.aborted) {
         setConfirmed({ ...result, address: visitAddress });
+        onBooked?.(result.reservationId);
         setUncertain(false);
       }
     }, true);
   }
   function requestVisitTime() {
-    if (!onRequestVisitTime || requestedDate < kstDate() || !requestedPeriod)
+    if (
+      !onRequestVisitTime ||
+      requestedDate < kstDate() ||
+      requestedDate > lastRequestDate(Date.now()) ||
+      !requestedPeriod ||
+      !verified
+    )
       return;
     const key = (preferenceKey.current ??= createClientId());
     setRequestError("");
@@ -267,7 +300,10 @@ export default function CustomerBooking({
           setRequestError(
             "사장님 상담은 요청됐지만 희망 시간 전달 여부를 확인하지 못했어요. 다시 시도하거나 상담에서 시간을 알려주세요.",
           );
-        else setRequest("sent");
+        else {
+          setRequest("sent");
+          onRequestSent?.({ date: requestedDate, period: requestedPeriod });
+        }
       } catch {
         if (!signal.aborted)
           setRequestError(
@@ -296,6 +332,7 @@ export default function CustomerBooking({
   const conflict = issue?.slot;
   function goBack() {
     if (request === "sent") onConsultation();
+    else if (request && requestOnly) onBack();
     else if (request) setRequest(null);
     else if (conflict) refresh();
     else if (review) setReview(false);
@@ -362,13 +399,17 @@ export default function CustomerBooking({
             )}
             {onManage && (
               <div className={styles.manageGroup}>
-                <h3>예약 관리</h3>
+                {ownerMessage && (
+                  <p role="status" className={styles.ownerMessage}>
+                    사장님: {ownerMessage}
+                  </p>
+                )}
                 <button
                   type="button"
                   className={styles.quiet}
                   onClick={onConsultation}
                 >
-                  문의로 가기
+                  사장님과 채팅
                 </button>
                 <p className={base.hint}>
                   같은 업체 링크의 ‘내 문의’에서도 다시 확인할 수 있어요.
@@ -391,6 +432,7 @@ export default function CustomerBooking({
                     type="date"
                     required
                     min={kstDate(new Date(now))}
+                    max={lastRequestDate(now)}
                     disabled={busy}
                     value={requestedDate}
                     onChange={(event) => {
@@ -429,6 +471,16 @@ export default function CustomerBooking({
                 </p>
               </div>
             </div>
+            {!verified && renderVerification && (
+              <div className={styles.group}>
+                <h3>휴대전화 인증</h3>
+                <p className={base.hint}>
+                  인증해 두면 나중에 문자 링크로 들어와도 이 문의를 다시 볼 수
+                  있어요.
+                </p>
+                {renderVerification(() => setVerified(true))}
+              </div>
+            )}
             {requestError && (
               <p className={base.error} role="alert">
                 {requestError}
@@ -438,8 +490,8 @@ export default function CustomerBooking({
         ) : request === "sent" ? (
           <>
             <div className={styles.title}>
-              <h2>희망 시간을 전달했어요</h2>
-              <p>사장님이 방문 가능한 시간을 확인할 거예요.</p>
+              <h2>요청 완료</h2>
+              <p>사장님이 방문시간을 확정하면 문자로 알려드려요.</p>
             </div>
             <section className={styles.summary} aria-label="희망 방문시간">
               <p className={styles.requestBadge}>시간 상담 접수</p>
@@ -452,7 +504,7 @@ export default function CustomerBooking({
             </section>
             <div className={`${styles.notice} ${styles.warn}`}>
               <strong>아직 방문 예약은 확정되지 않았어요.</strong>
-              <p>사장님 답변은 이 상담에서 확인할 수 있어요.</p>
+              <p>사장님이 다른 시간을 제안하면 이 상담에서 확인할 수 있어요.</p>
             </div>
           </>
         ) : conflict ? (
@@ -703,7 +755,10 @@ export default function CustomerBooking({
                           const value = readBookingResult(
                             await onExisting(signal, issue.reservationId),
                           );
-                          if (!signal.aborted) setConfirmed(value);
+                          if (!signal.aborted) {
+                            setConfirmed(value);
+                            onBooked?.(value.reservationId);
+                          }
                         },
                         false,
                         true,
@@ -734,7 +789,9 @@ export default function CustomerBooking({
             className={base.primary}
             onClick={() => onManage(confirmed.reservationId)}
           >
-            예약 상세·변경·취소
+            {proposalTime
+              ? `${proposalTime} 변경 제안 확인`
+              : "예약 상세·변경·취소"}
           </button>
         ) : confirmed || blocked || request === "sent" ? (
           <button
@@ -752,7 +809,9 @@ export default function CustomerBooking({
               busy ||
               !requestedDate ||
               requestedDate < kstDate(new Date(now)) ||
-              !requestedPeriod
+              requestedDate > lastRequestDate(now) ||
+              !requestedPeriod ||
+              !verified
             }
             onClick={requestVisitTime}
           >

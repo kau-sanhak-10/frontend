@@ -43,6 +43,7 @@ export default function CustomerInquiryReview({
   onFieldsSaved,
   visit,
   notices,
+  primaryLabel,
   attachments,
 }: {
   inquiryId: number;
@@ -55,6 +56,8 @@ export default function CustomerInquiryReview({
   onFieldsSaved?: () => void;
   visit?: VisitInfo;
   notices?: ReactNode;
+  /** 아래 큰 버튼 문구를 바꿉니다. */
+  primaryLabel?: string;
   attachments?: ReviewAttachments;
 }) {
   const { origin, destination } = demoVisitLocations;
@@ -604,11 +607,13 @@ export default function CustomerInquiryReview({
               disabled={busy}
               onClick={onBooking ?? onBack}
             >
-              {!onBooking
-                ? "상담 계속하기"
-                : hasReservation
-                  ? "내 예약"
-                  : "방문시간 선택"}
+              {primaryLabel
+                ? primaryLabel
+                : !onBooking
+                  ? "상담 계속하기"
+                  : hasReservation
+                    ? "내 예약"
+                    : "방문시간 선택"}
             </button>
           )}
           {demo && (

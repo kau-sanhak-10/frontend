@@ -5,7 +5,7 @@
 // - 취소·확정 대기 예약은 완료할 수 없습니다.
 // - 완료 정정은 사유를 꼭 받고 예약 확정으로 되돌립니다. 예약 취소가 아닙니다.
 // - 예약 완료는 고객 문의 처리 상태와 따로 기록합니다.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import auth from "../../_components/owner-auth.module.css";
 import styles from "../../_components/owner-inquiries.module.css";
 import work from "../../_components/owner-work.module.css";
@@ -35,8 +35,6 @@ const FAIL_MESSAGE: Record<string, string> = {
 
 const BY_LABEL = { CUSTOMER: "고객", OWNER: "사장님", SYSTEM: "자동" };
 
-type Mode = "idle" | "confirmComplete" | "correcting";
-
 export function VisitCompletion({
   source,
   visit,
@@ -46,7 +44,7 @@ export function VisitCompletion({
   visit: Visit;
   onChanged: (visit: Visit) => void;
 }) {
-  const [mode, setMode] = useState<Mode>("idle");
+  const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{
     tone: "ok" | "fail";
@@ -68,154 +66,13 @@ export function VisitCompletion({
       setMessage({ tone: "fail", text: FAIL_MESSAGE[res.code] });
       return;
     }
-    setMode("idle");
-    setReason("");
+    dialog.current?.close();
     setMessage({ tone: "ok", text: okText });
     onChanged(res.data);
   }
 
   return (
-    <section className={auth.section} aria-labelledby="visit-complete">
-      <h2 id="visit-complete" className={auth.sectionTitle}>
-        작업 상태
-      </h2>
-
-      {message ? (
-        <p
-          className={message.tone === "ok" ? work.okBox : work.failBox}
-          role={message.tone === "ok" ? "status" : "alert"}
-        >
-          {message.text}
-        </p>
-      ) : null}
-
-      {visit.status === "COMPLETED" && visit.completedAt ? (
-        <p className={auth.info}>
-          {formatMonthDay(visit.completedAt)} {formatClock(visit.completedAt)}에
-          작업 완료로 기록했어요. 고객 문의의 처리 상태는 따로 관리돼요.
-        </p>
-      ) : null}
-
-      {actions.blockedReason ? (
-        <p className={auth.info}>{actions.blockedReason}</p>
-      ) : null}
-
-      {actions.canComplete && mode !== "confirmComplete" ? (
-        <button
-          type="button"
-          className={`${auth.button} ${auth.primary} ${auth.full}`}
-          disabled={busy}
-          onClick={() => {
-            setMessage(null);
-            setMode("confirmComplete");
-          }}
-        >
-          작업 완료 처리
-        </button>
-      ) : null}
-
-      {actions.canComplete && mode === "confirmComplete" ? (
-        <div
-          className={work.confirmPanel}
-          role="group"
-          aria-label="작업 완료 확인"
-        >
-          <p className={styles.cardTitle}>방문 작업을 완료로 바꿀까요?</p>
-          <p className={styles.cardNote}>
-            완료 시각이 기록되고 방문 일정의 완료 목록으로 옮겨져요. 메모는 완료
-            후에도 쓸 수 있어요.
-          </p>
-          <div className={styles.buttonRow}>
-            <button
-              type="button"
-              className={`${auth.button} ${auth.secondary}`}
-              disabled={busy}
-              onClick={() => setMode("idle")}
-            >
-              취소
-            </button>
-            <button
-              type="button"
-              className={`${auth.button} ${auth.primary}`}
-              disabled={busy}
-              onClick={() =>
-                void run(
-                  () => finishVisit(source, visit),
-                  "작업 완료로 기록했어요.",
-                )
-              }
-            >
-              {busy ? "처리하는 중…" : "완료하기"}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {actions.canCorrect && mode !== "correcting" ? (
-        <button
-          type="button"
-          className={`${auth.button} ${auth.secondary} ${auth.full}`}
-          disabled={busy}
-          onClick={() => {
-            setMessage(null);
-            setMode("correcting");
-          }}
-        >
-          실수로 완료했어요 (완료 정정)
-        </button>
-      ) : null}
-
-      {actions.canCorrect && mode === "correcting" ? (
-        <div className={work.confirmPanel} role="group" aria-label="완료 정정">
-          <p className={styles.cardTitle}>완료를 정정할까요?</p>
-          <p className={styles.cardNote}>
-            예약 확정 상태로 돌아가요. 예약 취소가 아니며, 이전 완료 기록과 정정
-            사유는 이력에 남아요.
-          </p>
-          <label className={auth.label} htmlFor="correct-reason">
-            정정 사유 (필수)
-          </label>
-          <input
-            id="correct-reason"
-            className={work.reasonInput}
-            value={reason}
-            maxLength={MAX_REASON_LENGTH + 50}
-            placeholder="예: 다른 예약을 눌렀어요"
-            aria-invalid={reason.length > 0 && Boolean(reasonInvalid)}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          {reason.length > 0 && reasonInvalid ? (
-            <p className={auth.error}>{reasonInvalid}</p>
-          ) : null}
-          <div className={styles.buttonRow}>
-            <button
-              type="button"
-              className={`${auth.button} ${auth.secondary}`}
-              disabled={busy}
-              onClick={() => {
-                setMode("idle");
-                setReason("");
-              }}
-            >
-              취소
-            </button>
-            <button
-              type="button"
-              className={`${auth.button} ${auth.primary}`}
-              disabled={busy || Boolean(reasonInvalid)}
-              onClick={() =>
-                void run(
-                  () => undoCompletion(source, visit, reason),
-                  "완료를 정정했어요. 예약 확정 상태로 돌아갔어요.",
-                )
-              }
-            >
-              {busy ? "처리하는 중…" : "정정하기"}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
+    <>
       {visit.history.length > 0 ? (
         <details>
           <summary className={auth.hint}>상태 변경 이력</summary>
@@ -231,6 +88,107 @@ export function VisitCompletion({
           </ol>
         </details>
       ) : null}
-    </section>
+
+      <section className={work.actions} aria-label="작업 상태">
+        {visit.status === "COMPLETED" && visit.completedAt && (
+          <p className={auth.hint}>
+            {formatMonthDay(visit.completedAt)} {formatClock(visit.completedAt)}{" "}
+            작업 완료
+          </p>
+        )}
+        {actions.blockedReason ? (
+          <p className={auth.hint}>{actions.blockedReason}</p>
+        ) : (
+          <button
+            type="button"
+            className={`${auth.button} ${actions.canComplete ? auth.primary : auth.secondary} ${auth.full}`}
+            disabled={busy}
+            onClick={() => {
+              setMessage(null);
+              dialog.current?.showModal();
+            }}
+          >
+            {actions.canComplete ? "작업 완료" : "완료 정정"}
+          </button>
+        )}
+        {message?.tone === "ok" && (
+          <p role="status" className={auth.hint}>
+            {message.text}
+          </p>
+        )}
+      </section>
+      <dialog
+        ref={dialog}
+        className={styles.safetyDialog}
+        aria-labelledby="visit-decision"
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onClose={() => {
+          setReason("");
+        }}
+      >
+        <h2 id="visit-decision" className={auth.sectionTitle}>
+          {actions.canComplete ? "작업을 완료할까요?" : "완료를 정정할까요?"}
+        </h2>
+        <p className={styles.cardNote}>
+          {actions.canComplete
+            ? "일정에 완료 시각이 기록돼요. 예시 금액은 청구되지 않아요."
+            : "예약 확정 상태로 돌아가요. 이전 완료 기록과 정정 사유는 이력에 남아요."}
+        </p>
+        {actions.canCorrect && (
+          <>
+            <label className={auth.label} htmlFor="correct-reason">
+              정정 사유 (필수)
+            </label>
+            <input
+              id="correct-reason"
+              className={work.reasonInput}
+              value={reason}
+              maxLength={MAX_REASON_LENGTH + 50}
+              placeholder="예: 다른 예약을 눌렀어요"
+              aria-invalid={reason.length > 0 && Boolean(reasonInvalid)}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            {reason.length > 0 && reasonInvalid ? (
+              <p className={auth.error}>{reasonInvalid}</p>
+            ) : null}
+          </>
+        )}
+        {message?.tone === "fail" && (
+          <p role="alert" className={work.failBox}>
+            {message.text}
+          </p>
+        )}
+        <div className={`${styles.buttonRow} ${work.decision}`}>
+          <button
+            type="button"
+            className={`${auth.button} ${auth.secondary}`}
+            disabled={busy}
+            onClick={() => dialog.current?.close()}
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            className={`${auth.button} ${auth.primary}`}
+            disabled={busy || (actions.canCorrect && Boolean(reasonInvalid))}
+            onClick={() =>
+              void (actions.canComplete
+                ? run(
+                    () => finishVisit(source, visit),
+                    "작업 완료로 기록했어요.",
+                  )
+                : run(
+                    () => undoCompletion(source, visit, reason),
+                    "예약 확정 상태로 돌아갔어요.",
+                  ))
+            }
+          >
+            {busy ? "처리 중…" : actions.canComplete ? "완료하기" : "정정하기"}
+          </button>
+        </div>
+      </dialog>
+    </>
   );
 }

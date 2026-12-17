@@ -25,6 +25,34 @@ export function shiftDay(day: string, amount: number) {
   );
 }
 
+export function scheduleDayParam(params: Pick<URLSearchParams, "get">) {
+  const date = params.get("date") ?? "";
+  const time = Date.parse(scheduleIso(date, "12:00"));
+  return /^20\d\d-\d\d-\d\d$/.test(date) &&
+    Number.isFinite(time) &&
+    scheduleDate(time) === date
+    ? date
+    : null;
+}
+
+export function scheduleReturnHref(params: Pick<URLSearchParams, "get">) {
+  if (params.get("from") !== "schedule") return null;
+  const day = scheduleDayParam(params);
+  return day ? `/owner/schedule?date=${day}` : "/owner/schedule";
+}
+
+export function scheduleVisitHref(
+  id: number,
+  startAt: number,
+  from: "home" | "inquiry",
+) {
+  if (!Number.isFinite(startAt)) return "/owner/schedule";
+  const day = `/owner/schedule?date=${scheduleDate(startAt)}`;
+  return Number.isSafeInteger(id) && id > 0
+    ? `${day}&visit=${id}&from=${from}`
+    : day;
+}
+
 export type ScheduleItem = {
   id: string;
   kind: "visit" | "block";
@@ -66,7 +94,9 @@ type Visit = Period & {
 };
 
 export type ScheduleDetail = {
+  workCategory?: WorkCategory | null;
   reservationId: number;
+  customerName?: string | null;
   version: number;
   status: Visit["status"];
   startAt: string;
@@ -211,6 +241,11 @@ export function scheduleIssue(error: unknown) {
     if (error.status === 403) return "이 업체의 일정을 변경할 권한이 없어요.";
     if (error.status === 404)
       return "일정을 찾지 못했어요. 목록을 새로 불러와 주세요.";
+    // 문의로 예약 잡기 (프론트 3)
+    if (error.code === "RESERVATION_ALREADY_EXISTS")
+      return "이 문의에는 이미 예약이 있어요. 접수 상세에서 예약을 확인해 주세요.";
+    if (error.code === "INQUIRY_CLOSED")
+      return "종료된 문의라 예약을 잡을 수 없어요.";
     if (
       error.code === "SLOT_UNAVAILABLE" ||
       error.code === "RESERVATION_VERSION_CONFLICT"
@@ -221,6 +256,17 @@ export function scheduleIssue(error: unknown) {
       error.code === "MAP_UNAVAILABLE"
     )
       return "이동시간을 확인하지 못했어요. 주소나 시간을 확인한 뒤 다시 시도해 주세요.";
+    if (
+      error.status === 400 &&
+      Array.isArray(error.result) &&
+      error.result.some(
+        (e: { field?: unknown; reason?: unknown }) =>
+          e?.field === "customerPhone" &&
+          typeof e.reason === "string" &&
+          e.reason.includes("문의 고객"),
+      )
+    )
+      return "문의한 고객의 휴대전화번호와 달라요. 번호를 바꾸지 말고 저장해 주세요.";
     if (error.status === 400)
       return "날짜·시간, 연락처, 작업 종류와 주소를 확인해 주세요.";
     if (error.status === 409)

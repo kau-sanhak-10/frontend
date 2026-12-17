@@ -15,6 +15,7 @@ import auth from "../../owner/_components/owner-auth.module.css";
 import { ApiError } from "@/lib/api";
 import { adminFailure } from "@/lib/admin/live-api";
 import {
+  autoBookingRate,
   loadAiCases,
   loadCurrentRules,
   loadFailedJobs,
@@ -818,14 +819,27 @@ function Rules({ session }: { session: AdminSession }) {
   );
 }
 
-function UsageNumbers({ usage }: { usage: Usage }) {
-  const ai = usage.ai;
-  const rows = [
-    ["문의", metric(usage.inquiries, "건")],
-    ["생성 예약", metric(usage.reservations, "건")],
-    ["사장님 이관", "미집계"],
-    ["AI 상담 단계별 건수", "미집계"],
-    ["AI 호출", metric(ai?.calls, "회")],
+const stageLabels = [
+  ["EXTRACT", "정보 추출"],
+  ["DECIDE", "상황 판단"],
+  ["SUMMARY", "요약"],
+] as const;
+
+function metrics(rows: string[][]) {
+  return (
+    <dl className={admin.opsMetrics}>
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function aiMetrics(ai: Usage["ai"]) {
+  return [
     ["첫 호출", metric(ai?.firstCalls, "회")],
     ["재호출", metric(ai?.retries, "회")],
     ["실패", metric(ai?.failed, "회")],
@@ -846,15 +860,39 @@ function UsageNumbers({ usage }: { usage: Usage }) {
       `${metric(ai?.retryTokens?.input)} / ${metric(ai?.retryTokens?.output)}`,
     ],
   ];
+}
+
+function UsageNumbers({ usage }: { usage: Usage }) {
   return (
-    <dl className={admin.opsMetrics}>
-      {rows.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      {metrics([
+        ["신규 문의", metric(usage.inquiries, "건")],
+        ["자동예약률", autoBookingRate(usage)],
+        ["사장님 이관", metric(usage.handoffInquiries, "건")],
+        ["사장님 답변·수정", metric(usage.ownerInterventions, "건")],
+        ["추가 질문·사진 요청", metric(usage.followUpInquiries, "건")],
+        ["생성 예약", metric(usage.reservations, "건")],
+        ["확정 예약", metric(usage.confirmedReservations, "건")],
+        ["방문 완료", metric(usage.completedReservations, "건")],
+        ["취소 예약", metric(usage.canceledReservations, "건")],
+        ["AI 호출", metric(usage.ai?.calls, "회")],
+        ...aiMetrics(usage.ai),
+      ])}
+      <details>
+        <summary>AI 단계별 호출 내역</summary>
+        {stageLabels.map(([key, label]) => {
+          const stage = usage.aiByStage?.[key];
+          return (
+            <div key={key} className={admin.opsStage}>
+              <strong>
+                {label} · {metric(stage?.calls, "회")}
+              </strong>
+              {stage && stage.calls > 0 && metrics(aiMetrics(stage))}
+            </div>
+          );
+        })}
+      </details>
+    </>
   );
 }
 
@@ -934,8 +972,20 @@ function UsageStats({ session }: { session: AdminSession }) {
           <>
             <h3>조회 합계</h3>
             <p className={auth.hint}>
-              {data.from} ~ {data.to}
+              {data.from} ~ {data.to} · {displayTime(data.observedAt)} 기준
             </p>
+            <details>
+              <summary>집계 기준</summary>
+              <p className={auth.hint}>
+                기간 내 신규 문의 중 사장님 이관·답변·수정 없이 확정된 문의의
+                비율이에요. 방문 완료는 포함하고 수동 예약과 취소는 제외해요.
+                이관·답변·추가 질문은 항목별로 문의당 한 번만 세요.
+              </p>
+              <p className={auth.hint}>
+                예약은 생성일, AI 호출은 기록일 기준이에요. 테스트를 포함한 운영
+                기록으로, 실고객 실적과 다를 수 있어요.
+              </p>
+            </details>
             <UsageNumbers usage={data.total} />
             <h3>업체별 이용량</h3>
             {data.owners.length ? (

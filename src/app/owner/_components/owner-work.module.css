@@ -1,15 +1,139 @@
 /* 방문 작업·메모·완료·알림 (FE-13) */
 
-.privateTag {
+.visit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  margin-bottom: -32px;
+}
+
+.visit :is(a, button, input, textarea, summary) {
+  scroll-margin-block: 72px 116px;
+}
+
+.customer,
+.brief a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px;
+}
+
+.customer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 10px;
+}
+
+.customer strong {
+  font-weight: 600;
+}
+.customer a,
+.brief a {
+  font-size: 0.875rem;
+  text-decoration: none;
+  font-weight: 600;
+  color: var(--primary-deep);
+}
+
+.customer a {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #eef2ff;
-  color: #3a4aa8;
+  min-height: 44px;
+}
+.customer a:hover,
+.brief a:hover {
+  text-decoration: underline;
+}
+.address,
+.access,
+.brief p {
+  margin: 0;
+  line-height: 1.55;
+}
+.address,
+.access {
+  color: var(--sub);
+  font-size: 0.9375rem;
+}
+.access {
+  margin-top: 4px;
+}
+.brief {
+  margin-top: -8px;
+  background: var(--soft);
+  padding: 14px 16px 2px;
+  border-radius: 14px;
+}
+.brief a {
+  color: var(--text);
+}
+.fees {
+  font-variant-numeric: tabular-nums;
+}
+.example {
+  vertical-align: middle;
+  padding: 3px 6px;
   font-size: 0.75rem;
+  background: var(--warm);
+  color: var(--primary-deep);
+  border-radius: 5px;
+}
+.fees output {
+  font-size: var(--hero-size);
   font-weight: 600;
+}
+.fees p {
+  margin: 5px 0 12px;
+}
+.costRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sub);
+  min-height: 44px;
+}
+.costRow + .costRow {
+  margin-top: 6px;
+}
+.costRow input {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 0;
+  width: 52%;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--border);
+  background: white;
+  border-radius: 9px;
+  text-align: right;
+  padding: 0 12px;
+}
+.noteEditor,
+.actions {
+  display: grid;
+  gap: 8px;
+}
+.visit summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+}
+.visit details {
+  margin-block: -14px;
+}
+.actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  margin: auto -20px 0;
+  padding: 12px 20px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+.decision {
+  margin-top: 18px;
 }
 
 .sectionHead {
@@ -56,6 +180,7 @@
 
 .metaRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -83,20 +208,6 @@
   font-weight: 600;
 }
 
-.confirmPanel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border: 1px solid #e4e4e4;
-  border-radius: 12px;
-  background: #ffffff;
-}
-
-.confirmPanel p {
-  margin: 0;
-}
-
 .historyList {
   display: flex;
   flex-direction: column;
@@ -112,49 +223,149 @@
   opacity: 0.6;
 }
 
-.unreadDot {
-  display: inline-block;
-  flex-shrink: 0;
-  vertical-align: middle;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ff9200;
+main.notifications {
+  gap: 0;
 }
-
-.notiButton {
+.notifications h1 {
+  flex: 1;
+}
+.notifications header a {
+  color: var(--text);
+}
+.notifications [role="tablist"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.notifications [role="tab"] {
+  font-weight: 500;
+  padding: 0;
+  min-width: 0;
+}
+.notifications [aria-selected="true"] {
+  font-weight: 600;
+}
+.filters,
+.filters label,
+.filters button {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  padding: 14px 16px;
-  border: 1px solid #e4e4e4;
-  border-radius: 12px;
-  background: #ffffff;
-  color: inherit;
-  font: inherit;
-  line-height: 1.5;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-  text-align: left;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+}
+.filters {
+  justify-content: space-between;
+  margin: 6px 0;
+  font-size: 0.875rem;
+  color: var(--sub);
+}
+.filters label,
+.filters input,
+.filters button {
   cursor: pointer;
 }
-
-.notiButton:focus-visible {
-  outline: 2px solid #ff9200;
+.filters input {
+  margin: 0;
+  accent-color: #ff940a;
+  width: 16px;
+  height: 16px;
+}
+.filters button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.filters button:disabled {
+  cursor: default;
+  color: #88919d;
+}
+.day {
+  margin: 0;
+  padding-top: 20px;
+}
+.day + .day {
+  border-top: 1px solid #e6e9ee;
+  padding-top: 20px;
+  margin-top: 12px;
+}
+.day h2 {
+  font-size: 0.875rem;
+  color: var(--sub);
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.unreadDot {
+  display: inline-block;
+  vertical-align: middle;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 3px 7px;
+  border-radius: 50%;
+  background: #ff940a;
+}
+.notiButton {
+  display: flex;
+  width: 100%;
+  min-height: 76px;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 0 14px 2px;
+  background: none;
+  border: none;
+  color: #505b69;
+  text-align: left;
+  font: inherit;
+  letter-spacing: inherit;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.notiButton:disabled {
+  cursor: wait;
+}
+.notiButton:enabled:hover {
+  background: #f7f8fa;
+}
+.notiButton:focus-visible,
+.filters button:focus-visible {
+  outline: 2px solid #aa4b00;
   outline-offset: 2px;
 }
-
-.notiUnread {
-  border-color: #ffd8a3;
-  background: #fffaf2;
+.notiButton svg {
+  flex: none;
+  color: #838d9a;
 }
-
-.notiSafety {
-  border-color: #f2b8b8;
-  background: #fff5f5;
+.notiButton strong {
+  font-weight: 500;
 }
-
+.notiButton[data-unread="true"] strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.notiButton[data-unread="true"] svg {
+  color: #495667;
+}
+.notiButton small {
+  color: var(--sub);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.notiButton time {
+  align-self: flex-start;
+  font-size: 0.8125rem;
+  line-height: 24px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 360px) {
+  .notiButton {
+    gap: 8px;
+  }
+  .notifications [role="tab"] {
+    font-size: 0.875rem;
+  }
+}
 .toggleRow {
   display: flex;
   align-items: center;
