@@ -554,6 +554,29 @@ export function pickAiManualGuide(
 }
 
 /**
+ * 덕구가 고객에게 보낸 메시지에서 오류코드 안내를 찾습니다. (pickAiManualGuide의 보조)
+ * 서버는 '가장 최근' 분석 결과의 해석만 내려 주는데, AI는 안내를 처음 보낸 차례에만 해석을 붙입니다.
+ * 그 뒤 고객이 더 말하면 해석이 비므로, 대화에 남은 안내 문장으로 대신 보여 줍니다.
+ * 메시지에는 근거 매뉴얼 쪽이 없어서 sources는 비워 둡니다.
+ */
+export function pickAiManualGuideFromMessages(
+  messages: ServerMessage[],
+  errorCode: string,
+): AiManualGuide | undefined {
+  const code = errorCodeKey(errorCode);
+  for (const message of [...messages].reverse()) {
+    if (message.sender !== "AI" || !message.content) continue;
+    const start = message.content.indexOf("설명서를 보면 ");
+    if (start < 0) continue;
+    const block = message.content.slice(start).split("\n\n")[0].trim();
+    const shown = /^설명서를 보면 (.+?) 표시는/.exec(block)?.[1];
+    if (!shown || errorCodeKey(shown) !== code) continue;
+    return { text: block, model: "", sources: "" };
+  }
+  return undefined;
+}
+
+/**
  * 고객에게 보낸 안내 문장을 사장님 화면용 줄로 바꿉니다.
  * - "사장님께 문의하세요"로 끝나는 줄은 사장님에게는 필요 없어 뺍니다.
  * - "먼저 이렇게 해 보세요."는 고객에게 안내한 조치라는 걸 알 수 있게 바꿉니다.
@@ -586,11 +609,12 @@ export function mapDetail(
           const model = detail.fields.find(
             (m) => m.fieldKey === "model" && m.status === "CONFIRMED",
           )?.value;
-          mapped.aiManualGuide = pickAiManualGuide(
-            detail.aiSummary?.interpretations,
-            mapped.value,
-            model,
-          );
+          mapped.aiManualGuide =
+            pickAiManualGuide(
+              detail.aiSummary?.interpretations,
+              mapped.value,
+              model,
+            ) ?? pickAiManualGuideFromMessages(messages, mapped.value);
         }
       }
       return mapped;

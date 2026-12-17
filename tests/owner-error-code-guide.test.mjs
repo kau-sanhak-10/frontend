@@ -123,3 +123,41 @@ test("사장님 화면에서는 '사장님께 문의하세요' 줄을 빼고 조
     ],
   );
 });
+
+test("최근 분석에 해석이 없으면 덕구가 보낸 대화에서 안내를 찾는다", async () => {
+  const { pickAiManualGuideFromMessages } =
+    await import("../src/lib/owner-inquiries/live-mapper.ts");
+  const msg = (messageId, sender, content) => ({
+    messageId,
+    sender,
+    content,
+    photoIds: [],
+    createdAt: "2026-12-17T10:00:00+09:00",
+  });
+  const messages = [
+    msg(1, "CUSTOMER", "난방이 안돼요"),
+    msg(
+      2,
+      "AI",
+      "설명서를 보면 E0 03 표시는 '불착화' 오류예요.\n불꽃 감지부 이상입니다.\n\n방문을 원하시면 주소를 알려 주세요.",
+    ),
+    msg(3, "CUSTOMER", "경기 고양시예요"),
+    msg(4, "AI", "주소를 확인했어요."),
+  ];
+  const picked = pickAiManualGuideFromMessages(messages, "03");
+  assert.equal(
+    picked?.text,
+    "설명서를 보면 E0 03 표시는 '불착화' 오류예요.\n불꽃 감지부 이상입니다.",
+  );
+  assert.equal(picked?.sources, "");
+  // 코드가 다르면 쓰지 않는다
+  assert.equal(pickAiManualGuideFromMessages(messages, "16"), undefined);
+  // 고객이 같은 문장을 써도 덕구 메시지가 아니면 쓰지 않는다
+  assert.equal(
+    pickAiManualGuideFromMessages(
+      [msg(1, "CUSTOMER", "설명서를 보면 03 표시는 뭐예요?")],
+      "03",
+    ),
+    undefined,
+  );
+});
