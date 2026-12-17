@@ -3,6 +3,7 @@
 // 서버 형식 출처: backend OwnerInquiryListResponse · OwnerInquiryDetailResponse ·
 // MessagesResponse · OwnerHomeResponse · IntakeLinkResponse (develop, 11/9 기준)
 import { maskPhone } from "../owner-auth/phone.ts";
+import { QUIET_WHEN_MISSING } from "./rules.ts";
 import type {
   BookingPrefill,
   EditableFieldKey,
@@ -548,7 +549,12 @@ export function mapDetail(
         ? (detail.aiSummary.nextActionReason ?? "")
         : ""),
     unconfirmedLabels: summary
-      .filter((f) => !f.required && f.state === "UNCONFIRMED")
+      .filter(
+        (f) =>
+          !f.required &&
+          f.state === "UNCONFIRMED" &&
+          !QUIET_WHEN_MISSING.includes(f.key),
+      )
       .map((f) => f.label),
     thumbnailPhotoId: photos[0]?.id,
     reservation: detail.reservation
