@@ -197,6 +197,7 @@ const FIELD_KEY: Record<string, { key: SummaryField["key"]; label: string }> = {
 export const SERVER_FIELD_KEY: Record<EditableFieldKey, string> = {
   manufacturer: "manufacturer",
   model: "model",
+  controllerModel: "controller_model",
   errorCode: "error_code",
   symptom: "symptom",
 };

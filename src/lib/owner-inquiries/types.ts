@@ -97,8 +97,14 @@ export type FieldHistoryItem = {
  * 사장님이 고칠 수 있는 항목 (B-14)
  * 백엔드 PATCH /api/v1/owner/inquiries/{id} 의 fieldKey와 맞춥니다.
  */
+/**
+ * 사장님이 접수 정보 수정에서 고칠 수 있는 항목.
+ * 모델명은 사진 종류에 따라 두 곳으로 나뉩니다.
+ * - 본체 모델(model): 보일러 본체 명판. 공식 매뉴얼 설명을 찾을 때도 씁니다.
+ * - 조절기 모델(controllerModel → controller_model): 실내 온도조절기 아래쪽.
+ */
 export type EditableFieldKey =
-  "manufacturer" | "model" | "errorCode" | "symptom";
+  "manufacturer" | "model" | "controllerModel" | "errorCode" | "symptom";
 
 export type FieldChange = { key: EditableFieldKey; value: string };
 
